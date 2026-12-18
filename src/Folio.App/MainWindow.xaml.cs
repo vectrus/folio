@@ -3,6 +3,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using Folio.App.Ai;
 using Folio.App.Ingest;
 using Folio.App.Library;
 using Microsoft.Win32;
@@ -519,14 +520,108 @@ public partial class MainWindow : Window
             return;
         }
 
+        OpenResearchMode(view, ResearchMode.Research);
+    }
+
+    private void GapMapMenuItem_Click(object sender, RoutedEventArgs e) =>
+        OpenSelectedResearchMode(ResearchMode.GapMap);
+
+    private void PriorArtMenuItem_Click(object sender, RoutedEventArgs e) =>
+        OpenSelectedResearchMode(ResearchMode.PriorArt);
+
+    private void ContradictionMenuItem_Click(object sender, RoutedEventArgs e) =>
+        OpenSelectedResearchMode(ResearchMode.ContradictionHunt);
+
+    private void TransferMenuItem_Click(object sender, RoutedEventArgs e) =>
+        OpenSelectedResearchMode(ResearchMode.Transfer);
+
+    private void HypothesisMenuItem_Click(object sender, RoutedEventArgs e) =>
+        OpenSelectedResearchMode(ResearchMode.HypothesisSheet);
+
+    private void SynthesisMenuItem_Click(object sender, RoutedEventArgs e) =>
+        OpenSelectedResearchMode(ResearchMode.Synthesis);
+
+    private void OpenSelectedResearchMode(ResearchMode mode)
+    {
+        var view = GetSelectedView();
+        if (view is null)
+        {
+            MessageBox.Show(
+                this,
+                "Open or create a Markdown document first.",
+                "Folio",
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
+            return;
+        }
+
+        OpenResearchMode(view, mode);
+    }
+
+    private void OpenResearchMode(MarkdownTabView view, ResearchMode mode)
+    {
         var dialog = new ResearchWindow(
             view.DisplayName,
             view.MarkdownText,
-            notesMarkdown => OpenUntitledWithText(notesMarkdown))
+            notesMarkdown => OpenUntitledWithText(notesMarkdown),
+            mode)
         {
             Owner = this,
         };
+
+        if (mode == ResearchMode.Synthesis)
+        {
+            dialog.PrefillAttachedNotes(CollectOpenNoteTabs(view));
+        }
+
         dialog.ShowDialog();
+    }
+
+    private string CollectOpenNoteTabs(MarkdownTabView current)
+    {
+        var sb = new System.Text.StringBuilder();
+        foreach (MarkdownTabView other in _views.Values)
+        {
+            if (ReferenceEquals(other, current) || string.IsNullOrWhiteSpace(other.MarkdownText))
+            {
+                continue;
+            }
+
+            string name = other.DisplayName ?? string.Empty;
+            if (!LooksLikeResearchNotes(name) && !LooksLikeResearchNotes(other.MarkdownText))
+            {
+                continue;
+            }
+
+            sb.AppendLine($"## Open tab: {name}");
+            sb.AppendLine();
+            string body = other.MarkdownText.Trim();
+            if (body.Length > 8_000)
+            {
+                body = body[..8_000].TrimEnd() + "\n…(truncated)";
+            }
+
+            sb.AppendLine(body);
+            sb.AppendLine();
+        }
+
+        return sb.ToString().Trim();
+    }
+
+    private static bool LooksLikeResearchNotes(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return false;
+        }
+
+        return text.Contains("Research notes", StringComparison.OrdinalIgnoreCase)
+               || text.Contains("Gap map", StringComparison.OrdinalIgnoreCase)
+               || text.Contains("Hypothesis", StringComparison.OrdinalIgnoreCase)
+               || text.Contains("Prior art", StringComparison.OrdinalIgnoreCase)
+               || text.Contains("Contradiction", StringComparison.OrdinalIgnoreCase)
+               || text.Contains("transfer notes", StringComparison.OrdinalIgnoreCase)
+               || text.Contains("Red-team notes", StringComparison.OrdinalIgnoreCase);
     }
 
     private void SummarizeMenuItem_Click(object sender, RoutedEventArgs e)

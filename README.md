@@ -2,7 +2,7 @@
 
 **Folio** is a Windows Markdown workspace for serious research.
 
-Open sources, edit with a live preview, import documents and URLs, then run dual-model **research**, **red-team**, and **summarize** sessions. Folio stays with facts and open discussion. A person starts each round; Model A and Model B wait for that start. Keep work organized in **library projects** with linked folders and a compact `agent.json` handoff so the next person—or agent—can continue without re-reading everything.
+Open sources, edit with a live preview, import documents and URLs, then run dual-model **research**, **red-team**, **gap map**, **prior art**, **contradiction hunt**, **cross-project transfer**, **hypothesis sheet**, **synthesis draft**, and **summarize** sessions. Folio stays with facts and open discussion. A person starts each round; Model A and Model B wait for that start. Keep work organized in **library projects** with linked folders and a compact `agent.json` handoff so the next person—or agent—can continue without re-reading everything.
 
 ---
 
@@ -15,11 +15,17 @@ Open sources, edit with a live preview, import documents and URLs, then run dual
 | **Combine** | Merge multiple documents into one Markdown tab |
 | **Research** | After **Start research round**, Model A investigates the subject; Model B verifies and extends. Notes keep facts, method limits, competing interpretations, and open questions |
 | **Red-team** | Dual-model critique of a document or research dossier, using the active Folio skill’s red-team angle |
+| **Gap map** | Optional constraint brief, then A maps known facts, weak claims, missing evidence, unasked questions, and candidate gaps; B checks overclaim |
+| **Prior art** | A lists earlier approaches only from sources that were actually provided; unknown stays unknown |
+| **Contradiction hunt** | A lists claims that cannot all be true; B checks whether each conflict is real or a wording difference |
+| **Cross-project transfer** | A proposes ideas from geometric-memory neighbours (nearby, not proven); B attacks weak transfers |
+| **Hypothesis sheet** | A writes 3–5 labelled hypotheses with a next check; B attacks the weakest. You keep, kill, or rewrite |
+| **Synthesis draft** | After research work, A writes one Markdown proposal with provenance; B fact-checks. The draft is not a decision |
 | **Summarize** | Map-reduce summarization for long inputs; Model B fact-checks. `MORAL.md` is attached |
 | **Library projects** | Catalog of Markdown copies, optional linked workspace under Documents, provenance + `agent.json` |
-| **Geometric memory** | Cross-project term-space index that grows as library items are added; nearby notes can assist Research and Red-team |
-| **Global guidance** | Shared `FOLIO.md`, `RULES.md`, and `MORAL.md` (compass, not a fuse). Moral stays on for Research, Red-team, and Summarize |
-| **Folio skills** | Subject method chosen or generated before a research/red-team round. Facts, open discussion, and a red-team angle. Skills cannot override `MORAL.md` |
+| **Geometric memory** | Cross-project term-space index that grows as library items are added; nearby notes can assist Research, Red-team, and the innovation modes |
+| **Global guidance** | Shared `FOLIO.md`, `RULES.md`, and `MORAL.md` (compass, not a fuse). Moral stays on for Research, Red-team, innovation modes, and Summarize |
+| **Folio skills** | Subject method chosen or generated before a research round. Facts, open discussion, and a red-team angle. Skills cannot override `MORAL.md` |
 | **Convert / export** | Pandoc / Edge-based export when available |
 
 Explicit product limits (OCR off, YouTube without captions blocked, etc.) are documented in [`docs/LIMITATIONS.md`](docs/LIMITATIONS.md).
@@ -68,15 +74,15 @@ If you use the Inno Setup script:
 
 1. Launch **Folio** → **New Markdown file** or **Open**.
 2. Open **Edit → Settings…** and configure Model A / Model B API keys.
-3. Use **File → Research…**, **Red-team…**, or **Summarize…** on the current tab.
+3. Use **File → Research…**, **Red-team…**, **Gap map…**, **Prior art…**, **Contradiction hunt…**, **Cross-project transfer…**, **Hypothesis sheet…**, **Synthesis draft…**, or **Summarize…** on the current tab.
 4. In Research or Red-team, check the **Folio skill** line. Open **Folio skill…** to view or edit the method. Then press **Start**. If no stored skill fits, Model A first writes one for you to review; press Start again for the round. Follow-up buttons need a typed question.
 5. Open **File → Library…** to create a project, **Link folder…** to a Documents path, and save notes back into the project.
 6. Open **File → Guidance, rules, and moral…** to edit the shared compass and Folio skills. **File → Geometric memory…** shows the cross-project map.
 7. **Save** / **Save As** can register the file into a library project and write into its linked workspace.
 
-### Research, red-team, and Folio skills
+### Research, red-team, innovation modes, and Folio skills
 
-Research and Red-team wait for **Start**. After the opening round, **Ask A**, **Ask B**, and **Ask both** need a typed question.
+Research, Red-team, and the innovation modes wait for **Start**. After the opening round, **Ask A**, **Ask B**, and **Ask both** need a typed question. Empty follow-up starts nothing. `MORAL.md` stays on. A Folio skill cannot override the moral compass.
 
 Folio reads the document title and a short head, then matches a stored skill by subject. A strong match is reused. An unknown or mixed subject gets a generated skill from Model A. You review that skill, then start the round again. Seed skills shipped with Folio:
 
@@ -84,10 +90,20 @@ Folio reads the document title and a short head, then matches a stored skill by 
 - `philosophy`
 - `psychology`
 - `neuroscience`
+- `marketing-research`
+- `programming-technology`
+- `physics`
+- `history`
+- `law-policy`
+- `economics`
+- `design-hci`
+- `education`
+- `earth-climate`
+- `mathematics`
 
-Each skill is Markdown with **When to use**, **Evidence standard**, **Method**, **Open discussion**, **Prompt**, and **Red-team angle**. Generated skills are saved so a later, nearby subject can reuse them. Psychology and neuroscience skills describe evidence and open questions. Folio does not diagnose or advise treatment.
+Each skill is Markdown with **When to use**, **Evidence standard**, **Method**, **Open discussion**, **Prompt**, and **Red-team angle**. Generated skills are saved so a later, nearby subject can reuse them. Psychology and neuroscience skills describe evidence and open questions. Folio does not diagnose or advise treatment. Marketing research keeps measured findings apart from promotion, and it does not propose dark patterns.
 
-`MORAL.md` stays on in skill generation, research, red-team, and summarize. The Research / Red-team checkbox only turns `FOLIO.md` and `RULES.md` on or off. A skill cannot override the moral compass.
+`MORAL.md` stays on in skill generation, research, red-team, innovation modes, and summarize. The guidance checkbox only turns `FOLIO.md` and `RULES.md` on or off. A skill cannot override the moral compass.
 
 ### Library & agents
 
@@ -105,7 +121,7 @@ The library root also keeps a common memory and a shared compass:
 - `guidance/FOLIO.md` — global instruction
 - `guidance/RULES.md` — standing rules
 - `guidance/MORAL.md` — ethics compass, after [Een zekering, geen geweten](https://juliuskeijzer.nl/een-zekering-geen-geweten/)
-- `guidance/skills/` — Folio skills (`general-facts`, `philosophy`, `psychology`, `neuroscience`, plus generated skills)
+- `guidance/skills/` — Folio skills (`general-facts`, `philosophy`, `psychology`, `neuroscience`, `marketing-research`, `programming-technology`, `physics`, `history`, `law-policy`, `economics`, `design-hci`, `education`, `earth-climate`, `mathematics`, plus generated skills)
 
 These guidance files give reasons. They are not a fuse. Human review remains the last layer.
 
@@ -124,7 +140,8 @@ App: [`src/Folio.App`](src/Folio.App)
 Tests: [`src/Folio.Tests`](src/Folio.Tests)
 
 Manual smoke checklist: [`docs/SMOKE-MULTI-SOURCE.md`](docs/SMOKE-MULTI-SOURCE.md).  
-Product limits: [`docs/LIMITATIONS.md`](docs/LIMITATIONS.md).
+Product limits: [`docs/LIMITATIONS.md`](docs/LIMITATIONS.md).  
+Research-for-innovation orchestrator: [`docs/ORCHESTRATOR-RESEARCH-INNOVATION.md`](docs/ORCHESTRATOR-RESEARCH-INNOVATION.md).
 
 ---
 
@@ -133,7 +150,7 @@ Product limits: [`docs/LIMITATIONS.md`](docs/LIMITATIONS.md).
 - **Model A / Model B** — independent provider + model slots (Anthropic / OpenAI)
 - **Max input characters** — budget for Research / Red-team / Combine AI (and Summarize chunking)
 - **Library root** — default `%AppData%\Folio\Library`, or a custom folder
-- **Web search** — optional Tavily / Brave for Research and Red-team
+- **Web search** — optional Tavily / Brave for Research, Red-team, and the innovation modes
 
 Keys can be stored via Windows DPAPI in Settings, or supplied as environment variables (`TAVILY_API_KEY`, `BRAVE_API_KEY`, and your provider keys as configured in-app).
 

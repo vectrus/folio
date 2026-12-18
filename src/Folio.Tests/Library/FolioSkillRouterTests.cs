@@ -34,6 +34,136 @@ public class FolioSkillRouterTests
     }
 
     [Fact]
+    public void Match_ReusesMarketingResearchSkill()
+    {
+        var skills = FolioSkillDefaults.AllSeeds;
+        var result = FolioSkillRouter.Match(
+            skills,
+            "Marketing research on brand loyalty",
+            "This campaign study uses a consumer survey, segmentation, and brand positioning notes.");
+
+        Assert.True(result.StrongMatch);
+        Assert.Equal(FolioSkillDefaults.MarketingResearchId, result.MatchedSkill?.Id);
+    }
+
+    [Fact]
+    public void Match_ReusesProgrammingTechnologySkill()
+    {
+        var skills = FolioSkillDefaults.AllSeeds;
+        var result = FolioSkillRouter.Match(
+            skills,
+            "Debugging a Python API",
+            "Programming notes on a software codebase, compiler errors, and API runtime behaviour.");
+
+        Assert.True(result.StrongMatch);
+        Assert.Equal(FolioSkillDefaults.ProgrammingTechnologyId, result.MatchedSkill?.Id);
+    }
+
+    [Fact]
+    public void Match_ReusesPhysicsSkill()
+    {
+        var skills = FolioSkillDefaults.AllSeeds;
+        var result = FolioSkillRouter.Match(
+            skills,
+            "Entropy in thermodynamics",
+            "Physics notes on quantum measurements, photons, and Maxwell equations.");
+
+        Assert.True(result.StrongMatch);
+        Assert.Equal(FolioSkillDefaults.PhysicsId, result.MatchedSkill?.Id);
+    }
+
+    [Fact]
+    public void Match_ReusesHistorySkill()
+    {
+        var skills = FolioSkillDefaults.AllSeeds;
+        var result = FolioSkillRouter.Match(
+            skills,
+            "Source criticism of a medieval chronicle",
+            "History notes on historiography, archives, dating, and primary-source bias of the record.");
+
+        Assert.True(result.StrongMatch);
+        Assert.Equal(FolioSkillDefaults.HistoryId, result.MatchedSkill?.Id);
+    }
+
+    [Fact]
+    public void Match_ReusesLawPolicySkill()
+    {
+        var skills = FolioSkillDefaults.AllSeeds;
+        var result = FolioSkillRouter.Match(
+            skills,
+            "Jurisdiction of a public-policy statute",
+            "Law and policy notes on legislation, regulation, treaty text, and case-law interpretation.");
+
+        Assert.True(result.StrongMatch);
+        Assert.Equal(FolioSkillDefaults.LawPolicyId, result.MatchedSkill?.Id);
+    }
+
+    [Fact]
+    public void Match_ReusesEconomicsSkill()
+    {
+        var skills = FolioSkillDefaults.AllSeeds;
+        var result = FolioSkillRouter.Match(
+            skills,
+            "Incentives and inflation",
+            "Economics notes on GDP, elasticity, monetary policy, and what a fiscal number counts.");
+
+        Assert.True(result.StrongMatch);
+        Assert.Equal(FolioSkillDefaults.EconomicsId, result.MatchedSkill?.Id);
+    }
+
+    [Fact]
+    public void Match_ReusesDesignHciSkill()
+    {
+        var skills = FolioSkillDefaults.AllSeeds;
+        var result = FolioSkillRouter.Match(
+            skills,
+            "Usability of a clinic kiosk",
+            "Design and HCI notes on accessibility, interaction-design, user-research, and WCAG checks.");
+
+        Assert.True(result.StrongMatch);
+        Assert.Equal(FolioSkillDefaults.DesignHciId, result.MatchedSkill?.Id);
+    }
+
+    [Fact]
+    public void Match_ReusesEducationSkill()
+    {
+        var skills = FolioSkillDefaults.AllSeeds;
+        var result = FolioSkillRouter.Match(
+            skills,
+            "Classroom evidence for a curriculum",
+            "Education notes on pedagogy, formative-assessment, and a learning-outcome claim.");
+
+        Assert.True(result.StrongMatch);
+        Assert.Equal(FolioSkillDefaults.EducationId, result.MatchedSkill?.Id);
+    }
+
+    [Fact]
+    public void Match_ReusesEarthClimateSkill()
+    {
+        var skills = FolioSkillDefaults.AllSeeds;
+        var result = FolioSkillRouter.Match(
+            skills,
+            "Sea-level scenarios",
+            "Earth and climate notes on greenhouse measurements, paleoclimate records, and IPCC scenarios.");
+
+        Assert.True(result.StrongMatch);
+        Assert.Equal(FolioSkillDefaults.EarthClimateId, result.MatchedSkill?.Id);
+    }
+
+    [Fact]
+    public void Match_ReusesMathematicsSkill()
+    {
+        var skills = FolioSkillDefaults.AllSeeds;
+        var result = FolioSkillRouter.Match(
+            skills,
+            "A topology theorem",
+            "Mathematics notes on a lemma, axiom, proof-sketch, and a counterexample.");
+
+        Assert.True(result.StrongMatch);
+        Assert.Equal(FolioSkillDefaults.MathematicsId, result.MatchedSkill?.Id);
+    }
+
+    [Fact]
     public void Match_UnknownSubject_NeedsGeneration()
     {
         var skills = FolioSkillDefaults.AllSeeds;

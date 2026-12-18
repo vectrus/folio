@@ -31,6 +31,12 @@
                     <MenuItem Header="Com_bine documents..." Click="CombineMenuItem_Click" />
                     <MenuItem Header="_Red-team document..." Click="RedTeamMenuItem_Click" />
                     <MenuItem Header="Resea_rch document..." Click="ResearchMenuItem_Click" />
+                    <MenuItem Header="_Gap map..." Click="GapMapMenuItem_Click" />
+                    <MenuItem Header="_Prior art..." Click="PriorArtMenuItem_Click" />
+                    <MenuItem Header="Con_tradiction hunt..." Click="ContradictionMenuItem_Click" />
+                    <MenuItem Header="Cross-project _transfer..." Click="TransferMenuItem_Click" />
+                    <MenuItem Header="_Hypothesis sheet..." Click="HypothesisMenuItem_Click" />
+                    <MenuItem Header="S_ynthesis draft..." Click="SynthesisMenuItem_Click" />
                     <MenuItem Header="_Summarize..." Click="SummarizeMenuItem_Click" />
                     <MenuItem Header="_Convert / Export..." Click="ConvertMenuItem_Click" />
                     <Separator />
@@ -106,7 +112,7 @@
                     <TextBlock Style="{StaticResource MutedText}"
                                HorizontalAlignment="Center"
                                Margin="0,22,0,0"
-                               Text="Library · Memory · Guidance · Research · Red-team · Summarize" />
+                               Text="Library · Memory · Guidance · Research · Red-team · Gap map · Summarize" />
                 </StackPanel>
             </Grid>
         </Grid>

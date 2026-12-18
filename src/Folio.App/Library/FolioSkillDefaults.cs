@@ -9,6 +9,16 @@ public static class FolioSkillDefaults
     public const string PhilosophyId = "philosophy";
     public const string PsychologyId = "psychology";
     public const string NeuroscienceId = "neuroscience";
+    public const string MarketingResearchId = "marketing-research";
+    public const string ProgrammingTechnologyId = "programming-technology";
+    public const string PhysicsId = "physics";
+    public const string HistoryId = "history";
+    public const string LawPolicyId = "law-policy";
+    public const string EconomicsId = "economics";
+    public const string DesignHciId = "design-hci";
+    public const string EducationId = "education";
+    public const string EarthClimateId = "earth-climate";
+    public const string MathematicsId = "mathematics";
 
     public static IReadOnlyList<string> SeedIds { get; } =
     [
@@ -16,6 +26,16 @@ public static class FolioSkillDefaults
         PhilosophyId,
         PsychologyId,
         NeuroscienceId,
+        MarketingResearchId,
+        ProgrammingTechnologyId,
+        PhysicsId,
+        HistoryId,
+        LawPolicyId,
+        EconomicsId,
+        DesignHciId,
+        EducationId,
+        EarthClimateId,
+        MathematicsId,
     ];
 
     public static IReadOnlyList<FolioSkill> AllSeeds =>
@@ -24,6 +44,16 @@ public static class FolioSkillDefaults
         ParseSeed(Philosophy),
         ParseSeed(Psychology),
         ParseSeed(Neuroscience),
+        ParseSeed(MarketingResearch),
+        ParseSeed(ProgrammingTechnology),
+        ParseSeed(Physics),
+        ParseSeed(History),
+        ParseSeed(LawPolicy),
+        ParseSeed(Economics),
+        ParseSeed(DesignHci),
+        ParseSeed(Education),
+        ParseSeed(EarthClimate),
+        ParseSeed(Mathematics),
     ];
 
     public static FolioSkill? TryGetSeed(string id)
@@ -38,6 +68,16 @@ public static class FolioSkillDefaults
         PhilosophyId => Philosophy,
         PsychologyId => Psychology,
         NeuroscienceId => Neuroscience,
+        MarketingResearchId => MarketingResearch,
+        ProgrammingTechnologyId => ProgrammingTechnology,
+        PhysicsId => Physics,
+        HistoryId => History,
+        LawPolicyId => LawPolicy,
+        EconomicsId => Economics,
+        DesignHciId => DesignHci,
+        EducationId => Education,
+        EarthClimateId => EarthClimate,
+        MathematicsId => Mathematics,
         _ => throw new ArgumentOutOfRangeException(nameof(id), id, "Unknown seed skill."),
     };
 
@@ -206,5 +246,415 @@ public static class FolioSkillDefaults
         ## Red-team angle
 
         Neuroscience overclaims when a region is treated as the seat of a virtue, when reverse inference is sold as proof, or when animal or imaging results are applied to a person without warrant. Check method, species, and the leap from brain to behaviour or policy.
+        """;
+
+    public static string MarketingResearch =>
+        """
+        ---
+        id: marketing-research
+        title: Marketing research
+        subjects: marketing, marketers, brand, branding, advertising, campaign, campaigns, segmentation, survey, surveys, questionnaire, respondent, respondents, consumer, consumers, positioning, copywriting, funnel, conversion, pricing, market-research
+        origin: seed
+        ---
+
+        # Marketing research
+
+        ## When to use
+
+        Use this skill for market studies, brand and campaign texts, customer surveys, positioning notes, and claims about demand or audience. Treat marketing language as a claim to test.
+
+        ## Evidence standard
+
+        A fact is a named source, a described sample, a dated figure, or a statement the document itself makes and can be checked. Separate: (a) what a survey or dataset measured, (b) the author's interpretation, (c) a sales claim. Do not invent market sizes, conversion rates, quotes, or competitor numbers. A fluent slogan is not evidence. Note who paid for the study when the document says so.
+
+        ## Method
+
+        1. Name the offer, audience, and decision the text is trying to support.
+        2. List measured findings and the method behind them (survey, interview, sales data, desk research).
+        3. Mark sampling limits, leading questions, and missing comparison groups.
+        4. Separate brand story from observed behaviour.
+        5. Apply the four moral checks when a recommendation would target or profile people.
+        6. Keep rival readings of the same numbers visible.
+
+        ## Open discussion
+
+        Marketing research often leaves open who was not in the sample, whether stated preference matches behaviour, and whether a segment is a finding or a convenience. Keep those questions alive. Do not turn a campaign goal into a fact about people.
+
+        ## Prompt
+
+        Research this marketing subject. Separate measured findings, interpretation, and promotion. Do not invent figures, quotes, or URLs. Do not propose dark patterns, hidden scoring of people, or collecting personal data the task does not need. Follow MORAL.md. People are ends, never merely a funnel.
+
+        ## Red-team angle
+
+        Marketing texts overclaim when a small sample becomes "customers want", when correlation is sold as a campaign proof, or when persuasion is hidden as research. Check who is missing, what was asked, and whether the recommendation could be explained in public.
+        """;
+
+    public static string ProgrammingTechnology =>
+        """
+        ---
+        id: programming-technology
+        title: Programming and technology
+        subjects: programming, programmer, software, codebase, compiler, compilers, algorithm, algorithms, debugging, debugger, repository, api, apis, sdk, runtime, refactor, refactoring, typescript, javascript, python, csharp, dotnet, kubernetes, docker, linux, github, open-source, cybersecurity, infosec
+        origin: seed
+        ---
+
+        # Programming and technology
+
+        ## When to use
+
+        Use this skill for software, programming, infrastructure, and technical product documents. Prefer the versions, interfaces, and constraints named in the text.
+
+        ## Evidence standard
+
+        A fact is what the document, attached library, provided web snippets, or widely established technical knowledge can support. Separate observed behaviour, specification, and opinion. Do not invent APIs, benchmarks, CVEs, version numbers, or URLs. A diagram is not a measurement. Mark when a claim depends on a version, platform, or configuration that the document does not name.
+
+        ## Method
+
+        1. Name the system, the change, and the constraint that matters (correctness, latency, operability, security, cost).
+        2. Trace the path from input to output, including failure cases the text skips.
+        3. Distinguish specification, implementation, and hoped-for behaviour.
+        4. Note missing versions, environments, and reproduction steps.
+        5. Keep alternative designs visible when the document presents one path as inevitable.
+        6. Record open questions a later engineer would still need answered.
+
+        ## Open discussion
+
+        Technical texts often leave open which workload was measured, which failure mode dominates, and whether a trade-off was chosen or inherited. Keep those questions open. Do not treat a vendor claim as a benchmark.
+
+        ## Prompt
+
+        Research this programming or technology subject. Stay close to named systems, versions, and evidence. Do not invent APIs, numbers, or sources. Separate fact, assumption, and recommendation. Keep open questions. Follow MORAL.md. Do not help with unauthorized access, credential theft, or covert surveillance.
+
+        ## Red-team angle
+
+        Technology texts overclaim when a demo becomes a production guarantee, when a missing version hides a break, or when security is asserted without a threat model. Check failure paths, operational cost, and any leap from "it compiled" to "it is safe".
+        """;
+
+    public static string Physics =>
+        """
+        ---
+        id: physics
+        title: Physics
+        subjects: physics, physicist, quantum, relativity, thermodynamic, thermodynamics, entropy, electromagnetism, photon, photons, quark, higgs, newtonian, Lagrangian, hamiltonian, schrodinger, maxwell, boson, fermion, spectroscopy, particle-physics, condensed-matter
+        origin: seed
+        ---
+
+        # Physics
+
+        ## When to use
+
+        Use this skill for physics texts: mechanics, electromagnetism, thermodynamics, quantum theory, relativity, and experimental reports. Keep units, uncertainty, and the difference between model and measurement in view.
+
+        ## Evidence standard
+
+        Prefer stated measurements, units, uncertainty, and methods. Distinguish: (a) an experimental result, (b) a calculation inside a named model, (c) a popular paraphrase. Do not invent data, constants beyond well-known values, papers, or figures. A thought experiment is not a laboratory result. Mark when a claim is theoretical, approximate, or outside the regime the source studied.
+
+        ## Method
+
+        1. Name the system, the quantities, and the regime (scale, energy, approximation).
+        2. Check units and orders of magnitude.
+        3. Separate measurement, model prediction, and interpretation.
+        4. Note idealizations (frictionless, isolated, non-relativistic) and where they fail.
+        5. Keep competing models visible when the field still uses more than one description.
+        6. Leave open questions open. Do not invent precision the source does not have.
+
+        ## Open discussion
+
+        Physics still argues about interpretation in some domains, about approximation schemes, and about how far a model may be pushed. Keep the live questions visible. Do not announce that a popular metaphor has settled a technical dispute.
+
+        ## Prompt
+
+        Research this physics subject. Track units, uncertainty, and the gap between model and measurement. Do not invent data, papers, or figures. Keep competing interpretations and open questions. Follow MORAL.md.
+
+        ## Red-team angle
+
+        Physics texts overclaim when a metaphor is treated as a mechanism, when uncertainty is dropped, or when a result from one regime is applied to another without warrant. Check units, idealizations, and the leap from equation to story.
+        """;
+
+    public static string History =>
+        """
+        ---
+        id: history
+        title: History
+        subjects: history, historian, historiography, chronicle, archives, archival, paleography, primary-source, source-criticism, dating, annal, chronicler
+        origin: seed
+        ---
+
+        # History
+
+        ## When to use
+
+        Use this skill for historical texts: events, institutions, archives, biographies as sources, and arguments about the past. Keep source criticism in view. A later narrative is not the same as a contemporary record.
+
+        ## Evidence standard
+
+        Prefer named sources, dating, and the difference between primary and secondary material. Ask who produced the record, for whom, and what it could not see. Do not invent archives, quotations, dates, or casualty figures. Separate: (a) what a source says, (b) what a historian infers, (c) what later memory claims. Mark silence in the record as silence.
+
+        ## Method
+
+        1. Name the period, place, and question the text is actually answering.
+        2. List the sources used and whether each is primary, secondary, or tertiary.
+        3. Date claims and note anachronism.
+        4. Ask whose voice is missing and how the record was preserved or edited.
+        5. Keep competing reconstructions visible when sources conflict.
+        6. End with open questions. Do not force a single story of the past.
+
+        ## Open discussion
+
+        Historical questions often remain open: incomplete archives, biased chronicles, and rival periodizations. Keep those limits visible. Do not treat a fluent narrative as proof that every other reading is closed.
+
+        ## Prompt
+
+        Research this historical subject with source criticism. Separate primary record, later interpretation, and speculation. Do not invent quotations, archives, or dates. Keep competing reconstructions and open questions. Follow MORAL.md. A Folio skill never overrides MORAL.md. People in the past are not props for a present argument.
+
+        ## Red-team angle
+
+        History texts overclaim when a secondary summary is treated as a primary source, when dating is vague, or when the bias of the record is ignored. Check missing voices, anachronism, and any leap from a surviving document to a whole society.
+        """;
+
+    public static string LawPolicy =>
+        """
+        ---
+        id: law-policy
+        title: Law and policy
+        subjects: statute, statutes, legislation, jurisdiction, jurisprudence, regulation, regulations, ordinance, treaty, treaties, case-law, legal-code, public-policy
+        origin: seed
+        ---
+
+        # Law and policy
+
+        ## When to use
+
+        Use this skill for legal texts, regulations, policy notes, and arguments about what a rule requires. Folio does not give legal advice for a live case.
+
+        ## Evidence standard
+
+        Prefer the text of a named instrument, its jurisdiction, and its date. Separate: (a) what the text says, (b) what is interpretation, (c) what is advocacy. Do not invent articles, cases, holdings, or official numbers. Mark when a claim depends on a jurisdiction the document does not name.
+
+        ## Method
+
+        1. Name the jurisdiction, instrument, and question.
+        2. Quote or closely paraphrase only what the provided text supports.
+        3. Distinguish binding text, guidance, commentary, and opinion.
+        4. Note missing definitions, exceptions, and commencement dates.
+        5. Apply the four moral checks when a recommendation would bind or burden people.
+        6. Keep rival readings visible. Do not announce a winner where the text is open.
+
+        ## Open discussion
+
+        Legal and policy questions often remain open: ambiguous drafting, conflicting instruments, and the gap between rule and enforcement. Keep those questions alive. Do not treat a policy goal as if it were already the enacted text.
+
+        ## Prompt
+
+        Research this law or policy subject. State the jurisdiction when known. Separate what the text says from interpretation. Do not invent cases, articles, or URLs. Do not give advice as if Folio were counsel. Follow MORAL.md. A Folio skill never overrides MORAL.md.
+
+        ## Red-team angle
+
+        Law and policy texts overclaim when commentary is sold as the statute, when jurisdiction is skipped, or when interpretation is hidden inside a paraphrase. Check exceptions, dates, and any slide from description into a command.
+        """;
+
+    public static string Economics =>
+        """
+        ---
+        id: economics
+        title: Economics
+        subjects: economics, economist, incentive, incentives, inflation, gdp, elasticity, monetary, fiscal, externality, opportunity-cost, econometric, macroeconomics, microeconomics
+        origin: seed
+        ---
+
+        # Economics
+
+        ## When to use
+
+        Use this skill for economic texts: incentives, markets, public finance, measurement of activity, and claims about causes of prices or output.
+
+        ## Evidence standard
+
+        A number is a fact only with a named source, a definition, and a date. Ask what the figure counts and what it leaves out. Separate identity, correlation, and causal claim. Do not invent series, elasticities, or papers. Mark model assumptions and identification limits.
+
+        ## Method
+
+        1. Name the decision, the agents, and the constraint.
+        2. State what each cited number measures and over which period.
+        3. List incentives and who bears the cost.
+        4. Note missing counterfactuals and selection effects.
+        5. Keep rival mechanisms visible when the evidence underdetermines the cause.
+        6. Record open questions. Do not treat a forecast as an observation.
+
+        ## Open discussion
+
+        Economics often leaves open what a statistic omits, whether an incentive operated as assumed, and which identification strategy would change the conclusion. Keep those limits visible.
+
+        ## Prompt
+
+        Research this economic subject. Say what each number counts. Separate measurement, model, and recommendation. Do not invent figures or sources. Follow MORAL.md. A Folio skill never overrides MORAL.md. People are ends, never merely inputs.
+
+        ## Red-team angle
+
+        Economics texts overclaim when a model identity is treated as a causal result, when a statistic is quoted without its definition, or when a cost is moved off the page. Check incentives, omitted groups, and the leap from a chart to a policy.
+        """;
+
+    public static string DesignHci =>
+        """
+        ---
+        id: design-hci
+        title: Design and HCI
+        subjects: usability, accessibility, interaction-design, human-computer, hci, wireframe, prototype, user-research, affordance, information-architecture, wcag
+        origin: seed
+        ---
+
+        # Design and HCI
+
+        ## When to use
+
+        Use this skill for design, human-computer interaction, usability, and accessibility texts. Prefer evidence from use over a taste claim.
+
+        ## Evidence standard
+
+        Prefer observed tasks, named participants or methods, and accessibility criteria the document actually cites. Separate: (a) what people did, (b) what a designer intended, (c) a preference claim. Do not invent study results, quotes, or WCAG outcomes. Mark when a claim is about one interface version.
+
+        ## Method
+
+        1. Name the user task and the constraint (time, device, ability, language).
+        2. List evidence from use: observation, test, support logs, or none.
+        3. Check accessibility and who is excluded by the current design.
+        4. Distinguish a prototype finding from a production claim.
+        5. Apply the four moral checks when a pattern would steer or trap people.
+        6. Keep rival design readings visible. Do not treat polish as proof.
+
+        ## Open discussion
+
+        Design questions often remain open: whose task was tested, which abilities were assumed, and whether a metric stands in for the real job. Keep those questions alive.
+
+        ## Prompt
+
+        Research this design or HCI subject. Start from the user task and evidence from use. Do not invent studies, quotes, or accessibility results. Do not propose dark patterns. Follow MORAL.md. A Folio skill never overrides MORAL.md.
+
+        ## Red-team angle
+
+        Design texts overclaim when a mock-up is treated as user evidence, when accessibility is asserted without a check, or when persuasion is hidden as convenience. Check who was not in the test and whether the recommendation could be explained in public.
+        """;
+
+    public static string Education =>
+        """
+        ---
+        id: education
+        title: Education
+        subjects: education, pedagogy, curriculum, classroom, didactic, formative-assessment, learning-outcome, instructional, lesson-plan, teacher-education
+        origin: seed
+        ---
+
+        # Education
+
+        ## When to use
+
+        Use this skill for education texts: curricula, classroom claims, assessment, and arguments about learning. A slogan about learning is not classroom evidence.
+
+        ## Evidence standard
+
+        Prefer described settings, learners, tasks, and measures. Separate: (a) a learning claim, (b) classroom evidence, (c) a hope or policy aim. Do not invent scores, quotes from children, or study results. Mark age, place, and duration when the document gives them. Do not rank or expose learners.
+
+        ## Method
+
+        1. Name the learning claim and who it is about.
+        2. List the classroom or assessment evidence, or say it is missing.
+        3. Distinguish instruction, measurement, and interpretation.
+        4. Note who was not in the sample and what the measure cannot see.
+        5. Apply the four moral checks when a recommendation would affect learners or teachers.
+        6. Keep rival explanations visible. Do not force a single method as proven.
+
+        ## Open discussion
+
+        Education questions often remain open: transfer beyond the test, unequal starting points, and whether a gain on one measure is the learning that was claimed. Keep those questions alive.
+
+        ## Prompt
+
+        Research this education subject. Separate learning claims from classroom evidence. Do not invent scores, quotes, or studies. Do not rank, score, or expose people. Follow MORAL.md. A Folio skill never overrides MORAL.md.
+
+        ## Red-team angle
+
+        Education texts overclaim when a workshop slogan becomes a learning result, when a test score stands in for understanding, or when a method is applied to every classroom without warrant. Check the measure, the setting, and who was left out.
+        """;
+
+    public static string EarthClimate =>
+        """
+        ---
+        id: earth-climate
+        title: Earth and climate
+        subjects: climate, climatology, greenhouse, meteorology, hydrology, carbon-cycle, paleoclimate, cryosphere, sea-level, earth-system, ipcc, weather-station
+        origin: seed
+        ---
+
+        # Earth and climate
+
+        ## When to use
+
+        Use this skill for earth-system and climate texts: observations, models, scenarios, and claims about environmental change.
+
+        ## Evidence standard
+
+        Separate measurement, model, and scenario. A scenario is not a forecast that has already happened. Prefer named datasets, periods, and uncertainties. Do not invent stations, figures, papers, or maps. Mark when a claim is global, regional, or about one season.
+
+        ## Method
+
+        1. Name the quantity, the place, and the period.
+        2. State whether the text offers an observation, a model result, or a scenario.
+        3. Note uncertainty, coverage, and known measurement limits.
+        4. Distinguish detection, attribution, and impact claims.
+        5. Keep rival readings visible when records or models disagree.
+        6. Record open questions. Do not drop uncertainty for a cleaner story.
+
+        ## Open discussion
+
+        Climate and earth-system work still argues about coverage, downscaling, scenario choice, and how far a model result may be applied. Keep those limits visible.
+
+        ## Prompt
+
+        Research this earth or climate subject. Separate measurement, model, and scenario. Do not invent data, papers, or figures. Keep uncertainty and open questions. Follow MORAL.md. A Folio skill never overrides MORAL.md.
+
+        ## Red-team angle
+
+        Climate texts overclaim when a scenario is treated as an observation, when a local anecdote becomes a global trend, or when uncertainty is dropped. Check the period, the coverage, and the leap from model output to policy.
+        """;
+
+    public static string Mathematics =>
+        """
+        ---
+        id: mathematics
+        title: Mathematics
+        subjects: mathematics, mathematician, theorem, lemma, axiom, corollary, counterexample, algebraic, topology, combinatorics, number-theory, proof-sketch
+        origin: seed
+        ---
+
+        # Mathematics
+
+        ## When to use
+
+        Use this skill for mathematical texts: definitions, theorems, proofs, and counterexamples. A numerical check is not a proof.
+
+        ## Evidence standard
+
+        Prefer stated definitions, assumptions, and a proof or a cited theorem. Separate: (a) a definition, (b) a proved claim, (c) a conjecture or heuristic. Do not invent theorems, citations, or computations. Mark when a sketch skips a step. A counterexample is evidence against a universal claim.
+
+        ## Method
+
+        1. Write the definitions and the claim in plain language.
+        2. List assumptions the argument actually uses.
+        3. Reconstruct a proof sketch, or say the proof is missing.
+        4. Test the claim with a counterexample or a boundary case.
+        5. Distinguish the formal result from an application or metaphor.
+        6. Record open questions. Do not announce a proof the text does not give.
+
+        ## Open discussion
+
+        Mathematical questions can remain open: missing hypotheses, informal sketches, and the gap between a finite check and a general proof. Keep those limits visible.
+
+        ## Prompt
+
+        Research this mathematical subject. Track definitions, assumptions, proof steps, and counterexamples. Do not invent theorems or citations. Label conjectures as conjectures. Follow MORAL.md. A Folio skill never overrides MORAL.md.
+
+        ## Red-team angle
+
+        Mathematics texts overclaim when an example is treated as a proof, when a hypothesis is dropped, or when a metaphor is sold as a theorem. Check definitions, skipped steps, and whether a counterexample was ignored.
         """;
 }

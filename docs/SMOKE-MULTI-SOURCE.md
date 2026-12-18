@@ -1,4 +1,4 @@
-# Smoke checklist — multi-source ingest (M1–M4)
+# Smoke checklist — multi-source ingest and research modes
 
 Manual smoke for Folio after multi-source work. Related: [LIMITATIONS.md](LIMITATIONS.md).
 
@@ -51,6 +51,21 @@ Mark each row Pass / Fail. Stop on unexpected crash.
 | 19 | Add related items in two projects, then File → Geometric memory… | Both items appear as nodes; neighbours can cross projects | |
 | 20 | Research / Red-team with default Guidance + Memory checks | Status mentions guidance and memory; notes record that they were included |
 | 21 | Research a philosophy text, then a warehouse/logistics text | Philosophy reuses the seed skill. Unknown subject asks Model A to generate a skill; review it, then Start again. Moral stays visible | |
+| 22 | Research a marketing text, a programming text, and a physics text | Each reuses its seed skill (`marketing-research`, `programming-technology`, `physics`) | |
+| 23 | Research a history text, a law/policy text, and a mathematics text | Each reuses its new seed skill (`history`, `law-policy`, `mathematics`). A warehouse/logistics text still needs skill generation | |
+
+## Innovation research path
+
+| # | Step | Expected | Pass? |
+|---|---|---|---|
+| 24 | File → Gap map… without pressing Start | Window opens; no model call. Constraint brief is visible. Skill line is shown | |
+| 25 | Gap map → Start, then empty Ask both | A then B run. Empty follow-up says `Type a research question or instruction first.` Notes mention Gap map, skill, and moral | |
+| 26 | File → Prior art… with web search off | Notes cite only sources present in the document or attached library. Unknown stays unknown | |
+| 27 | File → Contradiction hunt… | Both sides of each conflict stay visible | |
+| 28 | File → Cross-project transfer… with memory on, then with an empty library | Neighbours are named when present and marked nearby, not proven. Empty memory still runs on the document | |
+| 29 | File → Hypothesis sheet… | Every item is labelled as a hypothesis and has a next check. Notes stay locked until B finishes | |
+| 30 | File → Synthesis draft… with a document or brief; Save only if you choose | Draft has provenance and open questions. B verification runs. Library is unchanged until Save | |
+| 31 | File → Research… and File → Red-team… and File → Summarize… | Existing Research, Red-team, and Summarize still work. Moral stays on | |
 
 ## Sign-off
 

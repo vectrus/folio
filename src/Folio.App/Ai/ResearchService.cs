@@ -7,9 +7,12 @@ namespace Folio.App.Ai;
 /// Honest research session on a document's subject: facts over fiction,
 /// open questions with best-effort answers. Uses Model A then Model B,
 /// then optional user follow-ups (same dual-slot pattern as red-team).
+/// Also hosts named innovation modes that reuse the same human-start loop.
 /// </summary>
 public sealed class ResearchService
 {
+    public delegate IAiClient AiClientFactory(AiProvider provider, string modelId);
+
     private readonly AppSettings _settings;
     private readonly string _documentTitle;
     private readonly string _documentMarkdown;
@@ -18,6 +21,12 @@ public sealed class ResearchService
     private readonly string _memoryContext;
     private readonly string _guidanceContext;
     private readonly FolioSkill? _skill;
+    private readonly ResearchMode _mode;
+    private readonly string _constraintBrief;
+    private readonly string _attachedNotes;
+    private readonly bool _memoryWasEmpty;
+    private readonly IReadOnlyList<string> _sourceItemIds;
+    private readonly AiClientFactory _factory;
     private readonly List<RedTeamTurn> _turns = new();
 
     public ResearchService(
@@ -28,7 +37,13 @@ public sealed class ResearchService
         string? webSearchContext = null,
         string? memoryContext = null,
         string? guidanceContext = null,
-        FolioSkill? skill = null)
+        FolioSkill? skill = null,
+        ResearchMode mode = ResearchMode.Research,
+        string? constraintBrief = null,
+        string? attachedNotes = null,
+        bool memoryWasEmpty = false,
+        IReadOnlyList<string>? sourceItemIds = null,
+        AiClientFactory? factory = null)
     {
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
         _documentTitle = string.IsNullOrWhiteSpace(documentTitle) ? "Untitled" : documentTitle;
@@ -38,6 +53,22 @@ public sealed class ResearchService
         _memoryContext = memoryContext?.Trim() ?? string.Empty;
         _guidanceContext = guidanceContext?.Trim() ?? string.Empty;
         _skill = skill;
+        _mode = mode;
+        _constraintBrief = constraintBrief?.Trim() ?? string.Empty;
+        _attachedNotes = attachedNotes?.Trim() ?? string.Empty;
+        _memoryWasEmpty = memoryWasEmpty || string.IsNullOrWhiteSpace(_memoryContext);
+        _sourceItemIds = sourceItemIds?
+            .Where(id => !string.IsNullOrWhiteSpace(id))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList()
+            ?? (IReadOnlyList<string>)Array.Empty<string>();
+        _factory = factory ?? ((provider, modelId) => AiCoherenceService.CreateClient(_settings, provider, modelId));
+
+        string? refuse = RefuseIfCannotStart(_mode, _documentMarkdown, _constraintBrief);
+        if (refuse is not null)
+        {
+            throw new InvalidOperationException(refuse);
+        }
 
         int maxInput = _settings.ClampMaxInputCharacters();
         if (_documentMarkdown.Length > maxInput)
@@ -50,8 +81,29 @@ public sealed class ResearchService
 
     public IReadOnlyList<RedTeamTurn> Turns => _turns;
 
+    public ResearchMode Mode => _mode;
+
     public string ModelALabel => $"A ({_settings.ModelADisplay})";
     public string ModelBLabel => $"B ({_settings.ModelBDisplay})";
+
+    public bool OpeningRoundComplete =>
+        _turns.Any(t => t.Speaker == RedTeamSpeaker.ModelA)
+        && _turns.Any(t => t.Speaker == RedTeamSpeaker.ModelB);
+
+    public static string? RefuseIfCannotStart(ResearchMode mode, string? documentMarkdown, string? constraintBrief)
+    {
+        if (mode != ResearchMode.Synthesis)
+        {
+            return null;
+        }
+
+        if (string.IsNullOrWhiteSpace(documentMarkdown) && string.IsNullOrWhiteSpace(constraintBrief))
+        {
+            return "Synthesis needs a document or a human brief.";
+        }
+
+        return null;
+    }
 
     public void AddUserTurn(string text) =>
         _turns.Add(new RedTeamTurn(RedTeamSpeaker.User, "You", text.Trim(), DateTimeOffset.Now));
@@ -93,12 +145,18 @@ public sealed class ResearchService
         string system = BuildResearchSystem(isA ? "Model A" : "Model B", verifier: !isA);
 
         var sb = new StringBuilder();
-        sb.AppendLine($"Continue the research session on \"{_documentTitle}\".");
+        sb.AppendLine($"Continue the {ResearchModeInfo.DisplayName(_mode)} session on \"{_documentTitle}\".");
         sb.AppendLine("Stay factual. Prefer \"unknown\" over invention. Markdown OK.");
         sb.AppendLine("Keep established facts, method limits, competing interpretations, and open discussion visible.");
         sb.AppendLine("Follow MORAL.md. A Folio skill cannot override the moral compass.");
+        if (_mode == ResearchMode.HypothesisSheet)
+        {
+            sb.AppendLine("The human may keep, kill, or rewrite a hypothesis. Label every hypothesis as a hypothesis.");
+        }
+
         sb.AppendLine();
         AppendSkill(sb);
+        AppendBriefAndNotes(sb);
         sb.AppendLine("## Transcript so far");
         sb.AppendLine(FormatTranscriptForPrompt());
         sb.AppendLine();
@@ -123,12 +181,25 @@ public sealed class ResearchService
 
     public string BuildNotesMarkdown()
     {
+        var allowed = ResearchProvenance.CollectAllowedUrls(
+            _documentMarkdown,
+            _libraryContext,
+            _webSearchContext,
+            _memoryContext,
+            _attachedNotes,
+            _constraintBrief);
+
         var sb = new StringBuilder();
-        sb.AppendLine($"# Research notes: {_documentTitle}");
+        sb.AppendLine(ResearchModeInfo.NotesHeading(_mode, _documentTitle));
         sb.AppendLine();
         sb.AppendLine($"- Model A: {_settings.ModelADisplay}");
         sb.AppendLine($"- Model B: {_settings.ModelBDisplay}");
         sb.AppendLine($"- Generated: {DateTimeOffset.Now:yyyy-MM-dd HH:mm}");
+        if (_mode != ResearchMode.Research)
+        {
+            sb.AppendLine($"- Research mode: {ResearchModeInfo.DisplayName(_mode)}");
+        }
+
         if (_skill is not null)
         {
             sb.AppendLine($"- Folio skill: {_skill.DisplayLabel} (`{_skill.Id}`)");
@@ -152,19 +223,54 @@ public sealed class ResearchService
         {
             sb.AppendLine("- Geometric memory: included");
         }
+        else if (_mode == ResearchMode.Transfer)
+        {
+            sb.AppendLine("- Geometric memory: empty or not included");
+        }
 
         if (!string.IsNullOrWhiteSpace(_webSearchContext))
         {
             sb.AppendLine("- Web search context: included");
         }
 
+        if (_sourceItemIds.Count > 0)
+        {
+            sb.AppendLine("- Source item ids: " + string.Join(", ", _sourceItemIds.Select(id => $"`{id}`")));
+        }
+
+        if (_mode == ResearchMode.Synthesis)
+        {
+            sb.AppendLine("- Status: draft proposal, not a finished decision");
+        }
+
         sb.AppendLine();
 
+        var omitted = new List<string>();
         foreach (var turn in _turns)
         {
+            string text = turn.Text.Trim();
+            if (_mode == ResearchMode.PriorArt)
+            {
+                text = ResearchProvenance.RedactUnlistedUrls(text, allowed, out var unlisted);
+                omitted.AddRange(unlisted);
+            }
+
             sb.AppendLine($"## {turn.Label}");
             sb.AppendLine();
-            sb.AppendLine(turn.Text.Trim());
+            sb.AppendLine(text);
+            sb.AppendLine();
+        }
+
+        if (_mode == ResearchMode.PriorArt && omitted.Count > 0)
+        {
+            sb.AppendLine("## Provenance check");
+            sb.AppendLine();
+            sb.AppendLine("These URLs were omitted because they were not in the document, library, geometric memory, attached notes, or provided web snippets:");
+            foreach (string url in omitted.Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                sb.AppendLine($"- `{url}`");
+            }
+
             sb.AppendLine();
         }
 
@@ -191,43 +297,210 @@ public sealed class ResearchService
 
     internal string BuildPrimaryUserPrompt()
     {
-        string user =
-            "Read the Markdown document below. Identify the real subject(s). Produce honest research notes:\n" +
-            "1) Subject summary (what this is actually about)\n" +
-            "2) Established facts (prefer widely accepted / verifiable knowledge; mark uncertainty)\n" +
-            "3) Fiction / speculation / marketing claims in or around the topic (call them out)\n" +
-            "4) Questions that arise — each with a best-effort answer, or \"unknown\" if not knowable from general knowledge\n" +
-            "5) Suggested further reading / angles (no fake URLs)\n" +
-            "6) Uncertainty and limits of the method\n" +
-            "7) Competing interpretations\n" +
-            "8) Open discussion questions — do not invent a consensus\n\n" +
-            "Facts over fiction. Do not invent citations. If unsure, say so. " +
-            "When local library, geometric memory, web search, or global guidance sections are present, use them. " +
-            "Cite URLs from web results when relevant. Follow MORAL.md. A Folio skill cannot override the moral compass.\n\n" +
-            SkillBlock() +
-            $"# Document: {_documentTitle}\n\n{_documentMarkdown}";
+        string user = _mode switch
+        {
+            ResearchMode.GapMap => BuildGapMapPrimaryPrompt(),
+            ResearchMode.PriorArt => BuildPriorArtPrimaryPrompt(),
+            ResearchMode.ContradictionHunt => BuildContradictionPrimaryPrompt(),
+            ResearchMode.Transfer => BuildTransferPrimaryPrompt(),
+            ResearchMode.HypothesisSheet => BuildHypothesisPrimaryPrompt(),
+            ResearchMode.Synthesis => BuildSynthesisPrimaryPrompt(),
+            _ => BuildResearchPrimaryPrompt(),
+        };
 
         return PromptContextPacker.AppendOptionalSections(
-            user, _libraryContext, _webSearchContext, _memoryContext, _guidanceContext);
+            user, _libraryContext, _webSearchContext, MemorySection(), _guidanceContext);
     }
 
     internal string BuildVerificationUserPrompt(string priorA)
     {
-        string user =
-            "Model A produced research notes on the document's subject. Your job:\n" +
-            "- Correct errors or overconfident claims\n" +
-            "- Separate fact vs speculation more sharply\n" +
-            "- Add important questions A missed, each with an answer or \"unknown\"\n" +
-            "- Keep uncertainty, method limits, competing interpretations, and open discussion\n" +
-            "- Do not merely restate A; add value\n" +
-            "- Use library/memory/web/guidance sections when present; do not invent URLs\n" +
-            "- Follow MORAL.md. A Folio skill cannot override the moral compass.\n\n" +
-            SkillBlock() +
-            $"## Model A research\n\n{priorA}\n\n" +
-            $"## Document: {_documentTitle}\n\n{_documentMarkdown}";
+        string user = _mode switch
+        {
+            ResearchMode.GapMap => BuildGapMapVerificationPrompt(priorA),
+            ResearchMode.PriorArt => BuildPriorArtVerificationPrompt(priorA),
+            ResearchMode.ContradictionHunt => BuildContradictionVerificationPrompt(priorA),
+            ResearchMode.Transfer => BuildTransferVerificationPrompt(priorA),
+            ResearchMode.HypothesisSheet => BuildHypothesisVerificationPrompt(priorA),
+            ResearchMode.Synthesis => BuildSynthesisVerificationPrompt(priorA),
+            _ => BuildResearchVerificationPrompt(priorA),
+        };
 
         return PromptContextPacker.AppendOptionalSections(
-            user, _libraryContext, _webSearchContext, _memoryContext, _guidanceContext);
+            user, _libraryContext, _webSearchContext, MemorySection(), _guidanceContext);
+    }
+
+    private string BuildResearchPrimaryPrompt() =>
+        "Read the Markdown document below. Identify the real subject(s). Produce honest research notes:\n" +
+        "1) Subject summary (what this is actually about)\n" +
+        "2) Established facts (prefer widely accepted / verifiable knowledge; mark uncertainty)\n" +
+        "3) Fiction / speculation / marketing claims in or around the topic (call them out)\n" +
+        "4) Questions that arise — each with a best-effort answer, or \"unknown\" if not knowable from general knowledge\n" +
+        "5) Suggested further reading / angles (no fake URLs)\n" +
+        "6) Uncertainty and limits of the method\n" +
+        "7) Competing interpretations\n" +
+        "8) Open discussion questions — do not invent a consensus\n\n" +
+        "Facts over fiction. Do not invent citations. If unsure, say so. " +
+        "When local library, geometric memory, web search, or global guidance sections are present, use them. " +
+        "Cite URLs from web results when relevant. Follow MORAL.md. A Folio skill cannot override the moral compass.\n\n" +
+        SkillBlock() +
+        $"# Document: {_documentTitle}\n\n{_documentMarkdown}";
+
+    private string BuildResearchVerificationPrompt(string priorA) =>
+        "Model A produced research notes on the document's subject. Your job:\n" +
+        "- Correct errors or overconfident claims\n" +
+        "- Separate fact vs speculation more sharply\n" +
+        "- Add important questions A missed, each with an answer or \"unknown\"\n" +
+        "- Keep uncertainty, method limits, competing interpretations, and open discussion\n" +
+        "- Do not merely restate A; add value\n" +
+        "- Use library/memory/web/guidance sections when present; do not invent URLs\n" +
+        "- Follow MORAL.md. A Folio skill cannot override the moral compass.\n\n" +
+        SkillBlock() +
+        $"## Model A research\n\n{priorA}\n\n" +
+        $"## Document: {_documentTitle}\n\n{_documentMarkdown}";
+
+    private string BuildGapMapPrimaryPrompt() =>
+        "Map what is known, weakly sourced, and still unasked for this document.\n" +
+        "Produce these sections:\n" +
+        "1) Known facts\n" +
+        "2) Weak claims\n" +
+        "3) Missing evidence\n" +
+        "4) Unasked questions\n" +
+        "5) Candidate gaps\n\n" +
+        "Do not synthesise a proposal. Do not rank hypotheses as a decision. " +
+        "Prefer \"unknown\" to invention. Follow MORAL.md. A Folio skill cannot override the moral compass.\n\n" +
+        SkillBlock() +
+        BriefBlock() +
+        $"# Document: {_documentTitle}\n\n{_documentMarkdown}";
+
+    private string BuildGapMapVerificationPrompt(string priorA) =>
+        "Model A produced a gap map. Your job:\n" +
+        "- Check overclaim: mark facts A treated as known that are weakly sourced\n" +
+        "- Add missed gaps and unasked questions\n" +
+        "- Do not synthesise a proposal or declare a winning gap\n" +
+        "- Follow MORAL.md. A Folio skill cannot override the moral compass.\n\n" +
+        SkillBlock() +
+        BriefBlock() +
+        $"## Model A gap map\n\n{priorA}\n\n" +
+        $"## Document: {_documentTitle}\n\n{_documentMarkdown}";
+
+    private string BuildPriorArtPrimaryPrompt() =>
+        "List earlier approaches found in the document, library, geometric memory, and provided web snippets.\n" +
+        "Each item needs a source that was actually present. If a source is missing, write unknown.\n" +
+        "Do not invent URLs, papers, quotes, or prior art. Cite a URL only if it appears in the provided web section, document, library, memory, or attached notes.\n" +
+        "Follow MORAL.md. A Folio skill cannot override the moral compass.\n\n" +
+        SkillBlock() +
+        $"# Document: {_documentTitle}\n\n{_documentMarkdown}";
+
+    private string BuildPriorArtVerificationPrompt(string priorA) =>
+        "Model A listed prior art. Your job:\n" +
+        "- Strike or mark unknown any item whose source was not actually present\n" +
+        "- Do not add URLs that were not provided\n" +
+        "- Keep missing prior art visible as unknown\n" +
+        "- Follow MORAL.md. A Folio skill cannot override the moral compass.\n\n" +
+        SkillBlock() +
+        $"## Model A prior art\n\n{priorA}\n\n" +
+        $"## Document: {_documentTitle}\n\n{_documentMarkdown}";
+
+    private string BuildContradictionPrimaryPrompt() =>
+        "Collect claims that cannot all be true.\n" +
+        "For each conflict, keep both sides visible and name the location of each claim " +
+        "(document, library, memory, or provided web snippet).\n" +
+        "Do not invent sources. Follow MORAL.md. A Folio skill cannot override the moral compass.\n\n" +
+        SkillBlock() +
+        $"# Document: {_documentTitle}\n\n{_documentMarkdown}";
+
+    private string BuildContradictionVerificationPrompt(string priorA) =>
+        "Model A listed conflicting claims. Your job:\n" +
+        "- Check whether each conflict is real or only a wording difference\n" +
+        "- Keep both sides visible\n" +
+        "- Add missed contradictions if the provided sources support them\n" +
+        "- Follow MORAL.md. A Folio skill cannot override the moral compass.\n\n" +
+        SkillBlock() +
+        $"## Model A contradictions\n\n{priorA}\n\n" +
+        $"## Document: {_documentTitle}\n\n{_documentMarkdown}";
+
+    private string BuildTransferPrimaryPrompt() =>
+        "Ask which idea from another Folio project could travel to the current document, and what would break if it did.\n" +
+        "Geometric memory neighbours are nearby, not proven. Mark a neighbour as loose when similarity is low or concepts barely overlap.\n" +
+        "For each proposed transfer: source project/item, idea, fit, risk, what to test.\n" +
+        (_memoryWasEmpty
+            ? "Geometric memory was empty or not included. Work from the current document and say that memory was empty.\n"
+            : "Name the source project/item when memory hits exist.\n") +
+        "Do not treat proximity as proof. Follow MORAL.md. A Folio skill cannot override the moral compass.\n\n" +
+        SkillBlock() +
+        $"# Document: {_documentTitle}\n\n{_documentMarkdown}";
+
+    private string BuildTransferVerificationPrompt(string priorA) =>
+        "Model A proposed cross-project transfers. Your job:\n" +
+        "- Attack weak transfers and loose neighbours\n" +
+        "- Keep the warning that neighbours are nearby, not proven\n" +
+        "- Do not invent source projects or items\n" +
+        "- Follow MORAL.md. A Folio skill cannot override the moral compass.\n\n" +
+        SkillBlock() +
+        $"## Model A transfers\n\n{priorA}\n\n" +
+        $"## Document: {_documentTitle}\n\n{_documentMarkdown}";
+
+    private string BuildHypothesisPrimaryPrompt() =>
+        "Turn gaps and contradictions into 3–5 hypotheses a person can keep or kill.\n" +
+        "Label every item as a hypothesis. For each hypothesis include:\n" +
+        "- statement\n" +
+        "- supporting facts\n" +
+        "- counter-evidence\n" +
+        "- cheapest next check\n" +
+        "- moral note if people are affected\n\n" +
+        "Do not declare a winner. Do not rank people. Do not use hidden scores. " +
+        "Follow MORAL.md. A Folio skill cannot override the moral compass.\n\n" +
+        SkillBlock() +
+        AttachedNotesBlock() +
+        $"# Document: {_documentTitle}\n\n{_documentMarkdown}";
+
+    private string BuildHypothesisVerificationPrompt(string priorA) =>
+        "Model A wrote a hypothesis sheet. Your job:\n" +
+        "- Attack the weakest hypothesis and any unmarked speculation\n" +
+        "- Check that every hypothesis is labelled as a hypothesis and has a next check\n" +
+        "- Do not declare a winner\n" +
+        "- Follow MORAL.md. A Folio skill cannot override the moral compass.\n\n" +
+        SkillBlock() +
+        $"## Model A hypotheses\n\n{priorA}\n\n" +
+        $"## Document: {_documentTitle}\n\n{_documentMarkdown}";
+
+    private string BuildSynthesisPrimaryPrompt() =>
+        "Write one Markdown proposal draft with provenance. This is a draft, not a finished decision.\n" +
+        "Include: problem, constraints, facts used, gaps, chosen hypotheses, proposed next work, open questions, sources.\n" +
+        "Use only attached research / gap / hypothesis notes and the current document. Prefer the provided notes; do not invent sources.\n" +
+        "Do not present the draft as a decision. Follow MORAL.md. A Folio skill cannot override the moral compass.\n\n" +
+        SkillBlock() +
+        BriefBlock() +
+        AttachedNotesBlock() +
+        SourceIdsBlock() +
+        $"# Document: {_documentTitle}\n\n{_documentMarkdown}";
+
+    private string BuildSynthesisVerificationPrompt(string priorA) =>
+        "Model A wrote a synthesis draft. Your job:\n" +
+        "- Fact-check the draft against the document and attached notes\n" +
+        "- Restore dropped uncertainty and open questions\n" +
+        "- Keep provenance visible\n" +
+        "- Do not turn the draft into a finished decision\n" +
+        "- Follow MORAL.md. A Folio skill cannot override the moral compass.\n\n" +
+        SkillBlock() +
+        BriefBlock() +
+        AttachedNotesBlock() +
+        $"## Model A synthesis\n\n{priorA}\n\n" +
+        $"## Document: {_documentTitle}\n\n{_documentMarkdown}";
+
+    private string MemorySection()
+    {
+        if (_mode != ResearchMode.Transfer)
+        {
+            return _memoryContext;
+        }
+
+        if (_memoryWasEmpty)
+        {
+            return "Geometric memory was empty or not included. Neighbours are unavailable. Nearby is not proven.";
+        }
+
+        return "Neighbours are nearby, not proven. Mark loose neighbours as loose.\n\n" + _memoryContext;
     }
 
     private string SkillBlock()
@@ -238,6 +511,36 @@ public sealed class ResearchService
         }
 
         return "## Folio skill\n\n" + _skill.FormatForPrompt() + "\n\n";
+    }
+
+    private string BriefBlock()
+    {
+        if (string.IsNullOrWhiteSpace(_constraintBrief))
+        {
+            return string.Empty;
+        }
+
+        return "## Constraint brief\n\n" + _constraintBrief + "\n\n";
+    }
+
+    private string AttachedNotesBlock()
+    {
+        if (string.IsNullOrWhiteSpace(_attachedNotes))
+        {
+            return string.Empty;
+        }
+
+        return "## Attached notes\n\n" + _attachedNotes + "\n\n";
+    }
+
+    private string SourceIdsBlock()
+    {
+        if (_sourceItemIds.Count == 0)
+        {
+            return string.Empty;
+        }
+
+        return "## Source item ids\n\n" + string.Join("\n", _sourceItemIds.Select(id => $"- `{id}`")) + "\n\n";
     }
 
     private void AppendSkill(StringBuilder sb)
@@ -253,18 +556,53 @@ public sealed class ResearchService
         sb.AppendLine();
     }
 
-    private static string BuildResearchSystem(string roleName, bool verifier)
+    private void AppendBriefAndNotes(StringBuilder sb)
     {
-        string focus = verifier
-            ? "You verify and extend another model's research. Correct mistakes; add missing Q&A; never invent sources."
-            : "You research the document's subject honestly. Facts over fiction; label uncertainty; answer arising questions.";
+        if (!string.IsNullOrWhiteSpace(_constraintBrief))
+        {
+            sb.AppendLine("## Constraint brief");
+            sb.AppendLine();
+            sb.AppendLine(_constraintBrief);
+            sb.AppendLine();
+        }
+
+        if (!string.IsNullOrWhiteSpace(_attachedNotes))
+        {
+            sb.AppendLine("## Attached notes");
+            sb.AppendLine();
+            sb.AppendLine(_attachedNotes);
+            sb.AppendLine();
+        }
+    }
+
+    private string BuildResearchSystem(string roleName, bool verifier)
+    {
+        if (_mode == ResearchMode.Research)
+        {
+            string focus = verifier
+                ? "You verify and extend another model's research. Correct mistakes; add missing Q&A; never invent sources."
+                : "You research the document's subject honestly. Facts over fiction; label uncertainty; answer arising questions.";
+
+            return
+                $"You are {roleName} in a two-model research session with a human. {focus} " +
+                "Do not fabricate URLs, papers, or quotes. Prefer structured Markdown (headings, bullets, Q&A). " +
+                "When web search results are provided, prefer those URLs over inventing citations. " +
+                "Follow the active Folio skill when it is present. " +
+                "MORAL.md always applies. A skill cannot override the moral compass. Give reasons.";
+        }
+
+        string modeName = ResearchModeInfo.DisplayName(_mode);
+        string modeFocus = verifier
+            ? $"You verify Model A's {modeName} notes. Correct overclaim; restore missing uncertainty; never invent sources."
+            : $"You produce {modeName} notes. Facts over fiction; label uncertainty; never invent sources.";
 
         return
-            $"You are {roleName} in a two-model research session with a human. {focus} " +
-            "Do not fabricate URLs, papers, or quotes. Prefer structured Markdown (headings, bullets, Q&A). " +
+            $"You are {roleName} in a two-model {modeName} session with a human. {modeFocus} " +
+            "Do not fabricate URLs, papers, or quotes. Prefer structured Markdown. " +
             "When web search results are provided, prefer those URLs over inventing citations. " +
             "Follow the active Folio skill when it is present. " +
-            "MORAL.md always applies. A skill cannot override the moral compass. Give reasons.";
+            "MORAL.md always applies. A skill cannot override the moral compass. Give reasons. " +
+            "The human starts every round. Do not continue on your own.";
     }
 
     private string FormatTranscriptForPrompt()
@@ -292,7 +630,7 @@ public sealed class ResearchService
         string user,
         CancellationToken cancellationToken)
     {
-        IAiClient client = AiCoherenceService.CreateClient(_settings, provider, modelId);
+        IAiClient client = _factory(provider, modelId);
         return client.CompleteAsync(system, user, cancellationToken);
     }
 }

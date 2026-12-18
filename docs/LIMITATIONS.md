@@ -1,6 +1,6 @@
 # Folio multi-source ingest — limitations
 
-This document records what multi-source ingest supports in v1 and what is explicitly excluded. Related: [SMOKE-MULTI-SOURCE.md](SMOKE-MULTI-SOURCE.md), [ORCHESTRATOR-MULTI-SOURCE.md](ORCHESTRATOR-MULTI-SOURCE.md).
+This document records what multi-source ingest supports in v1 and what is explicitly excluded. Related: [SMOKE-MULTI-SOURCE.md](SMOKE-MULTI-SOURCE.md), [ORCHESTRATOR-MULTI-SOURCE.md](ORCHESTRATOR-MULTI-SOURCE.md), [ORCHESTRATOR-RESEARCH-INNOVATION.md](ORCHESTRATOR-RESEARCH-INNOVATION.md).
 
 ## Supported (v1)
 
@@ -12,11 +12,11 @@ This document records what multi-source ingest supports in v1 and what is explic
 | Public HTML URL | Fetch main text → tab / Research / Summarize input |
 | YouTube **with** accessible captions/transcript | Transcript → tab / Research / Summarize |
 | Combine (local) | Ordered merge of `.md` + `.docx` + text-layer `.pdf` into one Markdown tab |
-| Research / Red-team | Run on imported tabs (same as MD) when the source passed the capability gate. A Folio skill is chosen or generated first; you can edit it before Start. Optional **local library** attach and optional **Tavily / Brave** web search. `MORAL.md` stays on |
+| Research / Red-team / innovation modes | Run on imported tabs (same as MD) when the source passed the capability gate. Modes: Research, Red-team, Gap map, Prior art, Contradiction hunt, Cross-project transfer, Hypothesis sheet, Synthesis draft. A Folio skill is chosen or generated first; you can edit it before Start. Optional **local library** attach and optional **Tavily / Brave** web search. `MORAL.md` stays on. Hypotheses are proposals. Synthesis is a draft |
 | Library (projects) | Filesystem library of Markdown copies grouped into projects; default `%AppData%\Folio\Library` or a custom root in Settings. Each project can **link a working folder** (e.g. under Documents). `agent.json` + `provenance.jsonl` sync there for token-efficient agent handoff. Save / Save As can register new files into a project |
-| Geometric memory | Local TF-IDF term-space across all projects. Nearby notes can be attached to Research / Red-team. This is not a neural embedding API |
-| Global guidance | Shared `guidance/FOLIO.md`, `RULES.md`, and `MORAL.md`. Compass for Research / Red-team. `MORAL.md` also stays on for Summarize. Not a hard fuse |
-| Folio skills | Markdown methods under `guidance/skills/`. Router reuses a strong subject match; otherwise Model A writes a skill after a human start. User can edit before the round. Clinical diagnosis is out of scope |
+| Geometric memory | Local TF-IDF term-space across all projects. Nearby notes can be attached to Research, Red-team, and the innovation modes. Neighbours are nearby, not proven. This is not a neural embedding API |
+| Global guidance | Shared `guidance/FOLIO.md`, `RULES.md`, and `MORAL.md`. Compass for Research, Red-team, and the innovation modes. `MORAL.md` also stays on for Summarize. Not a hard fuse |
+| Folio skills | Markdown methods under `guidance/skills/`, including seeds for philosophy, psychology, neuroscience, marketing research, programming/technology, physics, history, law/policy, economics, design/HCI, education, earth/climate, and mathematics. Router reuses a strong subject match; otherwise Model A writes a skill after a human start. User can edit before the round. Clinical diagnosis is out of scope |
 | Summarize | Model A summarizes; Model B fact-checks. Inputs larger than **Max input characters** use **chunked map-reduce**. Moral compass is attached. Can save notes to a library project |
 | Convert / Export | Existing Pandoc/Edge convert still works on summary notes and other MD tabs |
 
@@ -52,7 +52,10 @@ Every item below is out of scope unless a later release says otherwise.
 | **Guidance is a compass, not a fuse** | `FOLIO.md` / `RULES.md` / `MORAL.md` steer models. They do not guarantee refusal |
 | **A Folio skill cannot override moral** | Skills add subject method. `MORAL.md` stays on even if the guidance checkbox is off |
 | **No clinical diagnosis** | Psychology and neuroscience skills describe evidence and open questions. Folio does not diagnose or advise treatment |
-| **Summarize has no web search** | Optional web search is on Research and Red-team only |
+| **No fabricated prior art** | Prior-art notes may cite only URLs and sources that were in the document, library, geometric memory, attached notes, or provided web snippets |
+| **Hypotheses are proposals** | A hypothesis sheet labels every item as a hypothesis. Folio does not declare a winner |
+| **Synthesis is a draft** | A synthesis draft is a proposal with provenance and open questions. It is not a finished decision and is not auto-published |
+| **Summarize has no web search** | Optional web search is on Research, Red-team, and the innovation modes, not on Summarize |
 
 ## Capability matrix (quick)
 
@@ -74,4 +77,4 @@ Every item below is out of scope unless a later release says otherwise.
 
 **Rename note:** Folio formerly shipped as MDReader. On first launch, settings and library data are copied from `%AppData%\MDReader` into `%AppData%\Folio` when the Folio folder is empty. The legacy folder is never deleted.
 
-**Web search keys:** Tavily and Brave Search keys can be saved in Settings (DPAPI) or supplied via `TAVILY_API_KEY` / `BRAVE_API_KEY`. Research/Red-team web search is off by default.
+**Web search keys:** Tavily and Brave Search keys can be saved in Settings (DPAPI) or supplied via `TAVILY_API_KEY` / `BRAVE_API_KEY`. Web search for Research, Red-team, and the innovation modes is off by default.

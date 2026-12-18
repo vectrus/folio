@@ -1,3 +1,4 @@
+using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -22,13 +23,34 @@ public partial class ResearchWindow : Window
     private IReadOnlyList<string> _derivedFromItemIds = Array.Empty<string>();
     private FolioSkill? _skill;
     private bool _skillReady;
+    private readonly ResearchMode _mode;
+    private readonly List<string> _sourceItemIds = new();
 
     public ResearchWindow(string documentTitle, string documentMarkdown, Action<string> openNotesTab)
+        : this(documentTitle, documentMarkdown, openNotesTab, ResearchMode.Research)
+    {
+    }
+
+    public ResearchWindow(
+        string documentTitle,
+        string documentMarkdown,
+        Action<string> openNotesTab,
+        ResearchMode mode)
     {
         InitializeComponent();
         _documentTitle = documentTitle;
         _documentMarkdown = documentMarkdown;
         _openNotesTab = openNotesTab;
+        _mode = mode;
+
+        Title = ResearchModeInfo.WindowTitle(_mode);
+        StartButton.Content = ResearchModeInfo.StartButtonLabel(_mode);
+        ConstraintPanel.Visibility = ResearchModeInfo.ShowsConstraintBrief(_mode)
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+        AttachedNotesPanel.Visibility = ResearchModeInfo.ShowsAttachedNotes(_mode)
+            ? Visibility.Visible
+            : Visibility.Collapsed;
 
         SearchQueriesBox.Text = documentTitle;
         InitWebProviderCombo();
@@ -39,17 +61,52 @@ public partial class ResearchWindow : Window
         if (!settings.CanRedTeam())
         {
             StatusText.Text =
-                "Research needs API keys for both Model A and Model B. Configure them under Edit → Settings…";
+                $"{ResearchModeInfo.DisplayName(_mode)} needs API keys for both Model A and Model B. Configure them under Edit → Settings…";
             StartButton.IsEnabled = false;
         }
         else
         {
-            StatusText.Text =
-                "Start research round: A researches the subject (facts, Q&A); B verifies and extends.";
+            StatusText.Text = OpeningStatusText();
         }
 
         WebSearch_Changed(this, new RoutedEventArgs());
     }
+
+    public void PrefillAttachedNotes(string? notes, IReadOnlyList<string>? sourceItemIds = null)
+    {
+        if (!string.IsNullOrWhiteSpace(notes))
+        {
+            AttachedNotesBox.Text = notes.Trim();
+        }
+
+        if (sourceItemIds is not null)
+        {
+            foreach (string id in sourceItemIds.Where(id => !string.IsNullOrWhiteSpace(id)))
+            {
+                if (!_sourceItemIds.Contains(id, StringComparer.OrdinalIgnoreCase))
+                {
+                    _sourceItemIds.Add(id);
+                }
+            }
+        }
+    }
+
+    private string OpeningStatusText() => _mode switch
+    {
+        ResearchMode.GapMap =>
+            "Optional constraint brief, then Start: A maps known facts, weak claims, missing evidence, and gaps; B checks overclaim.",
+        ResearchMode.PriorArt =>
+            "Start prior art: A lists earlier approaches from sources that were actually provided; B checks provenance.",
+        ResearchMode.ContradictionHunt =>
+            "Start contradiction hunt: A lists claims that cannot all be true; B checks whether each conflict is real.",
+        ResearchMode.Transfer =>
+            "Start transfer: A proposes ideas from nearby projects; B attacks weak transfers. Neighbours are nearby, not proven.",
+        ResearchMode.HypothesisSheet =>
+            "Start hypothesis sheet: A writes 3–5 labelled hypotheses; B attacks the weakest. You keep, kill, or rewrite after the round.",
+        ResearchMode.Synthesis =>
+            "Optional brief and attached notes, then Start: A writes a draft proposal; B fact-checks. Nothing is saved until you Save.",
+        _ => "Start research round: A researches the subject (facts, Q&A); B verifies and extends.",
+    };
 
     public void PrefillLibraryAttach(string projectId, IReadOnlyList<string>? itemIds = null)
     {
@@ -394,12 +451,23 @@ public partial class ResearchWindow : Window
 
         try
         {
+            string brief = (ConstraintBriefBox.Text ?? string.Empty).Trim();
+            string attached = (AttachedNotesBox.Text ?? string.Empty).Trim();
+            string? refuse = ResearchService.RefuseIfCannotStart(_mode, _documentMarkdown, brief);
+            if (refuse is not null)
+            {
+                StatusText.Text = refuse;
+                MessageBox.Show(this, refuse, "Folio", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+
             if (!await EnsureSkillBeforeRoundAsync(settings, _cts.Token))
             {
                 return;
             }
 
             var packed = await BuildOptionalContextAsync(settings, _cts.Token);
+            bool memoryEmpty = MemoryCheck.IsChecked != true || string.IsNullOrWhiteSpace(packed.MemoryMarkdown);
             _session = new ResearchService(
                 settings,
                 _documentTitle,
@@ -408,7 +476,12 @@ public partial class ResearchWindow : Window
                 packed.WebSearchMarkdown,
                 packed.MemoryMarkdown,
                 packed.GuidanceMarkdown,
-                _skill);
+                _skill,
+                _mode,
+                brief,
+                attached,
+                memoryEmpty,
+                CombinedSourceIds());
 
             StatusText.Text = packed.StatusSummary + " Model A researching…";
             AppendTurn(await _session.RunPrimaryResearchAsync(_cts.Token));
@@ -416,14 +489,14 @@ public partial class ResearchWindow : Window
             StatusText.Text = "Model B verifying…";
             AppendTurn(await _session.RunVerificationPassAsync(_cts.Token));
 
-            StatusText.Text = "Research round done. Ask follow-ups below.";
+            StatusText.Text = $"{ResearchModeInfo.DisplayName(_mode)} round done. Ask follow-ups below.";
             UserInput.IsEnabled = true;
             AskBothButton.IsEnabled = true;
             AskAButton.IsEnabled = true;
             AskBButton.IsEnabled = true;
-            NotesButton.IsEnabled = true;
-            SaveLibraryButton.IsEnabled = true;
-            StartButton.Content = "Restart research round";
+            NotesButton.IsEnabled = _session.OpeningRoundComplete;
+            SaveLibraryButton.IsEnabled = _session.OpeningRoundComplete;
+            StartButton.Content = "Restart " + ResearchModeInfo.DisplayName(_mode).ToLowerInvariant() + " round";
         }
         catch (OperationCanceledException)
         {
@@ -520,7 +593,7 @@ public partial class ResearchWindow : Window
         string message = (UserInput.Text ?? string.Empty).Trim();
         if (string.IsNullOrWhiteSpace(message))
         {
-            StatusText.Text = "Type a research question or instruction first.";
+            StatusText.Text = ResearchModeInfo.EmptyFollowUpRefusal;
             return;
         }
 
@@ -568,10 +641,94 @@ public partial class ResearchWindow : Window
         }
     }
 
+    private void AttachNotes_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy || _session is not null)
+        {
+            MessageBox.Show(this, "Attached notes can only be changed before a round starts.",
+                "Folio", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        var settings = AppSettings.Load();
+        var dialog = new LibraryAttachDialog(_documentMarkdown.Length, settings.ClampMaxInputCharacters())
+        {
+            Owner = this,
+        };
+
+        if (dialog.ShowDialog() != true || !dialog.IncludeLibrary || string.IsNullOrWhiteSpace(dialog.SelectedProjectId))
+        {
+            return;
+        }
+
+        var store = LibraryStore.FromSettings(settings);
+        var project = store.GetProject(dialog.SelectedProjectId);
+        if (project is null)
+        {
+            return;
+        }
+
+        IReadOnlyList<string> ids = dialog.SelectedItemIds.Count > 0
+            ? dialog.SelectedItemIds
+            : project.FocusItemIds.Count > 0
+                ? project.FocusItemIds
+                : project.Items.Select(i => i.Id).Take(4).ToList();
+
+        var sb = new StringBuilder();
+        if (!string.IsNullOrWhiteSpace(AttachedNotesBox.Text))
+        {
+            sb.AppendLine(AttachedNotesBox.Text.Trim());
+            sb.AppendLine();
+        }
+
+        foreach (string id in ids)
+        {
+            var item = project.Items.FirstOrDefault(i =>
+                string.Equals(i.Id, id, StringComparison.OrdinalIgnoreCase));
+            if (item is null)
+            {
+                continue;
+            }
+
+            string body;
+            try
+            {
+                body = store.ReadItemMarkdown(project.Id, item.Id);
+            }
+            catch
+            {
+                continue;
+            }
+
+            sb.AppendLine($"## {item.Title} (`{item.Id}`)");
+            sb.AppendLine();
+            sb.AppendLine(body.Trim());
+            sb.AppendLine();
+            if (!_sourceItemIds.Contains(item.Id, StringComparer.OrdinalIgnoreCase))
+            {
+                _sourceItemIds.Add(item.Id);
+            }
+        }
+
+        AttachedNotesBox.Text = sb.ToString().Trim();
+        StatusText.Text = "Notes attached. Start the synthesis round when ready.";
+    }
+
+    private IReadOnlyList<string> CombinedSourceIds()
+    {
+        return _derivedFromItemIds
+            .Concat(_attachItemIds)
+            .Concat(_sourceItemIds)
+            .Where(id => !string.IsNullOrWhiteSpace(id))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
     private void Notes_Click(object sender, RoutedEventArgs e)
     {
-        if (_session is null || _session.Turns.Count == 0)
+        if (_session is null || !_session.OpeningRoundComplete)
         {
+            StatusText.Text = "Model B's pass is required before notes can be opened.";
             return;
         }
 
@@ -582,17 +739,18 @@ public partial class ResearchWindow : Window
 
     private void SaveLibrary_Click(object sender, RoutedEventArgs e)
     {
-        if (_session is null || _session.Turns.Count == 0)
+        if (_session is null || !_session.OpeningRoundComplete)
         {
+            StatusText.Text = "Model B's pass is required before notes can be saved.";
             return;
         }
 
         var dialog = new SaveToLibraryDialog(
-            $"Research: {_documentTitle}",
+            $"{ResearchModeInfo.DisplayName(_mode)}: {_documentTitle}",
             _session.BuildNotesMarkdown(),
             LibraryItemKind.Research,
             preferredProjectId: _attachProjectId,
-            derivedFromItemIds: _derivedFromItemIds,
+            derivedFromItemIds: CombinedSourceIds(),
             createdBy: LibraryCreatedBy.Research)
         {
             Owner = this,
@@ -630,9 +788,12 @@ public partial class ResearchWindow : Window
         AskBothButton.IsEnabled = !busy && _session is not null;
         AskAButton.IsEnabled = !busy && _session is not null;
         AskBButton.IsEnabled = !busy && _session is not null;
-        NotesButton.IsEnabled = !busy && _session is not null && _session.Turns.Count > 0;
-        SaveLibraryButton.IsEnabled = !busy && _session is not null && _session.Turns.Count > 0;
+        NotesButton.IsEnabled = !busy && _session is not null && _session.OpeningRoundComplete;
+        SaveLibraryButton.IsEnabled = !busy && _session is not null && _session.OpeningRoundComplete;
         UserInput.IsEnabled = !busy && _session is not null;
+        ConstraintBriefBox.IsEnabled = !busy && _session is null;
+        AttachedNotesBox.IsEnabled = !busy && _session is null;
+        AttachNotesButton.IsEnabled = !busy && _session is null;
         Cursor = busy ? System.Windows.Input.Cursors.Wait : null;
     }
 }

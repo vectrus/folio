@@ -44,6 +44,27 @@ public class FolioSkillStoreTests
             Assert.False(string.IsNullOrWhiteSpace(philosophy.OpenDiscussion));
             Assert.False(string.IsNullOrWhiteSpace(philosophy.RedTeamAngle));
             Assert.Contains("MORAL.md", philosophy.Markdown);
+
+            foreach (string id in new[]
+                     {
+                         FolioSkillDefaults.HistoryId,
+                         FolioSkillDefaults.LawPolicyId,
+                         FolioSkillDefaults.EconomicsId,
+                         FolioSkillDefaults.DesignHciId,
+                         FolioSkillDefaults.EducationId,
+                         FolioSkillDefaults.EarthClimateId,
+                         FolioSkillDefaults.MathematicsId,
+                     })
+            {
+                FolioSkill skill = skills.Single(s => s.Id == id);
+                Assert.False(string.IsNullOrWhiteSpace(skill.WhenToUse), id);
+                Assert.False(string.IsNullOrWhiteSpace(skill.EvidenceStandard), id);
+                Assert.False(string.IsNullOrWhiteSpace(skill.Method), id);
+                Assert.False(string.IsNullOrWhiteSpace(skill.OpenDiscussion), id);
+                Assert.False(string.IsNullOrWhiteSpace(skill.Prompt), id);
+                Assert.False(string.IsNullOrWhiteSpace(skill.RedTeamAngle), id);
+                Assert.Contains("MORAL.md", skill.Markdown);
+            }
         }
         finally
         {
