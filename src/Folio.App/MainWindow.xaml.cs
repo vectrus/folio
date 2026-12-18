@@ -1,0 +1,658 @@
+using System.ComponentModel;
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using Folio.App.Ingest;
+using Folio.App.Library;
+using Microsoft.Win32;
+
+namespace Folio.App;
+
+/// <summary>
+/// Interaction logic for MainWindow.xaml
+/// </summary>
+public partial class MainWindow : Window
+{
+    private readonly Dictionary<TabItem, MarkdownTabView> _views = new();
+
+    public int TabCount => Tabs.Items.Count;
+
+    public MainWindow()
+    {
+        InitializeComponent();
+    }
+
+    public void ShowEmptyState()
+    {
+        Tabs.Visibility = Visibility.Collapsed;
+        EmptyStatePanel.Visibility = Visibility.Visible;
+        Title = "Folio";
+    }
+
+    private void ShowTabs()
+    {
+        EmptyStatePanel.Visibility = Visibility.Collapsed;
+        Tabs.Visibility = Visibility.Visible;
+    }
+
+    public void OpenNewUntitledTab()
+    {
+        AttachTab(new MarkdownTabView(null));
+    }
+
+    public void OpenUntitledWithText(string markdown, string? displayNameOverride = null)
+    {
+        var view = new MarkdownTabView(null);
+        AttachTab(view);
+        view.LoadText(markdown, markDirty: true, displayNameOverride: displayNameOverride);
+    }
+
+    public IReadOnlyList<string> GetOpenSavedFilePaths()
+    {
+        return _views.Values
+            .Where(v => !v.IsUntitled && !string.IsNullOrWhiteSpace(v.FilePath))
+            .Select(v => v.FilePath!)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    /// <summary>
+    /// Open tabs with text for Combine — saved files by path, imported/untitled
+    /// tabs by their current editor Markdown (so PDF/DOCX imports are included).
+    /// </summary>
+    public IReadOnlyList<CombineSource> GetOpenTabsForCombine()
+    {
+        var sources = new List<CombineSource>();
+        var seenKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (MarkdownTabView view in _views.Values)
+        {
+            string markdown = view.MarkdownText;
+            if (string.IsNullOrWhiteSpace(markdown))
+            {
+                continue;
+            }
+
+            CombineSource source;
+            if (!view.IsUntitled && !string.IsNullOrWhiteSpace(view.FilePath))
+            {
+                source = CombineSource.FromPath(view.FilePath!);
+            }
+            else
+            {
+                string title = view.DisplayName;
+                if (title.EndsWith(" (imported)", StringComparison.OrdinalIgnoreCase))
+                {
+                    title = title[..^" (imported)".Length].TrimEnd();
+                }
+
+                string titleForHeading = Path.GetFileNameWithoutExtension(title);
+                if (string.IsNullOrWhiteSpace(titleForHeading))
+                {
+                    titleForHeading = title;
+                }
+
+                source = CombineSource.FromMarkdown(
+                    titleForHeading,
+                    markdown,
+                    displayKey: $"opentab:{view.GetHashCode():X8}:{view.DisplayName}");
+            }
+
+            if (seenKeys.Add(source.DisplayKey))
+            {
+                sources.Add(source);
+            }
+        }
+
+        return sources;
+    }
+
+    /// <summary>
+    /// Opens the given path in a new tab, or focuses the existing tab if the
+    /// same file is already open. PDF/DOCX are imported as untitled Markdown tabs.
+    /// </summary>
+    public void OpenFileInNewTab(string path)
+    {
+        if (DocumentIngestService.IsImportableExtension(path))
+        {
+            _ = ImportDocumentAsync(path);
+            return;
+        }
+
+        string normalized = TryNormalize(path);
+
+        foreach (var pair in _views)
+        {
+            if (pair.Value.FilePath is not null &&
+                string.Equals(TryNormalize(pair.Value.FilePath), normalized, StringComparison.OrdinalIgnoreCase))
+            {
+                Tabs.SelectedItem = pair.Key;
+                return;
+            }
+        }
+
+        AttachTab(new MarkdownTabView(path));
+    }
+
+    private async Task ImportDocumentAsync(string path)
+    {
+        DocumentIngestResult result;
+        try
+        {
+            result = await DocumentIngestService.IngestAsync(path);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(
+                this,
+                $"Import failed:\n{ex.Message}",
+                "Folio",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+            return;
+        }
+
+        if (!result.Success)
+        {
+            MessageBox.Show(
+                this,
+                result.ErrorMessage ?? "This document cannot be imported.",
+                "Folio",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+            return;
+        }
+
+        string displayName = string.IsNullOrWhiteSpace(result.SourceFileName)
+            ? "Imported"
+            : $"{result.SourceFileName} (imported)";
+
+        OpenUntitledWithText(result.Markdown!, displayName);
+    }
+
+    private void AttachTab(MarkdownTabView view)
+    {
+        var tabItem = new TabItem { Content = view };
+        tabItem.Header = BuildHeader(view, tabItem);
+
+        view.TitleChanged += (_, _) => UpdateHeaderText(tabItem, view.TitleForUi);
+        view.OpenMarkdownPathRequested += (_, requestedPath) => OpenFileInNewTab(requestedPath);
+
+        _views[tabItem] = view;
+        Tabs.Items.Add(tabItem);
+        ShowTabs();
+        Tabs.SelectedItem = tabItem;
+        UpdateWindowTitle(view);
+    }
+
+    private static string TryNormalize(string path)
+    {
+        try
+        {
+            return Path.GetFullPath(path);
+        }
+        catch
+        {
+            return path;
+        }
+    }
+
+    private object BuildHeader(MarkdownTabView view, TabItem tabItem)
+    {
+        var panel = new DockPanel { LastChildFill = true };
+
+        var closeButton = new Button
+        {
+            Content = "✕",
+            Padding = new Thickness(4, 0, 0, 0),
+            Margin = new Thickness(8, 0, 0, 0),
+            BorderThickness = new Thickness(0),
+            Background = System.Windows.Media.Brushes.Transparent,
+            Cursor = Cursors.Hand,
+            ToolTip = "Close tab",
+        };
+        closeButton.Click += (_, _) => TryCloseTab(tabItem);
+        DockPanel.SetDock(closeButton, Dock.Right);
+
+        var text = new TextBlock
+        {
+            Text = view.TitleForUi,
+            VerticalAlignment = VerticalAlignment.Center,
+            ToolTip = view.FilePath ?? "Untitled",
+        };
+
+        panel.Children.Add(closeButton);
+        panel.Children.Add(text);
+
+        return panel;
+    }
+
+    private void UpdateHeaderText(TabItem tabItem, string title)
+    {
+        if (tabItem.Header is DockPanel panel)
+        {
+            foreach (var child in panel.Children)
+            {
+                if (child is TextBlock tb)
+                {
+                    tb.Text = title;
+                    if (_views.TryGetValue(tabItem, out var view))
+                    {
+                        tb.ToolTip = view.FilePath ?? "Untitled";
+                    }
+                }
+            }
+        }
+
+        if (Tabs.SelectedItem == tabItem && _views.TryGetValue(tabItem, out var selected))
+        {
+            UpdateWindowTitle(selected);
+        }
+    }
+
+    private void UpdateWindowTitle(MarkdownTabView view)
+    {
+        Title = $"{view.TitleForUi} - Folio";
+    }
+
+    private MarkdownTabView? GetSelectedView()
+    {
+        if (Tabs.SelectedItem is TabItem item && _views.TryGetValue(item, out var view))
+        {
+            return view;
+        }
+
+        return null;
+    }
+
+    private bool TryCloseTab(TabItem tabItem)
+    {
+        if (_views.TryGetValue(tabItem, out var view))
+        {
+            if (!view.ConfirmDiscardOrSave())
+            {
+                return false;
+            }
+
+            view.Cleanup();
+            _views.Remove(tabItem);
+        }
+
+        Tabs.Items.Remove(tabItem);
+
+        if (Tabs.Items.Count == 0)
+        {
+            ShowEmptyState();
+        }
+
+        return true;
+    }
+
+    private void CloseCurrentTab()
+    {
+        if (Tabs.SelectedItem is TabItem item)
+        {
+            TryCloseTab(item);
+        }
+    }
+
+    private void NewMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        OpenNewUntitledTab();
+    }
+
+    private void OpenMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFileDialog
+        {
+            Title = "Open a document...",
+            Filter =
+                "Supported documents (*.md;*.markdown;*.docx;*.pdf)|*.md;*.markdown;*.docx;*.pdf|" +
+                "Markdown files (*.md;*.markdown)|*.md;*.markdown|" +
+                "Word documents (*.docx)|*.docx|" +
+                "PDF files (*.pdf)|*.pdf|" +
+                "All files (*.*)|*.*",
+        };
+
+        if (dialog.ShowDialog(this) == true)
+        {
+            OpenFileInNewTab(dialog.FileName);
+        }
+    }
+
+    private void ImportMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFileDialog
+        {
+            Title = "Import a Word or PDF document...",
+            Filter =
+                "Word & PDF (*.docx;*.pdf)|*.docx;*.pdf|" +
+                "Word documents (*.docx)|*.docx|" +
+                "PDF files (*.pdf)|*.pdf|" +
+                "All files (*.*)|*.*",
+        };
+
+        if (dialog.ShowDialog(this) == true)
+        {
+            OpenFileInNewTab(dialog.FileName);
+        }
+    }
+
+    private void ImportUrlMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new ImportUrlDialog
+        {
+            Owner = this,
+        };
+
+        if (dialog.ShowDialog() == true &&
+            !string.IsNullOrWhiteSpace(dialog.ResultMarkdown))
+        {
+            OpenUntitledWithText(dialog.ResultMarkdown!, dialog.ResultDisplayName);
+        }
+    }
+
+    private void SaveMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        var view = GetSelectedView();
+        if (view is null)
+        {
+            return;
+        }
+
+        if (view.IsUntitled)
+        {
+            SaveUntitledWithLibraryOption(view);
+            return;
+        }
+
+        view.Save();
+    }
+
+    private void SaveAsMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        var view = GetSelectedView();
+        if (view is null)
+        {
+            return;
+        }
+
+        // Always offer project/library registration for Save As.
+        SaveUntitledWithLibraryOption(view);
+    }
+
+    private void SaveUntitledWithLibraryOption(MarkdownTabView view)
+    {
+        string suggested = view.IsUntitled
+            ? (string.IsNullOrWhiteSpace(view.DisplayNameOverride) ? "Untitled.md" : view.DisplayNameOverride + ".md")
+            : (view.FilePath is not null ? Path.GetFileName(view.FilePath) : "Untitled.md");
+
+        var dialog = new SaveWithLibraryDialog(suggested, view.MarkdownText, LibraryItemKind.Source)
+        {
+            Owner = this,
+        };
+
+        if (dialog.ShowDialog() != true || string.IsNullOrWhiteSpace(dialog.SavedFilePath))
+        {
+            return;
+        }
+
+        view.BindSavedPath(dialog.SavedFilePath!);
+
+        if (dialog.SavedLibraryItem is not null)
+        {
+            MessageBox.Show(
+                this,
+                $"Saved and added to library project \"{dialog.SavedProjectName}\".",
+                "Folio",
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
+        }
+    }
+
+    private void CombineMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new CombineDialog(GetOpenTabsForCombine())
+        {
+            Owner = this,
+        };
+
+        if (dialog.ShowDialog() == true && !string.IsNullOrEmpty(dialog.ResultMarkdown))
+        {
+            OpenUntitledWithText(dialog.ResultMarkdown);
+        }
+    }
+
+    private void LibraryMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new LibraryWindow((markdown, title) => OpenUntitledWithText(markdown, title))
+        {
+            Owner = this,
+        };
+        dialog.ShowDialog();
+    }
+
+    private void AddToProjectMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        var view = GetSelectedView();
+        if (view is null)
+        {
+            MessageBox.Show(
+                this,
+                "Open or create a Markdown document first.",
+                "Folio",
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
+            return;
+        }
+
+        var dialog = new SaveToLibraryDialog(
+            view.DisplayName,
+            view.MarkdownText,
+            LibraryItemKind.Source)
+        {
+            Owner = this,
+        };
+
+        if (dialog.ShowDialog() == true)
+        {
+            MessageBox.Show(
+                this,
+                $"Saved to library project \"{dialog.SavedProjectName}\".",
+                "Folio",
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
+        }
+    }
+
+    private void RedTeamMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        var view = GetSelectedView();
+        if (view is null)
+        {
+            MessageBox.Show(
+                this,
+                "Open or create a Markdown document first.",
+                "Folio",
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
+            return;
+        }
+
+        var dialog = new RedTeamWindow(
+            view.DisplayName,
+            view.MarkdownText,
+            notesMarkdown => OpenUntitledWithText(notesMarkdown))
+        {
+            Owner = this,
+        };
+        dialog.ShowDialog();
+    }
+
+    private void ResearchMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        var view = GetSelectedView();
+        if (view is null)
+        {
+            MessageBox.Show(
+                this,
+                "Open or create a Markdown document first.",
+                "Folio",
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
+            return;
+        }
+
+        var dialog = new ResearchWindow(
+            view.DisplayName,
+            view.MarkdownText,
+            notesMarkdown => OpenUntitledWithText(notesMarkdown))
+        {
+            Owner = this,
+        };
+        dialog.ShowDialog();
+    }
+
+    private void SummarizeMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        var view = GetSelectedView();
+        if (view is null)
+        {
+            MessageBox.Show(
+                this,
+                "Open or create a Markdown document first.",
+                "Folio",
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(view.MarkdownText))
+        {
+            MessageBox.Show(
+                this,
+                "This tab has no usable text to summarize. Import a document or URL first.",
+                "Folio",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+            return;
+        }
+
+        var dialog = new SummarizeWindow(
+            view.DisplayName,
+            view.MarkdownText,
+            notesMarkdown => OpenUntitledWithText(notesMarkdown, $"{view.DisplayName} summary"))
+        {
+            Owner = this,
+        };
+        dialog.ShowDialog();
+    }
+
+    private void SettingsMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new SettingsWindow
+        {
+            Owner = this,
+        };
+        dialog.ShowDialog();
+    }
+
+    private void ConvertMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        var view = GetSelectedView();
+        if (view is null)
+        {
+            MessageBox.Show(
+                this,
+                "Open or create a Markdown document first.",
+                "Folio",
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
+            return;
+        }
+
+        if (!PandocConverter.IsAvailable())
+        {
+            MessageBox.Show(
+                this,
+                "Pandoc was not found on PATH.\n\nInstall Pandoc from https://pandoc.org/installing.html and restart Folio.",
+                "Folio",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+            return;
+        }
+
+        var dialog = new ConvertDialog(view.MarkdownText, view.DisplayName)
+        {
+            Owner = this,
+        };
+        dialog.ShowDialog();
+    }
+
+    private void CloseTabMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        CloseCurrentTab();
+    }
+
+    private void ExitMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        Close();
+    }
+
+    private void Tabs_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (Tabs.SelectedItem is TabItem item && _views.TryGetValue(item, out var view))
+        {
+            UpdateWindowTitle(view);
+        }
+    }
+
+    private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.N)
+        {
+            NewMenuItem_Click(sender, e);
+            e.Handled = true;
+        }
+        else if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.O)
+        {
+            OpenMenuItem_Click(sender, e);
+            e.Handled = true;
+        }
+        else if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.S)
+        {
+            SaveMenuItem_Click(sender, e);
+            e.Handled = true;
+        }
+        else if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.W)
+        {
+            CloseCurrentTab();
+            e.Handled = true;
+        }
+    }
+
+    private void Window_Closing(object sender, CancelEventArgs e)
+    {
+        // Snapshot keys first; ConfirmDiscardOrSave may keep tabs open.
+        foreach (var tabItem in _views.Keys.ToList())
+        {
+            if (!TryCloseTab(tabItem))
+            {
+                e.Cancel = true;
+                return;
+            }
+        }
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        foreach (var view in _views.Values)
+        {
+            view.Cleanup();
+        }
+
+        _views.Clear();
+        base.OnClosed(e);
+    }
+}

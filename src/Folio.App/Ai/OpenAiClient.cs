@@ -1,0 +1,213 @@
+using System.Net.Http;
+using System.Net.Http.Headers;
+using System.Text;
+using System.Text.Json;
+
+namespace Folio.App.Ai;
+
+public sealed class OpenAiClient : IAiClient
+{
+    private readonly HttpClient _http;
+    private readonly string _apiKey;
+    private readonly string _model;
+    private readonly int _maxOutputTokens;
+    private readonly int _maxContinuations;
+
+    public OpenAiClient(
+        string apiKey,
+        string model,
+        int maxOutputTokens = 32_768,
+        int maxContinuations = 4,
+        HttpClient? httpClient = null)
+    {
+        _apiKey = apiKey ?? throw new ArgumentNullException(nameof(apiKey));
+        _model = string.IsNullOrWhiteSpace(model) ? AppSettings.DefaultOpenAiModel : model.Trim();
+        _maxOutputTokens = AiModelLimits.ClampOutputTokens(AiProvider.OpenAi, _model, maxOutputTokens);
+        _maxContinuations = Math.Clamp(maxContinuations, 0, 20);
+        _http = httpClient ?? new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
+    }
+
+    public async Task TestConnectionAsync(CancellationToken cancellationToken = default)
+    {
+        _ = await ListModelsAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<string>> ListModelsAsync(CancellationToken cancellationToken = default)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, "https://api.openai.com/v1/models");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _apiKey);
+        using var response = await _http.SendAsync(request, cancellationToken);
+        string body = await response.Content.ReadAsStringAsync(cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            throw new InvalidOperationException(DescribeError(response.StatusCode, body));
+        }
+
+        using var doc = JsonDocument.Parse(body);
+        if (!doc.RootElement.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.Array)
+        {
+            throw new InvalidOperationException("Unexpected OpenAI models response.");
+        }
+
+        var ids = new List<string>();
+        foreach (var item in data.EnumerateArray())
+        {
+            if (!item.TryGetProperty("id", out var idProp))
+            {
+                continue;
+            }
+
+            string? id = idProp.GetString();
+            if (string.IsNullOrWhiteSpace(id))
+            {
+                continue;
+            }
+
+            if (id.StartsWith("gpt-", StringComparison.OrdinalIgnoreCase) ||
+                id.StartsWith("o1", StringComparison.OrdinalIgnoreCase) ||
+                id.StartsWith("o3", StringComparison.OrdinalIgnoreCase) ||
+                id.StartsWith("o4", StringComparison.OrdinalIgnoreCase) ||
+                id.StartsWith("chatgpt-", StringComparison.OrdinalIgnoreCase))
+            {
+                ids.Add(id);
+            }
+        }
+
+        ids.Sort(StringComparer.OrdinalIgnoreCase);
+        return ids;
+    }
+
+    public async Task<string> CompleteAsync(string systemPrompt, string userPrompt, CancellationToken cancellationToken = default)
+    {
+        var sb = new StringBuilder();
+        string prompt = userPrompt;
+        bool truncated;
+
+        for (int attempt = 0; attempt <= _maxContinuations; attempt++)
+        {
+            (string chunk, truncated) = await CompleteOnceAsync(systemPrompt, prompt, cancellationToken);
+            sb.Append(chunk);
+
+            if (!truncated)
+            {
+                break;
+            }
+
+            if (attempt == _maxContinuations)
+            {
+                throw new InvalidOperationException(
+                    "AI output was truncated at the token limit after the maximum number of continuations. " +
+                    "Raise Max output tokens / continuations in Settings, or combine without AI.");
+            }
+
+            prompt =
+                "Continue the Markdown document exactly from where you stopped. " +
+                "Do not repeat earlier content. Output only the continuation.\n\n" +
+                "--- last characters of what you already wrote ---\n" +
+                TakeTail(sb.ToString(), 1500);
+        }
+
+        string result = sb.ToString().Trim();
+        if (string.IsNullOrWhiteSpace(result))
+        {
+            throw new InvalidOperationException("OpenAI returned an empty response.");
+        }
+
+        return AnthropicClient.StripMarkdownFences(result);
+    }
+
+    private async Task<(string Text, bool Truncated)> CompleteOnceAsync(
+        string systemPrompt,
+        string userPrompt,
+        CancellationToken cancellationToken)
+    {
+        // Prefer max_completion_tokens for newer models; fall back field name if rejected.
+        var payload = new Dictionary<string, object?>
+        {
+            ["model"] = _model,
+            ["messages"] = new object[]
+            {
+                new { role = "system", content = systemPrompt },
+                new { role = "user", content = userPrompt },
+            },
+            ["max_completion_tokens"] = _maxOutputTokens,
+        };
+
+        // Older chat models still expect max_tokens and accept temperature.
+        if (!_model.StartsWith("o1", StringComparison.OrdinalIgnoreCase) &&
+            !_model.StartsWith("o3", StringComparison.OrdinalIgnoreCase) &&
+            !_model.StartsWith("o4", StringComparison.OrdinalIgnoreCase))
+        {
+            payload["temperature"] = 0.2;
+        }
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, "https://api.openai.com/v1/chat/completions");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _apiKey);
+        request.Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
+
+        using var response = await _http.SendAsync(request, cancellationToken);
+        string body = await response.Content.ReadAsStringAsync(cancellationToken);
+
+        if (!response.IsSuccessStatusCode)
+        {
+            // Retry once with classic max_tokens if the API rejects max_completion_tokens.
+            if ((int)response.StatusCode == 400 && body.Contains("max_completion_tokens", StringComparison.OrdinalIgnoreCase))
+            {
+                payload.Remove("max_completion_tokens");
+                payload["max_tokens"] = _maxOutputTokens;
+                using var retry = new HttpRequestMessage(HttpMethod.Post, "https://api.openai.com/v1/chat/completions");
+                retry.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _apiKey);
+                retry.Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
+                using var retryResponse = await _http.SendAsync(retry, cancellationToken);
+                body = await retryResponse.Content.ReadAsStringAsync(cancellationToken);
+                if (!retryResponse.IsSuccessStatusCode)
+                {
+                    throw new InvalidOperationException(DescribeError(retryResponse.StatusCode, body));
+                }
+            }
+            else
+            {
+                throw new InvalidOperationException(DescribeError(response.StatusCode, body));
+            }
+        }
+
+        using var doc = JsonDocument.Parse(body);
+        var choice = doc.RootElement.GetProperty("choices")[0];
+        string? text = choice.GetProperty("message").GetProperty("content").GetString();
+        string finish = choice.TryGetProperty("finish_reason", out var fr)
+            ? fr.GetString() ?? string.Empty
+            : string.Empty;
+        bool truncated = string.Equals(finish, "length", StringComparison.OrdinalIgnoreCase);
+
+        return (text ?? string.Empty, truncated);
+    }
+
+    private static string TakeTail(string text, int maxChars)
+    {
+        if (string.IsNullOrEmpty(text) || text.Length <= maxChars)
+        {
+            return text;
+        }
+
+        return text[^maxChars..];
+    }
+
+    private static string DescribeError(System.Net.HttpStatusCode status, string body)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(body);
+            if (doc.RootElement.TryGetProperty("error", out var error) &&
+                error.TryGetProperty("message", out var message))
+            {
+                return $"OpenAI ({(int)status}): {message.GetString()}";
+            }
+        }
+        catch
+        {
+            // Fall through.
+        }
+
+        return $"OpenAI request failed ({(int)status}).";
+    }
+}

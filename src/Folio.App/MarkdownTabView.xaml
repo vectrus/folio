@@ -1,0 +1,42 @@
+<UserControl x:Class="Folio.App.MarkdownTabView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
+             mc:Ignorable="d"
+             d:DesignHeight="600" d:DesignWidth="900">
+    <Grid Background="{StaticResource PaperBrush}">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" MinWidth="120" />
+            <ColumnDefinition Width="6" />
+            <ColumnDefinition Width="*" MinWidth="120" />
+        </Grid.ColumnDefinitions>
+
+        <TextBox x:Name="Editor"
+                 Grid.Column="0"
+                 AcceptsReturn="True"
+                 AcceptsTab="True"
+                 TextWrapping="Wrap"
+                 VerticalScrollBarVisibility="Auto"
+                 HorizontalScrollBarVisibility="Auto"
+                 FontFamily="{StaticResource MonoFont}"
+                 FontSize="13"
+                 Padding="14,12"
+                 BorderThickness="0"
+                 Background="{StaticResource PaperElevatedBrush}"
+                 VerticalContentAlignment="Top"
+                 TextChanged="Editor_TextChanged" />
+
+        <GridSplitter Grid.Column="1"
+                      Width="6"
+                      HorizontalAlignment="Stretch"
+                      VerticalAlignment="Stretch"
+                      Background="{StaticResource LineBrush}"
+                      ShowsPreview="True" />
+
+        <Border Grid.Column="2" BorderBrush="{StaticResource LineBrush}" BorderThickness="1,0,0,0">
+            <wv2:WebView2 x:Name="PreviewView" />
+        </Border>
+    </Grid>
+</UserControl>

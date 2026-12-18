@@ -1,0 +1,748 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Text;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Threading;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Win32;
+
+namespace Folio.App;
+
+/// <summary>
+/// Hosts a single markdown document: editor + WebView2 preview, optional
+/// FileSystemWatcher for saved files, and a per-tab temp folder for rendered HTML.
+/// </summary>
+public partial class MarkdownTabView : UserControl
+{
+    private const string AssetsHost = "Folio.assets";
+    private const string SourceHost = "Folio.local";
+    private const string RenderHost = "Folio.render";
+    private const string UntitledName = "Untitled";
+
+    public string? FilePath { get; private set; }
+
+    /// <summary>
+    /// Optional UI title override (e.g. "report.pdf (imported)"). Cleared when saved to a real path.
+    /// </summary>
+    public string? DisplayNameOverride { get; private set; }
+
+    public string DisplayName =>
+        !string.IsNullOrWhiteSpace(DisplayNameOverride)
+            ? DisplayNameOverride!
+            : string.IsNullOrEmpty(FilePath) ? UntitledName : Path.GetFileName(FilePath);
+
+    public string TitleForUi => IsDirty ? $"{DisplayName} *" : DisplayName;
+
+    public bool IsDirty { get; private set; }
+
+    public bool IsUntitled => string.IsNullOrEmpty(FilePath);
+
+    public string MarkdownText => Editor?.Text ?? string.Empty;
+
+    public event EventHandler? TitleChanged;
+    public event EventHandler<string>? OpenMarkdownPathRequested;
+
+    private readonly string _renderDir;
+    private string? _sourceDir;
+
+    private FileSystemWatcher? _watcher;
+    private DispatcherTimer? _diskDebounceTimer;
+    private DispatcherTimer? _editDebounceTimer;
+    private bool _initialized;
+    private double _pendingScrollY;
+    private bool _disposed;
+    private Exception? _sourceMappingError;
+    private bool _suppressEditorEvents;
+    private bool _ignoreDiskChanges;
+    private bool _loadingFromDisk;
+
+    public MarkdownTabView(string? filePath = null)
+    {
+        InitializeComponent();
+
+        FilePath = string.IsNullOrWhiteSpace(filePath) ? null : filePath;
+        _sourceDir = FilePath is null ? null : TryGetDirectory(FilePath);
+
+        _renderDir = Path.Combine(Path.GetTempPath(), "Folio", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(_renderDir);
+
+        _editDebounceTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(350) };
+        _editDebounceTimer.Tick += EditDebounceTimer_Tick;
+
+        Loaded += MarkdownTabView_Loaded;
+    }
+
+    public void FocusEditor()
+    {
+        Editor.Focus();
+    }
+
+    /// <summary>
+    /// Replaces editor content (e.g. after Combine). Marks dirty by default.
+    /// </summary>
+    public void LoadText(string markdown, bool markDirty = true, string? displayNameOverride = null)
+    {
+        if (displayNameOverride is not null)
+        {
+            DisplayNameOverride = displayNameOverride;
+        }
+
+        _suppressEditorEvents = true;
+        _loadingFromDisk = true;
+        try
+        {
+            Editor.Text = markdown ?? string.Empty;
+            SetDirty(markDirty);
+        }
+        finally
+        {
+            _loadingFromDisk = false;
+            _suppressEditorEvents = false;
+        }
+
+        if (_initialized)
+        {
+            _ = RenderFromEditorAsync(preserveScroll: false);
+        }
+
+        FocusEditor();
+        RaiseTitleChanged();
+    }
+
+    public void SetDisplayNameOverride(string? displayName)
+    {
+        DisplayNameOverride = string.IsNullOrWhiteSpace(displayName) ? null : displayName.Trim();
+        RaiseTitleChanged();
+    }
+
+    public bool Save()
+    {
+        if (IsUntitled)
+        {
+            // MainWindow intercepts untitled Save for library/project options.
+            // Fallback if called directly (e.g. close-confirm): classic Save As.
+            return SaveAs();
+        }
+
+        return WriteToPath(FilePath!);
+    }
+
+    public bool SaveAs()
+    {
+        var dialog = new SaveFileDialog
+        {
+            Title = "Save Markdown As...",
+            Filter = "Markdown files (*.md)|*.md|Markdown files (*.markdown)|*.markdown|All files (*.*)|*.*",
+            DefaultExt = ".md",
+            AddExtension = true,
+            FileName = IsUntitled ? "Untitled.md" : Path.GetFileName(FilePath),
+        };
+
+        if (!IsUntitled && FilePath is not null)
+        {
+            try
+            {
+                string? directory = Path.GetDirectoryName(FilePath);
+                if (!string.IsNullOrEmpty(directory))
+                {
+                    dialog.InitialDirectory = directory;
+                }
+            }
+            catch
+            {
+                // Ignore bad paths.
+            }
+        }
+
+        if (dialog.ShowDialog(Window.GetWindow(this)) != true)
+        {
+            return false;
+        }
+
+        string? chosenPath = dialog.FileName;
+        if (string.IsNullOrWhiteSpace(chosenPath))
+        {
+            return false;
+        }
+
+        if (!WriteToPath(chosenPath))
+        {
+            return false;
+        }
+
+        SetFilePath(chosenPath);
+        return true;
+    }
+
+    /// <summary>
+    /// Binds the tab to a path already written by SaveWithLibraryDialog (marks clean).
+    /// </summary>
+    public void BindSavedPath(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return;
+        }
+
+        SetFilePath(path);
+        SetDirty(false);
+    }
+
+    /// <summary>
+    /// Prompts to save when dirty. Returns false if the user cancelled.
+    /// </summary>
+    public bool ConfirmDiscardOrSave()
+    {
+        if (!IsDirty)
+        {
+            return true;
+        }
+
+        var result = MessageBox.Show(
+            Window.GetWindow(this),
+            $"Do you want to save changes to {DisplayName}?",
+            "Folio",
+            MessageBoxButton.YesNoCancel,
+            MessageBoxImage.Question);
+
+        return result switch
+        {
+            MessageBoxResult.Yes => Save(),
+            MessageBoxResult.No => true,
+            _ => false,
+        };
+    }
+
+    private bool WriteToPath(string path)
+    {
+        try
+        {
+            _ignoreDiskChanges = true;
+            File.WriteAllText(path, Editor.Text ?? string.Empty, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            SetDirty(false);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(
+                Window.GetWindow(this),
+                $"Could not save \"{path}\":\n\n{ex.Message}",
+                "Folio",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+            return false;
+        }
+        finally
+        {
+            // Allow the watcher a moment to settle before accepting external events again.
+            Dispatcher.BeginInvoke(() => { _ignoreDiskChanges = false; }, DispatcherPriority.Background);
+        }
+    }
+
+    private void SetFilePath(string path)
+    {
+        FilePath = path;
+        DisplayNameOverride = null;
+        _sourceDir = TryGetDirectory(path);
+        _sourceMappingError = null;
+
+        if (_initialized && PreviewView.CoreWebView2 is not null && _sourceDir is not null && Directory.Exists(_sourceDir))
+        {
+            TryMapSourceHost(PreviewView.CoreWebView2, _sourceDir);
+        }
+
+        TeardownWatcher();
+        SetupWatcher();
+        RaiseTitleChanged();
+    }
+
+    private void SetDirty(bool dirty)
+    {
+        if (IsDirty == dirty)
+        {
+            return;
+        }
+
+        IsDirty = dirty;
+        RaiseTitleChanged();
+    }
+
+    private void RaiseTitleChanged()
+    {
+        TitleChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private static string? TryGetDirectory(string path)
+    {
+        try
+        {
+            return Path.GetDirectoryName(Path.GetFullPath(path));
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private async void MarkdownTabView_Loaded(object sender, RoutedEventArgs e)
+    {
+        if (_initialized)
+        {
+            return;
+        }
+
+        _initialized = true;
+
+        try
+        {
+            await InitializeWebViewAsync();
+        }
+        catch (Exception ex)
+        {
+            CrashLog.Write("InitializeWebViewAsync", ex);
+            MessageBox.Show(
+                $"Folio could not initialize the preview component (WebView2):\n\n{ex.Message}",
+                "Folio",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+            return;
+        }
+
+        try
+        {
+            if (!IsUntitled)
+            {
+                await LoadFromDiskIntoEditorAsync();
+            }
+            else
+            {
+                await RenderFromEditorAsync(preserveScroll: false);
+            }
+
+            SetupWatcher();
+            FocusEditor();
+        }
+        catch (Exception ex)
+        {
+            await ShowFatalRenderErrorAsync(ex);
+        }
+    }
+
+    private async Task InitializeWebViewAsync()
+    {
+        var environment = await WebViewEnvironment.GetAsync();
+        await PreviewView.EnsureCoreWebView2Async(environment);
+
+        var core = PreviewView.CoreWebView2;
+
+        string assetsDir = Path.Combine(AppContext.BaseDirectory, "Assets");
+        core.SetVirtualHostNameToFolderMapping(AssetsHost, assetsDir, CoreWebView2HostResourceAccessKind.Allow);
+        core.SetVirtualHostNameToFolderMapping(RenderHost, _renderDir, CoreWebView2HostResourceAccessKind.Allow);
+
+        if (_sourceDir is not null && Directory.Exists(_sourceDir))
+        {
+            TryMapSourceHost(core, _sourceDir);
+        }
+
+        core.NavigationStarting += CoreWebView2_NavigationStarting;
+        core.NavigationCompleted += CoreWebView2_NavigationCompleted;
+        core.NewWindowRequested += CoreWebView2_NewWindowRequested;
+    }
+
+    private void TryMapSourceHost(CoreWebView2 core, string sourceDir)
+    {
+        try
+        {
+            core.SetVirtualHostNameToFolderMapping(SourceHost, sourceDir, CoreWebView2HostResourceAccessKind.Allow);
+            return;
+        }
+        catch (Exception)
+        {
+            // Retry with extended-length path prefix.
+        }
+
+        try
+        {
+            string extendedPath = sourceDir.StartsWith(@"\\?\", StringComparison.Ordinal)
+                ? sourceDir
+                : @"\\?\" + sourceDir;
+            core.SetVirtualHostNameToFolderMapping(SourceHost, extendedPath, CoreWebView2HostResourceAccessKind.Allow);
+        }
+        catch (Exception ex)
+        {
+            _sourceMappingError = ex;
+        }
+    }
+
+    private async Task ShowFatalRenderErrorAsync(Exception ex)
+    {
+        CrashLog.Write("ShowFatalRenderErrorAsync", ex);
+
+        try
+        {
+            string templatePath = Path.Combine(AppContext.BaseDirectory, "Assets", "template.html");
+            string html = HtmlDocumentBuilder.BuildErrorPage(templatePath, "Unable to open file", DescribeError(ex));
+            await WriteAndNavigateAsync(html);
+        }
+        catch
+        {
+            MessageBox.Show(
+                $"Folio could not open this file:\n\n{ex.Message}",
+                "Folio",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+        }
+    }
+
+    private void CoreWebView2_NewWindowRequested(object? sender, CoreWebView2NewWindowRequestedEventArgs e)
+    {
+        e.Handled = true;
+        OpenInDefaultBrowser(e.Uri);
+    }
+
+    private void CoreWebView2_NavigationStarting(object? sender, CoreWebView2NavigationStartingEventArgs e)
+    {
+        if (!Uri.TryCreate(e.Uri, UriKind.Absolute, out var uri))
+        {
+            return;
+        }
+
+        if (string.Equals(uri.Host, RenderHost, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        if (string.Equals(uri.Host, SourceHost, StringComparison.OrdinalIgnoreCase))
+        {
+            string relative = Uri.UnescapeDataString(uri.AbsolutePath.TrimStart('/'));
+
+            if (relative.EndsWith(".md", StringComparison.OrdinalIgnoreCase) ||
+                relative.EndsWith(".markdown", StringComparison.OrdinalIgnoreCase))
+            {
+                e.Cancel = true;
+
+                try
+                {
+                    if (_sourceDir is not null)
+                    {
+                        string fullPath = Path.GetFullPath(Path.Combine(_sourceDir, relative));
+                        OpenMarkdownPathRequested?.Invoke(this, fullPath);
+                    }
+                }
+                catch
+                {
+                    // Best effort only.
+                }
+            }
+
+            return;
+        }
+
+        e.Cancel = true;
+        OpenInDefaultBrowser(e.Uri);
+    }
+
+    private static void OpenInDefaultBrowser(string target)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
+        }
+        catch
+        {
+            // Best effort only.
+        }
+    }
+
+    private void CoreWebView2_NavigationCompleted(object? sender, CoreWebView2NavigationCompletedEventArgs e)
+    {
+        if (_pendingScrollY > 0)
+        {
+            double scrollY = _pendingScrollY;
+            _pendingScrollY = 0;
+            _ = PreviewView.CoreWebView2.ExecuteScriptAsync(
+                $"window.scrollTo(0, {scrollY.ToString(CultureInfo.InvariantCulture)});");
+        }
+    }
+
+    private void Editor_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (_suppressEditorEvents || _loadingFromDisk)
+        {
+            return;
+        }
+
+        SetDirty(true);
+        _editDebounceTimer?.Stop();
+        _editDebounceTimer?.Start();
+    }
+
+    private async void EditDebounceTimer_Tick(object? sender, EventArgs e)
+    {
+        _editDebounceTimer?.Stop();
+        await RenderFromEditorAsync(preserveScroll: true);
+    }
+
+    private async Task LoadFromDiskIntoEditorAsync()
+    {
+        if (FilePath is null)
+        {
+            return;
+        }
+
+        if (!File.Exists(FilePath))
+        {
+            throw new FileNotFoundException("The file could not be found.", FilePath);
+        }
+
+        string markdownText = await ReadFileWithRetryAsync(FilePath);
+
+        _loadingFromDisk = true;
+        _suppressEditorEvents = true;
+        try
+        {
+            Editor.Text = markdownText;
+            SetDirty(false);
+        }
+        finally
+        {
+            _suppressEditorEvents = false;
+            _loadingFromDisk = false;
+        }
+
+        await RenderFromEditorAsync(preserveScroll: false);
+    }
+
+    private async Task RenderFromEditorAsync(bool preserveScroll)
+    {
+        string templatePath = Path.Combine(AppContext.BaseDirectory, "Assets", "template.html");
+        string html;
+
+        try
+        {
+            if (_sourceMappingError is not null && !IsUntitled)
+            {
+                throw new SourceFolderUnavailableException(_sourceMappingError);
+            }
+
+            string bodyHtml = MarkdownRenderer.ToHtml(Editor.Text ?? string.Empty);
+            string baseHref = _sourceDir is not null
+                ? $"https://{SourceHost}/"
+                : $"https://{AssetsHost}/";
+            html = HtmlDocumentBuilder.BuildContentPage(templatePath, bodyHtml, baseHref);
+        }
+        catch (Exception ex)
+        {
+            html = HtmlDocumentBuilder.BuildErrorPage(templatePath, "Unable to preview", DescribeError(ex));
+        }
+
+        if (preserveScroll && PreviewView.CoreWebView2 is not null)
+        {
+            try
+            {
+                string result = await PreviewView.CoreWebView2.ExecuteScriptAsync("window.scrollY");
+                if (double.TryParse(result, NumberStyles.Float, CultureInfo.InvariantCulture, out double scrollY))
+                {
+                    _pendingScrollY = scrollY;
+                }
+            }
+            catch
+            {
+                // Skip scroll preservation.
+            }
+        }
+
+        await WriteAndNavigateAsync(html);
+    }
+
+    private async Task WriteAndNavigateAsync(string html)
+    {
+        string indexPath = Path.Combine(_renderDir, "index.html");
+        await File.WriteAllTextAsync(indexPath, html, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+        PreviewView.CoreWebView2?.Navigate($"https://{RenderHost}/index.html");
+        RaiseTitleChanged();
+    }
+
+    private string DescribeError(Exception ex)
+    {
+        string pathLabel = FilePath ?? UntitledName;
+        return ex switch
+        {
+            FileNotFoundException => $"The file \"{pathLabel}\" does not exist or could not be found.",
+            DirectoryNotFoundException => $"The folder containing \"{pathLabel}\" could not be found.",
+            UnauthorizedAccessException => $"Access to \"{pathLabel}\" was denied.",
+            SourceFolderUnavailableException =>
+                $"Folio could not access the folder containing \"{pathLabel}\" (its path may be too long for the preview component to use).",
+            NotMarkdownFileException notMarkdown =>
+                $"\"{pathLabel}\" looks like {notMarkdown.DetectedFormat}, not a Markdown file. Folio can only open plain-text Markdown (.md) files.",
+            IOException => $"\"{pathLabel}\" could not be read (it may be in use by another program).",
+            _ => $"An unexpected error occurred while opening \"{pathLabel}\": {ex.Message}",
+        };
+    }
+
+    private sealed class SourceFolderUnavailableException(Exception inner)
+        : Exception("The preview component could not access this file's folder.", inner);
+
+    private sealed class NotMarkdownFileException(string detectedFormat)
+        : Exception($"This looks like {detectedFormat}, not a Markdown file.")
+    {
+        public string DetectedFormat { get; } = detectedFormat;
+    }
+
+    private static async Task<string> ReadFileWithRetryAsync(string path)
+    {
+        Exception? last = null;
+
+        for (int attempt = 0; attempt < 5; attempt++)
+        {
+            try
+            {
+                byte[] bytes;
+                using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                using (var memory = new MemoryStream())
+                {
+                    await stream.CopyToAsync(memory);
+                    bytes = memory.ToArray();
+                }
+
+                string? binaryFormat = BinarySniffer.DetectBinaryFormat(bytes);
+                if (binaryFormat is not null)
+                {
+                    throw new NotMarkdownFileException(binaryFormat);
+                }
+
+                return MarkdownFileReader.DecodeText(bytes);
+            }
+            catch (IOException ex)
+            {
+                last = ex;
+                await Task.Delay(100);
+            }
+        }
+
+        throw last ?? new IOException($"Unable to read \"{path}\".");
+    }
+
+    private void SetupWatcher()
+    {
+        if (FilePath is null || _sourceDir is null || !Directory.Exists(_sourceDir))
+        {
+            return;
+        }
+
+        string fileName = Path.GetFileName(FilePath);
+
+        try
+        {
+            _watcher = new FileSystemWatcher(_sourceDir, fileName)
+            {
+                NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.Size | NotifyFilters.FileName | NotifyFilters.CreationTime,
+            };
+
+            _watcher.Changed += OnFileChangedOnDisk;
+            _watcher.Created += OnFileChangedOnDisk;
+            _watcher.Renamed += OnFileChangedOnDisk;
+            _watcher.Deleted += OnFileChangedOnDisk;
+            _watcher.Error += OnWatcherError;
+
+            _diskDebounceTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
+            _diskDebounceTimer.Tick += DiskDebounceTimer_Tick;
+
+            _watcher.EnableRaisingEvents = true;
+        }
+        catch
+        {
+            _watcher?.Dispose();
+            _watcher = null;
+        }
+    }
+
+    private void TeardownWatcher()
+    {
+        try { _diskDebounceTimer?.Stop(); } catch { }
+        _diskDebounceTimer = null;
+
+        if (_watcher is null)
+        {
+            return;
+        }
+
+        try
+        {
+            _watcher.EnableRaisingEvents = false;
+            _watcher.Changed -= OnFileChangedOnDisk;
+            _watcher.Created -= OnFileChangedOnDisk;
+            _watcher.Renamed -= OnFileChangedOnDisk;
+            _watcher.Deleted -= OnFileChangedOnDisk;
+            _watcher.Error -= OnWatcherError;
+            _watcher.Dispose();
+        }
+        catch { }
+
+        _watcher = null;
+    }
+
+    private async void DiskDebounceTimer_Tick(object? sender, EventArgs e)
+    {
+        _diskDebounceTimer?.Stop();
+
+        if (_ignoreDiskChanges || IsDirty || IsUntitled)
+        {
+            return;
+        }
+
+        try
+        {
+            await LoadFromDiskIntoEditorAsync();
+        }
+        catch
+        {
+            // External reload is best-effort.
+        }
+    }
+
+    private void OnFileChangedOnDisk(object sender, FileSystemEventArgs e)
+    {
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (_ignoreDiskChanges || IsDirty)
+            {
+                return;
+            }
+
+            _diskDebounceTimer?.Stop();
+            _diskDebounceTimer?.Start();
+        });
+    }
+
+    private void OnWatcherError(object sender, ErrorEventArgs e)
+    {
+        // Ignore watcher buffer overflows.
+    }
+
+    public void Cleanup()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+
+        try { _editDebounceTimer?.Stop(); } catch { }
+        TeardownWatcher();
+
+        try { PreviewView.Dispose(); } catch { }
+
+        try
+        {
+            if (Directory.Exists(_renderDir))
+            {
+                Directory.Delete(_renderDir, recursive: true);
+            }
+        }
+        catch { }
+    }
+}

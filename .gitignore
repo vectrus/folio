@@ -1,0 +1,38 @@
+## Build
+[Bb]in/
+[Oo]bj/
+[Dd]ebug/
+[Rr]elease/
+artifacts/
+publish/
+dist/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+## IDE
+.vs/
+.idea/
+*.swp
+*~
+
+## OS
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+## Secrets / local
+*.pfx
+.env
+.env.*
+secrets.json
+
+## Logs / temp
+*.log
+CrashDumps/
+
+## Test / agent scratch
+**/agent-tools/
+**/agent-verify*/
+**/limits-test/

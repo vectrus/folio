@@ -1,0 +1,504 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using Folio.App.Ai;
+using Folio.App.Library;
+using Folio.App.Search;
+
+namespace Folio.App;
+
+public partial class ResearchWindow : Window
+{
+    private string _documentTitle;
+    private string _documentMarkdown;
+    private readonly Action<string> _openNotesTab;
+    private ResearchService? _session;
+    private CancellationTokenSource? _cts;
+    private bool _busy;
+
+    private bool _attachLibrary;
+    private string? _attachProjectId;
+    private IReadOnlyList<string> _attachItemIds = Array.Empty<string>();
+    private IReadOnlyList<string> _derivedFromItemIds = Array.Empty<string>();
+
+    public ResearchWindow(string documentTitle, string documentMarkdown, Action<string> openNotesTab)
+    {
+        InitializeComponent();
+        _documentTitle = documentTitle;
+        _documentMarkdown = documentMarkdown;
+        _openNotesTab = openNotesTab;
+
+        SearchQueriesBox.Text = documentTitle;
+        InitWebProviderCombo();
+        RefreshHeader();
+
+        var settings = AppSettings.Load();
+        if (!settings.CanRedTeam())
+        {
+            StatusText.Text =
+                "Research needs API keys for both Model A and Model B. Configure them under Edit → Settings…";
+            StartButton.IsEnabled = false;
+        }
+        else
+        {
+            StatusText.Text =
+                "Start research round: A researches the subject (facts, Q&A); B verifies and extends.";
+        }
+
+        WebSearch_Changed(this, new RoutedEventArgs());
+    }
+
+    public void PrefillLibraryAttach(string projectId, IReadOnlyList<string>? itemIds = null)
+    {
+        if (string.IsNullOrWhiteSpace(projectId))
+        {
+            return;
+        }
+
+        _attachLibrary = true;
+        _attachProjectId = projectId.Trim();
+        _attachItemIds = itemIds?.ToList() ?? new List<string>();
+        UpdateContextStatus();
+    }
+
+    public void PrefillDerivedFrom(IReadOnlyList<string>? itemIds)
+    {
+        _derivedFromItemIds = itemIds is null
+            ? Array.Empty<string>()
+            : itemIds.Where(id => !string.IsNullOrWhiteSpace(id)).ToList();
+    }
+
+    private void InitWebProviderCombo()
+    {
+        var settings = AppSettings.Load();
+        WebProviderCombo.Items.Clear();
+        if (settings.HasTavilyKey())
+        {
+            WebProviderCombo.Items.Add(WebSearchProviderKind.Tavily);
+        }
+
+        if (settings.HasBraveKey())
+        {
+            WebProviderCombo.Items.Add(WebSearchProviderKind.Brave);
+        }
+
+        if (settings.HasTavilyKey() && settings.HasBraveKey())
+        {
+            WebProviderCombo.Items.Add(WebSearchProviderKind.Both);
+        }
+
+        if (WebProviderCombo.Items.Count > 0)
+        {
+            WebProviderCombo.SelectedIndex = WebProviderCombo.Items.Count - 1;
+        }
+    }
+
+    private void RefreshHeader()
+    {
+        var settings = AppSettings.Load();
+        HeaderText.Text =
+            $"Document: {_documentTitle}\n" +
+            $"Model A: {settings.ModelADisplay} · Model B: {settings.ModelBDisplay}";
+    }
+
+    private void WebSearch_Changed(object sender, RoutedEventArgs e)
+    {
+        var settings = AppSettings.Load();
+        bool want = WebSearchCheck.IsChecked == true;
+        if (want && !settings.CanWebSearch())
+        {
+            WebSearchCheck.IsChecked = false;
+            MessageBox.Show(
+                this,
+                "Add a Tavily and/or Brave API key under Edit → Settings… (or set TAVILY_API_KEY / BRAVE_API_KEY).",
+                "Folio",
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
+            want = false;
+        }
+
+        WebProviderCombo.IsEnabled = want && WebProviderCombo.Items.Count > 0;
+        SearchQueriesBox.IsEnabled = want;
+        UpdateContextStatus();
+    }
+
+    private void Library_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy || _session is not null)
+        {
+            MessageBox.Show(this, "Library attach can only be changed before a research round starts.",
+                "Folio", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        var settings = AppSettings.Load();
+        var dialog = new LibraryAttachDialog(_documentMarkdown.Length, settings.ClampMaxInputCharacters())
+        {
+            Owner = this,
+        };
+
+        if (dialog.ShowDialog() != true)
+        {
+            return;
+        }
+
+        _attachLibrary = dialog.IncludeLibrary;
+        _attachProjectId = dialog.SelectedProjectId;
+        _attachItemIds = dialog.SelectedItemIds;
+        UpdateContextStatus();
+    }
+
+    private void UpdateContextStatus()
+    {
+        var parts = new List<string>();
+        if (_attachLibrary && !string.IsNullOrWhiteSpace(_attachProjectId))
+        {
+            parts.Add(_attachItemIds.Count > 0
+                ? $"Library: {_attachItemIds.Count} item(s)"
+                : "Library: whole project");
+        }
+
+        if (WebSearchCheck.IsChecked == true)
+        {
+            parts.Add($"Web: {WebProviderCombo.SelectedItem}");
+        }
+
+        ContextStatusText.Text = parts.Count == 0
+            ? "Optional: Library… and/or web search before Start."
+            : string.Join(" · ", parts);
+    }
+
+    private void AddUrl_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy)
+        {
+            return;
+        }
+
+        if (_session is not null)
+        {
+            MessageBox.Show(
+                this,
+                "A research round is already in progress. Close and open Research again on a tab that includes the URL, or use File → Import from URL… then Research that tab.",
+                "Folio",
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
+            return;
+        }
+
+        var dialog = new ImportUrlDialog
+        {
+            Owner = this,
+        };
+
+        if (dialog.ShowDialog() != true || string.IsNullOrWhiteSpace(dialog.ResultMarkdown))
+        {
+            return;
+        }
+
+        string imported = dialog.ResultMarkdown!;
+        if (string.IsNullOrWhiteSpace(_documentMarkdown))
+        {
+            _documentMarkdown = imported;
+        }
+        else
+        {
+            _documentMarkdown = _documentMarkdown.TrimEnd() + "\n\n---\n\n" + imported.TrimStart();
+        }
+
+        if (!string.IsNullOrWhiteSpace(dialog.ResultDisplayName))
+        {
+            _documentTitle = $"{_documentTitle} + URL";
+        }
+
+        RefreshHeader();
+        StatusText.Text = "URL content added to the research document. Start research when ready.";
+    }
+
+    private void AppendTurn(RedTeamTurn turn)
+    {
+        var block = new Border
+        {
+            Margin = new Thickness(0, 0, 0, 12),
+            Padding = new Thickness(10),
+            Background = turn.Speaker switch
+            {
+                RedTeamSpeaker.User => new SolidColorBrush(Color.FromRgb(0xEE, 0xF5, 0xFF)),
+                RedTeamSpeaker.ModelA => new SolidColorBrush(Color.FromRgb(0xFF, 0xF8, 0xE7)),
+                _ => new SolidColorBrush(Color.FromRgb(0xE8, 0xF4, 0xFC)),
+            },
+            CornerRadius = new CornerRadius(4),
+        };
+
+        var stack = new StackPanel();
+        stack.Children.Add(new TextBlock
+        {
+            Text = $"{turn.Label} · {turn.At:HH:mm:ss}",
+            FontWeight = FontWeights.SemiBold,
+            Margin = new Thickness(0, 0, 0, 6),
+        });
+        stack.Children.Add(new TextBox
+        {
+            Text = turn.Text,
+            TextWrapping = TextWrapping.Wrap,
+            IsReadOnly = true,
+            BorderThickness = new Thickness(0),
+            Background = Brushes.Transparent,
+            Padding = new Thickness(0),
+        });
+        block.Child = stack;
+        TranscriptPanel.Children.Add(block);
+        TranscriptScroll.ScrollToEnd();
+    }
+
+    private async void Start_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy)
+        {
+            return;
+        }
+
+        var settings = AppSettings.Load();
+        if (!settings.CanRedTeam())
+        {
+            MessageBox.Show(this, "Configure keys for both Model A and Model B in Settings.", "Folio",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        _busy = true;
+        SetBusyUi(true);
+        _cts = new CancellationTokenSource();
+        TranscriptPanel.Children.Clear();
+
+        try
+        {
+            var packed = await BuildOptionalContextAsync(settings, _cts.Token);
+            _session = new ResearchService(
+                settings,
+                _documentTitle,
+                _documentMarkdown,
+                packed.LibraryMarkdown,
+                packed.WebSearchMarkdown);
+
+            StatusText.Text = packed.StatusSummary + " Model A researching…";
+            AppendTurn(await _session.RunPrimaryResearchAsync(_cts.Token));
+
+            StatusText.Text = "Model B verifying…";
+            AppendTurn(await _session.RunVerificationPassAsync(_cts.Token));
+
+            StatusText.Text = "Research round done. Ask follow-ups below.";
+            UserInput.IsEnabled = true;
+            AskBothButton.IsEnabled = true;
+            AskAButton.IsEnabled = true;
+            AskBButton.IsEnabled = true;
+            NotesButton.IsEnabled = true;
+            SaveLibraryButton.IsEnabled = true;
+            StartButton.Content = "Restart research round";
+        }
+        catch (OperationCanceledException)
+        {
+            StatusText.Text = "Cancelled.";
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = ex.Message;
+            MessageBox.Show(this, ex.Message, "Folio", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+        finally
+        {
+            _busy = false;
+            SetBusyUi(false);
+            _cts?.Dispose();
+            _cts = null;
+        }
+    }
+
+    private async Task<PackedPromptContext> BuildOptionalContextAsync(
+        AppSettings settings,
+        CancellationToken cancellationToken)
+    {
+        string? library = null;
+        string? web = null;
+        var notes = new List<string>();
+
+        int max = settings.ClampMaxInputCharacters();
+        int remaining = Math.Max(0, max - _documentMarkdown.Length);
+
+        if (_attachLibrary && !string.IsNullOrWhiteSpace(_attachProjectId))
+        {
+            var store = LibraryStore.FromSettings(settings);
+            // Leave half the remaining budget for web when both may run.
+            int libraryBudget = WebSearchCheck.IsChecked == true ? Math.Max(0, remaining / 2) : remaining;
+            var built = LibraryContextBuilder.Build(
+                store,
+                _attachProjectId!,
+                _attachItemIds.Count > 0 ? _attachItemIds : null,
+                libraryBudget);
+            library = built.Markdown;
+            notes.Add(built.Summary);
+        }
+
+        if (WebSearchCheck.IsChecked == true)
+        {
+            StatusText.Text = "Running web search…";
+            var queries = WebSearchService.ParseQueries(SearchQueriesBox.Text);
+            if (queries.Count == 0)
+            {
+                queries = new[] { _documentTitle };
+            }
+
+            var kind = WebProviderCombo.SelectedItem is WebSearchProviderKind k
+                ? k
+                : WebSearchProviderKind.Both;
+            var search = new WebSearchService(settings);
+            var result = await search.SearchAsync(kind, queries, maxResultsPerQuery: 5, cancellationToken);
+            web = result.Markdown;
+            notes.Add(result.StatusSummary);
+            foreach (string warning in result.Warnings.Take(3))
+            {
+                notes.Add(warning);
+            }
+        }
+
+        var packed = PromptContextPacker.Pack(_documentMarkdown, library, web, max);
+        if (notes.Count > 0)
+        {
+            packed = packed with { StatusSummary = string.Join(" ", notes) + " " + packed.StatusSummary };
+        }
+
+        return packed;
+    }
+
+    private async void AskBoth_Click(object sender, RoutedEventArgs e) =>
+        await AskAsync(askA: true, askB: true);
+
+    private async void AskA_Click(object sender, RoutedEventArgs e) =>
+        await AskAsync(askA: true, askB: false);
+
+    private async void AskB_Click(object sender, RoutedEventArgs e) =>
+        await AskAsync(askA: false, askB: true);
+
+    private async Task AskAsync(bool askA, bool askB)
+    {
+        if (_busy || _session is null)
+        {
+            return;
+        }
+
+        string message = (UserInput.Text ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(message))
+        {
+            StatusText.Text = "Type a research question or instruction first.";
+            return;
+        }
+
+        _busy = true;
+        SetBusyUi(true);
+        _cts = new CancellationTokenSource();
+
+        try
+        {
+            _session.AddUserTurn(message);
+            AppendTurn(_session.Turns[^1]);
+            UserInput.Clear();
+
+            if (askA)
+            {
+                StatusText.Text = "Model A answering…";
+                AppendTurn(await _session.AskModelAsync(RedTeamSpeaker.ModelA, message, _cts.Token));
+            }
+
+            if (askB)
+            {
+                StatusText.Text = "Model B answering…";
+                AppendTurn(await _session.AskModelAsync(RedTeamSpeaker.ModelB, message, _cts.Token));
+            }
+
+            StatusText.Text = "Ready for another question.";
+            NotesButton.IsEnabled = true;
+            SaveLibraryButton.IsEnabled = true;
+        }
+        catch (OperationCanceledException)
+        {
+            StatusText.Text = "Cancelled.";
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = ex.Message;
+            MessageBox.Show(this, ex.Message, "Folio", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+        finally
+        {
+            _busy = false;
+            SetBusyUi(false);
+            _cts?.Dispose();
+            _cts = null;
+        }
+    }
+
+    private void Notes_Click(object sender, RoutedEventArgs e)
+    {
+        if (_session is null || _session.Turns.Count == 0)
+        {
+            return;
+        }
+
+        _openNotesTab(_session.BuildNotesMarkdown());
+        DialogResult = true;
+        Close();
+    }
+
+    private void SaveLibrary_Click(object sender, RoutedEventArgs e)
+    {
+        if (_session is null || _session.Turns.Count == 0)
+        {
+            return;
+        }
+
+        var dialog = new SaveToLibraryDialog(
+            $"Research: {_documentTitle}",
+            _session.BuildNotesMarkdown(),
+            LibraryItemKind.Research,
+            preferredProjectId: _attachProjectId,
+            derivedFromItemIds: _derivedFromItemIds,
+            createdBy: LibraryCreatedBy.Research)
+        {
+            Owner = this,
+        };
+
+        if (dialog.ShowDialog() == true)
+        {
+            StatusText.Text = $"Saved to library project \"{dialog.SavedProjectName}\".";
+        }
+    }
+
+    private void Close_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy && _cts is not null)
+        {
+            _cts.Cancel();
+            StatusText.Text = "Cancelling…";
+            return;
+        }
+
+        Close();
+    }
+
+    private void SetBusyUi(bool busy)
+    {
+        StartButton.IsEnabled = !busy;
+        LibraryButton.IsEnabled = !busy && _session is null;
+        AddUrlButton.IsEnabled = !busy && _session is null;
+        WebSearchCheck.IsEnabled = !busy && _session is null;
+        WebProviderCombo.IsEnabled = !busy && _session is null && WebSearchCheck.IsChecked == true;
+        SearchQueriesBox.IsEnabled = !busy && _session is null && WebSearchCheck.IsChecked == true;
+        AskBothButton.IsEnabled = !busy && _session is not null;
+        AskAButton.IsEnabled = !busy && _session is not null;
+        AskBButton.IsEnabled = !busy && _session is not null;
+        NotesButton.IsEnabled = !busy && _session is not null && _session.Turns.Count > 0;
+        SaveLibraryButton.IsEnabled = !busy && _session is not null && _session.Turns.Count > 0;
+        UserInput.IsEnabled = !busy && _session is not null;
+        Cursor = busy ? System.Windows.Input.Cursors.Wait : null;
+    }
+}

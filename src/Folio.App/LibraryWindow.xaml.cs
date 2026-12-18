@@ -1,0 +1,373 @@
+using System.Diagnostics;
+using System.IO;
+using System.Windows;
+using System.Windows.Input;
+using Microsoft.Win32;
+using Folio.App.Ingest;
+using Folio.App.Library;
+
+namespace Folio.App;
+
+public partial class LibraryWindow : Window
+{
+    private readonly LibraryStore _store;
+    private readonly Action<string, string?> _openMarkdown;
+
+    public LibraryWindow(Action<string, string?> openMarkdown)
+    {
+        InitializeComponent();
+        _openMarkdown = openMarkdown ?? throw new ArgumentNullException(nameof(openMarkdown));
+        _store = LibraryStore.FromSettings();
+        RootText.Text = $"Library catalog: {_store.Root}";
+        ReloadProjects();
+    }
+
+    private void ReloadProjects(string? selectId = null)
+    {
+        var projects = _store.ListProjects();
+        ProjectList.ItemsSource = projects;
+        if (projects.Count == 0)
+        {
+            ItemList.ItemsSource = null;
+            WorkspaceText.Text = string.Empty;
+            return;
+        }
+
+        if (!string.IsNullOrWhiteSpace(selectId))
+        {
+            var match = projects.FirstOrDefault(p =>
+                string.Equals(p.Id, selectId, StringComparison.OrdinalIgnoreCase));
+            if (match is not null)
+            {
+                ProjectList.SelectedItem = match;
+                return;
+            }
+        }
+
+        ProjectList.SelectedIndex = 0;
+    }
+
+    private void ProjectList_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+    {
+        if (ProjectList.SelectedItem is LibraryProject project)
+        {
+            ItemList.ItemsSource = project.Items.OrderByDescending(i => i.CreatedUtc).ToList();
+            WorkspaceText.Text = string.IsNullOrWhiteSpace(project.WorkspaceRootPath)
+                ? "No linked folder — use Link folder… (e.g. Documents\\MyTopic)."
+                : $"Linked folder:\n{project.WorkspaceRootPath}";
+        }
+        else
+        {
+            ItemList.ItemsSource = null;
+            WorkspaceText.Text = string.Empty;
+        }
+    }
+
+    private void NewProject_Click(object sender, RoutedEventArgs e)
+    {
+        string? name = SaveToLibraryDialog.PromptText(this, "New project", "Project name:", "New project");
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            return;
+        }
+
+        string? folder = null;
+        var ask = MessageBox.Show(
+            this,
+            "Link a working folder now? (recommended — e.g. a folder under Documents)",
+            "Folio",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Question);
+        if (ask == MessageBoxResult.Yes)
+        {
+            folder = BrowseFolder(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments));
+            if (folder is null)
+            {
+                return;
+            }
+        }
+
+        var project = _store.CreateProject(name, workspaceRootPath: folder);
+        ReloadProjects(project.Id);
+    }
+
+    private void RenameProject_Click(object sender, RoutedEventArgs e)
+    {
+        if (ProjectList.SelectedItem is not LibraryProject project)
+        {
+            return;
+        }
+
+        string? name = SaveToLibraryDialog.PromptText(this, "Rename project", "New name:", project.Name);
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            return;
+        }
+
+        _store.RenameProject(project.Id, name);
+        ReloadProjects(project.Id);
+    }
+
+    private void LinkFolder_Click(object sender, RoutedEventArgs e)
+    {
+        if (ProjectList.SelectedItem is not LibraryProject project)
+        {
+            MessageBox.Show(this, "Select a project first.", "Folio",
+                MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        string start = !string.IsNullOrWhiteSpace(project.WorkspaceRootPath) && Directory.Exists(project.WorkspaceRootPath)
+            ? project.WorkspaceRootPath!
+            : Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+
+        string? folder = BrowseFolder(start);
+        if (folder is null)
+        {
+            return;
+        }
+
+        _store.SetProjectWorkspaceRoot(project.Id, folder);
+        ReloadProjects(project.Id);
+        MessageBox.Show(
+            this,
+            $"Linked \"{project.Name}\" to:\n{folder}\n\nagent.json will sync into that folder for other agents.",
+            "Folio",
+            MessageBoxButton.OK,
+            MessageBoxImage.Information);
+    }
+
+    private void OpenFolder_Click(object sender, RoutedEventArgs e)
+    {
+        if (ProjectList.SelectedItem is not LibraryProject project)
+        {
+            return;
+        }
+
+        string? path = project.WorkspaceRootPath;
+        if (string.IsNullOrWhiteSpace(path) || !Directory.Exists(path))
+        {
+            path = _store.GetProjectDirectory(project.Id);
+        }
+
+        try
+        {
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = path,
+                UseShellExecute = true,
+            });
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, ex.Message, "Folio", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private void DeleteProject_Click(object sender, RoutedEventArgs e)
+    {
+        if (ProjectList.SelectedItem is not LibraryProject project)
+        {
+            return;
+        }
+
+        var confirm = MessageBox.Show(
+            this,
+            $"Delete project \"{project.Name}\" and its library catalog items?\n\n" +
+            "Linked workspace files on disk are NOT deleted.",
+            "Folio",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Warning);
+        if (confirm != MessageBoxResult.Yes)
+        {
+            return;
+        }
+
+        _store.DeleteProject(project.Id);
+        ReloadProjects();
+    }
+
+    private async void AddFile_Click(object sender, RoutedEventArgs e)
+    {
+        if (ProjectList.SelectedItem is not LibraryProject project)
+        {
+            MessageBox.Show(this, "Select a project first.", "Folio",
+                MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        var dialog = new OpenFileDialog
+        {
+            Title = "Add file to library project",
+            Filter =
+                "Documents|*.md;*.markdown;*.docx;*.pdf|" +
+                "Markdown|*.md;*.markdown|Word|*.docx|PDF|*.pdf|All files|*.*",
+            Multiselect = true,
+        };
+
+        if (!string.IsNullOrWhiteSpace(project.WorkspaceRootPath) && Directory.Exists(project.WorkspaceRootPath))
+        {
+            dialog.InitialDirectory = project.WorkspaceRootPath;
+        }
+
+        if (dialog.ShowDialog(this) != true)
+        {
+            return;
+        }
+
+        int added = 0;
+        var errors = new List<string>();
+
+        foreach (string path in dialog.FileNames)
+        {
+            try
+            {
+                var result = await DocumentIngestService.IngestAsync(path);
+                if (!result.Success || string.IsNullOrWhiteSpace(result.Markdown))
+                {
+                    errors.Add($"{Path.GetFileName(path)}: {result.ErrorMessage ?? "ingest failed"}");
+                    continue;
+                }
+
+                string title = Path.GetFileNameWithoutExtension(path);
+                _store.AddMarkdownItem(
+                    project.Id,
+                    title,
+                    result.Markdown!,
+                    LibraryItemKind.Source,
+                    sourceHint: path,
+                    createdBy: LibraryCreatedBy.Ingest);
+                added++;
+            }
+            catch (Exception ex)
+            {
+                errors.Add($"{Path.GetFileName(path)}: {ex.Message}");
+            }
+        }
+
+        ReloadProjects(project.Id);
+        if (errors.Count > 0)
+        {
+            MessageBox.Show(
+                this,
+                $"Added {added} file(s).\n\n" + string.Join("\n", errors.Take(8)),
+                "Folio",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+        }
+    }
+
+    private void OpenItem_Click(object sender, RoutedEventArgs e) => OpenSelectedItem();
+
+    private void ItemList_MouseDoubleClick(object sender, MouseButtonEventArgs e) => OpenSelectedItem();
+
+    private void OpenSelectedItem()
+    {
+        if (ProjectList.SelectedItem is not LibraryProject project ||
+            ItemList.SelectedItem is not LibraryItem item)
+        {
+            return;
+        }
+
+        try
+        {
+            string markdown = _store.ReadItemMarkdown(project.Id, item.Id);
+            _openMarkdown(markdown, item.Title);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, ex.Message, "Folio", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private void RemoveItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (ProjectList.SelectedItem is not LibraryProject project ||
+            ItemList.SelectedItem is not LibraryItem item)
+        {
+            return;
+        }
+
+        _store.RemoveItem(project.Id, item.Id);
+        ReloadProjects(project.Id);
+    }
+
+    private void ContinueResearch_Click(object sender, RoutedEventArgs e) =>
+        StartSession("continue-research");
+
+    private void RedTeam_Click(object sender, RoutedEventArgs e) =>
+        StartSession("red-team");
+
+    private void StartSession(string mode)
+    {
+        if (ProjectList.SelectedItem is not LibraryProject project)
+        {
+            MessageBox.Show(this, "Select a project first.", "Folio",
+                MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        try
+        {
+            var settings = AppSettings.Load();
+            if (!settings.CanRedTeam())
+            {
+                MessageBox.Show(
+                    this,
+                    "Configure API keys for both Model A and Model B under Edit → Settings…",
+                    "Folio",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+                return;
+            }
+
+            int maxDoc = Math.Min(settings.ClampMaxInputCharacters(), ProjectSessionStarter.DefaultMaxDocumentChars);
+            var seed = ProjectSessionStarter.Build(_store, project.Id, mode, maxDoc);
+
+            if (string.Equals(mode, "red-team", StringComparison.OrdinalIgnoreCase))
+            {
+                var dialog = new RedTeamWindow(
+                    seed.DocumentTitle,
+                    seed.DocumentMarkdown,
+                    notes => _openMarkdown(notes, $"{project.Name} red-team"))
+                {
+                    Owner = this,
+                };
+                dialog.PrefillLibraryAttach(seed.ProjectId, seed.FocusItemIds);
+                dialog.PrefillDerivedFrom(seed.DerivedFromItemIds);
+                dialog.ShowDialog();
+            }
+            else
+            {
+                var dialog = new ResearchWindow(
+                    seed.DocumentTitle,
+                    seed.DocumentMarkdown,
+                    notes => _openMarkdown(notes, $"{project.Name} research"))
+                {
+                    Owner = this,
+                };
+                dialog.PrefillLibraryAttach(seed.ProjectId, seed.FocusItemIds);
+                dialog.PrefillDerivedFrom(seed.DerivedFromItemIds);
+                dialog.ShowDialog();
+            }
+
+            ReloadProjects(project.Id);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, ex.Message, "Folio", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private void Close_Click(object sender, RoutedEventArgs e) => Close();
+
+    private static string? BrowseFolder(string initialDirectory)
+    {
+        var dialog = new OpenFolderDialog
+        {
+            Title = "Choose project working folder",
+            InitialDirectory = initialDirectory,
+        };
+        return dialog.ShowDialog() == true ? dialog.FolderName : null;
+    }
+}

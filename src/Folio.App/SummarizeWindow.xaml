@@ -1,0 +1,63 @@
+<Window x:Class="Folio.App.SummarizeWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Summarize document"
+        Height="420"
+        Width="640"
+        WindowStartupLocation="CenterOwner"
+        MinHeight="320"
+        MinWidth="480"
+        ShowInTaskbar="False">
+    <DockPanel Margin="16">
+        <TextBlock x:Name="HeaderText"
+                   DockPanel.Dock="Top"
+                   FontWeight="SemiBold"
+                   TextWrapping="Wrap"
+                   Margin="0,0,0,12" />
+
+        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+            <Button x:Name="StartButton"
+                    Content="Summarize"
+                    Width="120" Height="30"
+                    Margin="0,0,8,0"
+                    IsDefault="True"
+                    Click="Start_Click" />
+            <Button x:Name="NotesButton"
+                    Content="Open as notes tab"
+                    Width="140" Height="30"
+                    Margin="0,0,8,0"
+                    IsEnabled="False"
+                    Click="Notes_Click" />
+            <Button x:Name="SaveLibraryButton"
+                    Content="Save to library…"
+                    Width="130" Height="30"
+                    Margin="0,0,8,0"
+                    IsEnabled="False"
+                    Click="SaveLibrary_Click" />
+            <Button x:Name="CloseButton"
+                    Content="Close"
+                    Width="90" Height="30"
+                    IsCancel="True"
+                    Click="Close_Click" />
+        </StackPanel>
+
+        <TextBlock x:Name="StatusText"
+                   DockPanel.Dock="Bottom"
+                   Foreground="#666"
+                   TextWrapping="Wrap"
+                   Margin="0,0,0,8"
+                   MinHeight="40" />
+
+        <Border BorderBrush="#DDD" BorderThickness="1" Background="#FAFAFA" Padding="10">
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <TextBox x:Name="PreviewBox"
+                         IsReadOnly="True"
+                         TextWrapping="Wrap"
+                         BorderThickness="0"
+                         Background="Transparent"
+                         AcceptsReturn="True"
+                         VerticalScrollBarVisibility="Disabled" />
+            </ScrollViewer>
+        </Border>
+    </DockPanel>
+</Window>

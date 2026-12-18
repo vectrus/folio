@@ -1,0 +1,74 @@
+<Window x:Class="Folio.App.CombineDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Combine documents"
+        Height="480"
+        Width="640"
+        WindowStartupLocation="CenterOwner"
+        MinHeight="400"
+        MinWidth="520"
+        ShowInTaskbar="False">
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <TextBlock Grid.Row="0"
+                   Text="Add Markdown, Word (.docx), or PDF files — or open tabs (including imported PDFs/DOCX) — and set the order. The result opens as a new untitled tab. Files that cannot be imported (e.g. image-only PDFs) are skipped."
+                   TextWrapping="Wrap" Margin="0,0,0,8" Foreground="#555" />
+
+        <Grid Grid.Row="1" Margin="0,0,0,8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <ListBox x:Name="FileList"
+                     Grid.Column="0"
+                     DisplayMemberPath="Display"
+                     SelectionMode="Single" />
+
+            <StackPanel Grid.Column="1" Margin="8,0,0,0" Width="100">
+                <Button Content="Add…" Height="28" Margin="0,0,0,6" Click="Add_Click" />
+                <Button Content="Add open tabs" Height="28" Margin="0,0,0,6" Click="AddOpenTabs_Click" />
+                <Button Content="Remove" Height="28" Margin="0,0,0,6" Click="Remove_Click" />
+                <Button Content="Up" Height="28" Margin="0,0,0,6" Click="Up_Click" />
+                <Button Content="Down" Height="28" Click="Down_Click" />
+            </StackPanel>
+        </Grid>
+
+        <CheckBox x:Name="AiCheck"
+                  Grid.Row="2"
+                  Content="Run AI coherence pass"
+                  Margin="0,0,0,4" />
+        <TextBlock x:Name="AiHint"
+                   Grid.Row="3"
+                   TextWrapping="Wrap"
+                   Foreground="#888"
+                   Margin="0,0,0,8"
+                   FontSize="12" />
+
+        <TextBlock x:Name="StatusText"
+                   Grid.Row="4"
+                   TextWrapping="Wrap"
+                   Foreground="#666"
+                   Margin="0,0,0,8"
+                   MinHeight="20" />
+
+        <StackPanel Grid.Row="5" Orientation="Horizontal" HorizontalAlignment="Right">
+            <Button x:Name="CombineButton"
+                    Content="Combine"
+                    Width="100" Height="30" Margin="0,0,8,0"
+                    IsDefault="True" Click="Combine_Click" />
+            <Button x:Name="CancelButton"
+                    Content="Cancel"
+                    Width="100" Height="30"
+                    IsCancel="True" Click="Cancel_Click" />
+        </StackPanel>
+    </Grid>
+</Window>
