@@ -22,7 +22,8 @@ public class SummarizeServiceTests
         SummarizeResult result = await service.SummarizeAsync(
             "Sample Doc",
             source,
-            maxInputCharacters: 20_000);
+            maxInputCharacters: 20_000,
+            moralMarkdown: "Whose interest does this serve?");
 
         Assert.Equal(2, result.ModelCallCount);
         Assert.False(result.UsedChunking);
@@ -30,6 +31,7 @@ public class SummarizeServiceTests
         Assert.Contains("# Summary: Sample Doc", result.Markdown, StringComparison.Ordinal);
         Assert.Contains("## Summary (Model A)", result.Markdown, StringComparison.Ordinal);
         Assert.Contains("## Fact-check (Model B)", result.Markdown, StringComparison.Ordinal);
+        Assert.Contains("Global moral: included", result.Markdown, StringComparison.Ordinal);
         Assert.False(string.IsNullOrWhiteSpace(result.SummaryBody));
         Assert.False(string.IsNullOrWhiteSpace(result.VerificationBody));
         Assert.Equal(2, fake.CompleteCallCount);
@@ -58,7 +60,8 @@ public class SummarizeServiceTests
         SummarizeResult result = await service.SummarizeAsync(
             "Long Doc",
             source,
-            maxInputCharacters: maxInput);
+            maxInputCharacters: maxInput,
+            moralMarkdown: "Whose interest does this serve?");
 
         Assert.True(result.UsedChunking);
         Assert.True(result.ChunkCount > 1);
@@ -103,6 +106,29 @@ public class SummarizeServiceTests
     }
 
     [Fact]
+    public async Task SummarizeAsync_AlwaysSendsMoralToBothModels()
+    {
+        var fake = new CapturingAiClient();
+        var settings = new AppSettings
+        {
+            ModelAProvider = AiProvider.Anthropic,
+            ModelBProvider = AiProvider.OpenAi,
+        };
+        var service = new SummarizeService(settings, (_, _) => fake);
+        string source = "Enough non-whitespace markdown body text for summarize capability threshold here.";
+
+        await service.SummarizeAsync(
+            "Moral Doc",
+            source,
+            maxInputCharacters: 20_000,
+            moralMarkdown: "Whose interest does this serve?");
+
+        Assert.Equal(2, fake.UserPrompts.Count);
+        Assert.All(fake.UserPrompts, prompt => Assert.Contains("Whose interest does this serve?", prompt));
+        Assert.All(fake.UserPrompts, prompt => Assert.Contains("## Global moral", prompt));
+    }
+
+    [Fact]
     public void TextChunker_SplitsUnderBudget()
     {
         string text = string.Join("\n\n", Enumerable.Range(0, 20).Select(i => $"Para {i} " + new string('a', 40)));
@@ -118,6 +144,27 @@ public class SummarizeServiceTests
         public Task<string> CompleteAsync(string systemPrompt, string userPrompt, CancellationToken cancellationToken = default)
         {
             CompleteCallCount++;
+            bool verify = systemPrompt.Contains("fact-checking", StringComparison.OrdinalIgnoreCase)
+                          || userPrompt.Contains("Fact-check", StringComparison.OrdinalIgnoreCase);
+            string body = verify
+                ? "### Corrections\n- None\n\n### Supported claims\n- Ok\n\n### Gaps\n- None\n\n### Confidence\nHigh"
+                : "### Overview\nFake overview.\n\n### Key points\n- Point one\n\n### Notable details\n- Detail\n\n### Open questions\n- None";
+            return Task.FromResult(body);
+        }
+
+        public Task TestConnectionAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+
+        public Task<IReadOnlyList<string>> ListModelsAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<string>>(["fake-model"]);
+    }
+
+    private sealed class CapturingAiClient : IAiClient
+    {
+        public List<string> UserPrompts { get; } = [];
+
+        public Task<string> CompleteAsync(string systemPrompt, string userPrompt, CancellationToken cancellationToken = default)
+        {
+            UserPrompts.Add(userPrompt);
             bool verify = systemPrompt.Contains("fact-checking", StringComparison.OrdinalIgnoreCase)
                           || userPrompt.Contains("Fact-check", StringComparison.OrdinalIgnoreCase);
             string body = verify

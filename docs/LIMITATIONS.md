@@ -12,11 +12,12 @@ This document records what multi-source ingest supports in v1 and what is explic
 | Public HTML URL | Fetch main text → tab / Research / Summarize input |
 | YouTube **with** accessible captions/transcript | Transcript → tab / Research / Summarize |
 | Combine (local) | Ordered merge of `.md` + `.docx` + text-layer `.pdf` into one Markdown tab |
-| Research / Red-team | Run on imported tabs (same as MD) when the source passed the capability gate. Optional **local library** attach and optional **Tavily / Brave** web search |
+| Research / Red-team | Run on imported tabs (same as MD) when the source passed the capability gate. A Folio skill is chosen or generated first; you can edit it before Start. Optional **local library** attach and optional **Tavily / Brave** web search. `MORAL.md` stays on |
 | Library (projects) | Filesystem library of Markdown copies grouped into projects; default `%AppData%\Folio\Library` or a custom root in Settings. Each project can **link a working folder** (e.g. under Documents). `agent.json` + `provenance.jsonl` sync there for token-efficient agent handoff. Save / Save As can register new files into a project |
 | Geometric memory | Local TF-IDF term-space across all projects. Nearby notes can be attached to Research / Red-team. This is not a neural embedding API |
-| Global guidance | Shared `guidance/FOLIO.md`, `RULES.md`, and `MORAL.md`. Compass for Research / Red-team. Not a hard fuse |
-| Summarize | Model A summarizes; Model B fact-checks. Inputs larger than **Max input characters** use **chunked map-reduce**. Can save notes to a library project |
+| Global guidance | Shared `guidance/FOLIO.md`, `RULES.md`, and `MORAL.md`. Compass for Research / Red-team. `MORAL.md` also stays on for Summarize. Not a hard fuse |
+| Folio skills | Markdown methods under `guidance/skills/`. Router reuses a strong subject match; otherwise Model A writes a skill after a human start. User can edit before the round. Clinical diagnosis is out of scope |
+| Summarize | Model A summarizes; Model B fact-checks. Inputs larger than **Max input characters** use **chunked map-reduce**. Moral compass is attached. Can save notes to a library project |
 | Convert / Export | Existing Pandoc/Edge convert still works on summary notes and other MD tabs |
 
 Before ingest or AI work, **CapabilityGate** checks the source. If it cannot be used, the UI shows a clear reason (never a silent empty tab or silent AI run).
@@ -49,6 +50,8 @@ Every item below is out of scope unless a later release says otherwise.
 | **Web search is snippets only** | Tavily/Brave return titles/URLs/snippets — Folio does not auto-fetch full pages from hit URLs (use Import from URL for that) |
 | **No neural embedding retrieval** | Geometric memory uses local TF-IDF geometry. Library attach remains plain-text concatenation truncated to Max input characters |
 | **Guidance is a compass, not a fuse** | `FOLIO.md` / `RULES.md` / `MORAL.md` steer models. They do not guarantee refusal |
+| **A Folio skill cannot override moral** | Skills add subject method. `MORAL.md` stays on even if the guidance checkbox is off |
+| **No clinical diagnosis** | Psychology and neuroscience skills describe evidence and open questions. Folio does not diagnose or advise treatment |
 | **Summarize has no web search** | Optional web search is on Research and Red-team only |
 
 ## Capability matrix (quick)

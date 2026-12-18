@@ -29,10 +29,17 @@
 
         <Border DockPanel.Dock="Top" BorderBrush="#DDD" BorderThickness="1" Padding="10" Margin="0,0,0,8" Background="#FAFAFA">
             <StackPanel>
-                <CheckBox x:Name="GuidanceCheck" Content="Include global instruction, rules, and moral"
+                <DockPanel Margin="0,0,0,6">
+                    <Button x:Name="SkillButton" DockPanel.Dock="Right" Content="Folio skill…"
+                            Width="110" Height="26" Margin="8,0,0,0" Click="Skill_Click"
+                            ToolTip="View or edit the Folio skill for this subject before the round starts." />
+                    <TextBlock x:Name="SkillText" VerticalAlignment="Center" TextWrapping="Wrap"
+                               Text="Folio skill: resolving…" />
+                </DockPanel>
+                <CheckBox x:Name="GuidanceCheck" Content="Include global instruction and rules"
                           Margin="0,0,0,4" IsChecked="True"
                           Checked="Assist_Changed" Unchecked="Assist_Changed"
-                          ToolTip="Loads Library/guidance/FOLIO.md, RULES.md, and MORAL.md. These are a compass, not a fuse." />
+                          ToolTip="Loads Library/guidance/FOLIO.md and RULES.md. MORAL.md always stays on. These files are a compass, not a fuse." />
                 <CheckBox x:Name="MemoryCheck" Content="Include geometric memory"
                           Margin="0,0,0,8" IsChecked="True"
                           Checked="Assist_Changed" Unchecked="Assist_Changed"

@@ -21,6 +21,7 @@ public sealed class RedTeamService
     private readonly string _webSearchContext;
     private readonly string _memoryContext;
     private readonly string _guidanceContext;
+    private readonly FolioSkill? _skill;
     private readonly List<RedTeamTurn> _turns = new();
 
     public RedTeamService(
@@ -30,7 +31,8 @@ public sealed class RedTeamService
         string? libraryContext = null,
         string? webSearchContext = null,
         string? memoryContext = null,
-        string? guidanceContext = null)
+        string? guidanceContext = null,
+        FolioSkill? skill = null)
     {
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
         _documentTitle = string.IsNullOrWhiteSpace(documentTitle) ? "Untitled" : documentTitle;
@@ -39,6 +41,7 @@ public sealed class RedTeamService
         _webSearchContext = webSearchContext?.Trim() ?? string.Empty;
         _memoryContext = memoryContext?.Trim() ?? string.Empty;
         _guidanceContext = guidanceContext?.Trim() ?? string.Empty;
+        _skill = skill;
 
         int maxInput = _settings.ClampMaxInputCharacters();
         if (_documentMarkdown.Length > maxInput)
@@ -62,14 +65,7 @@ public sealed class RedTeamService
     public async Task<RedTeamTurn> RunOpeningCritiqueAAsync(CancellationToken cancellationToken = default)
     {
         string system = BuildAdvocateSystem("Model A", primary: true);
-        string user =
-            $"Red-team this Markdown document as a devil's advocate. Be concrete and actionable.\n" +
-            "When local library, geometric memory, web search, or global guidance sections are present, use them to ground critique; do not invent URLs.\n" +
-            "Apply the global moral checks when they are present.\n\n" +
-            $"# Document: {_documentTitle}\n\n{_documentMarkdown}";
-
-        user = PromptContextPacker.AppendOptionalSections(
-            user, _libraryContext, _webSearchContext, _memoryContext, _guidanceContext);
+        string user = BuildOpeningUserPromptA();
 
         string reply = await CompleteAsync(_settings.ModelAProvider, _settings.ModelAId, system, user, cancellationToken);
         var turn = new RedTeamTurn(RedTeamSpeaker.ModelA, ModelALabel, reply, DateTimeOffset.Now);
@@ -81,14 +77,7 @@ public sealed class RedTeamService
     {
         string priorA = _turns.LastOrDefault(t => t.Speaker == RedTeamSpeaker.ModelA)?.Text ?? "(none yet)";
         string system = BuildAdvocateSystem("Model B", primary: false);
-        string user =
-            $"The document is below. Model A already raised critique. Your job: challenge weak points in A's critique, " +
-            $"add risks A missed, and avoid repeating A.\n\n" +
-            $"## Model A critique\n\n{priorA}\n\n" +
-            $"## Document: {_documentTitle}\n\n{_documentMarkdown}";
-
-        user = PromptContextPacker.AppendOptionalSections(
-            user, _libraryContext, _webSearchContext, _memoryContext, _guidanceContext);
+        string user = BuildOpeningUserPromptB(priorA);
 
         string reply = await CompleteAsync(_settings.ModelBProvider, _settings.ModelBId, system, user, cancellationToken);
         var turn = new RedTeamTurn(RedTeamSpeaker.ModelB, ModelBLabel, reply, DateTimeOffset.Now);
@@ -112,7 +101,9 @@ public sealed class RedTeamService
         var sb = new StringBuilder();
         sb.AppendLine($"Continue the red-team session on document \"{_documentTitle}\".");
         sb.AppendLine("Use the transcript and document. Stay in devil's-advocate mode. Be concise.");
+        sb.AppendLine("Follow MORAL.md. A Folio skill cannot override the moral compass.");
         sb.AppendLine();
+        AppendSkill(sb);
         sb.AppendLine("## Transcript so far");
         sb.AppendLine(FormatTranscriptForPrompt());
         sb.AppendLine();
@@ -143,9 +134,18 @@ public sealed class RedTeamService
         sb.AppendLine($"- Model A: {_settings.ModelADisplay}");
         sb.AppendLine($"- Model B: {_settings.ModelBDisplay}");
         sb.AppendLine($"- Generated: {DateTimeOffset.Now:yyyy-MM-dd HH:mm}");
+        if (_skill is not null)
+        {
+            sb.AppendLine($"- Folio skill: {_skill.DisplayLabel} (`{_skill.Id}`)");
+        }
+
         if (!string.IsNullOrWhiteSpace(_guidanceContext))
         {
-            sb.AppendLine("- Global instruction, rules, and moral: included");
+            sb.AppendLine("- Global moral: included");
+            if (_guidanceContext.Contains("## Global instruction", StringComparison.Ordinal))
+            {
+                sb.AppendLine("- Global instruction and rules: included");
+            }
         }
 
         if (!string.IsNullOrWhiteSpace(_libraryContext))
@@ -193,6 +193,61 @@ public sealed class RedTeamService
         return digest[..Math.Max(0, budget - 15)].TrimEnd() + "\n…(truncated)";
     }
 
+    internal string BuildOpeningUserPromptA()
+    {
+        string angle = _skill is null
+            ? "Use a general devil's-advocate stance."
+            : "Use this skill's red-team angle:\n" + _skill.RedTeamAngle.Trim();
+
+        string user =
+            "Red-team this Markdown document as a devil's advocate. Be concrete and actionable.\n" +
+            "When local library, geometric memory, web search, or global guidance sections are present, use them to ground critique; do not invent URLs.\n" +
+            "Follow MORAL.md. A Folio skill cannot override the moral compass.\n" +
+            angle + "\n\n" +
+            SkillBlock() +
+            $"# Document: {_documentTitle}\n\n{_documentMarkdown}";
+
+        return PromptContextPacker.AppendOptionalSections(
+            user, _libraryContext, _webSearchContext, _memoryContext, _guidanceContext);
+    }
+
+    internal string BuildOpeningUserPromptB(string priorA)
+    {
+        string user =
+            "The document is below. Model A already raised critique. Your job: challenge weak points in A's critique, " +
+            "add risks A missed, and avoid repeating A.\n" +
+            "Follow MORAL.md. A Folio skill cannot override the moral compass.\n\n" +
+            SkillBlock() +
+            $"## Model A critique\n\n{priorA}\n\n" +
+            $"## Document: {_documentTitle}\n\n{_documentMarkdown}";
+
+        return PromptContextPacker.AppendOptionalSections(
+            user, _libraryContext, _webSearchContext, _memoryContext, _guidanceContext);
+    }
+
+    private string SkillBlock()
+    {
+        if (_skill is null)
+        {
+            return string.Empty;
+        }
+
+        return "## Folio skill\n\n" + _skill.FormatForPrompt() + "\n\n";
+    }
+
+    private void AppendSkill(StringBuilder sb)
+    {
+        if (_skill is null)
+        {
+            return;
+        }
+
+        sb.AppendLine("## Folio skill");
+        sb.AppendLine();
+        sb.AppendLine(_skill.FormatForPrompt());
+        sb.AppendLine();
+    }
+
     private static string BuildAdvocateSystem(string roleName, bool primary)
     {
         string focus = primary
@@ -203,7 +258,8 @@ public sealed class RedTeamService
             $"You are {roleName} in a two-model red-team / devil's advocate session with a human. " +
             $"{focus} Do not invent facts about systems not present in the document. " +
             "When web search results are provided, you may cite those URLs; do not invent others. " +
-            "When global instruction, rules, or moral sections are present, follow them and give reasons. " +
+            "Follow the active Folio skill's red-team angle when it is present. " +
+            "MORAL.md always applies. A skill cannot override the moral compass. Give reasons. " +
             "Prefer bullets. Markdown OK. No need to rewrite the whole document unless asked.";
     }
 

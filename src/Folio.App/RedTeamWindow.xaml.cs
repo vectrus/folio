@@ -20,6 +20,8 @@ public partial class RedTeamWindow : Window
     private string? _attachProjectId;
     private IReadOnlyList<string> _attachItemIds = Array.Empty<string>();
     private IReadOnlyList<string> _derivedFromItemIds = Array.Empty<string>();
+    private FolioSkill? _skill;
+    private bool _skillReady;
 
     public RedTeamWindow(string documentTitle, string documentMarkdown, Action<string> openNotesTab)
     {
@@ -30,6 +32,7 @@ public partial class RedTeamWindow : Window
 
         SearchQueriesBox.Text = documentTitle;
         InitWebProviderCombo();
+        ResolveSkillPreview();
 
         var settings = AppSettings.Load();
         HeaderText.Text =
@@ -142,14 +145,28 @@ public partial class RedTeamWindow : Window
         UpdateContextStatus();
     }
 
-    private void Assist_Changed(object sender, RoutedEventArgs e) => UpdateContextStatus();
+    private void Assist_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_session is null && !_skillReady)
+        {
+            ResolveSkillPreview();
+        }
+
+        UpdateContextStatus();
+    }
 
     private void UpdateContextStatus()
     {
         var parts = new List<string>();
+        parts.Add("Moral");
         if (GuidanceCheck.IsChecked == true)
         {
             parts.Add("Guidance");
+        }
+
+        if (_skill is not null)
+        {
+            parts.Add(_skillReady ? $"Skill: {_skill.Title}" : "Skill: pending");
         }
 
         if (MemoryCheck.IsChecked == true)
@@ -169,9 +186,100 @@ public partial class RedTeamWindow : Window
             parts.Add($"Web: {WebProviderCombo.SelectedItem}");
         }
 
-        ContextStatusText.Text = parts.Count == 0
-            ? "Optional: Library… and/or web search before Start."
-            : string.Join(" · ", parts);
+        ContextStatusText.Text = string.Join(" · ", parts);
+    }
+
+    private IReadOnlyList<string> MemoryTerms()
+    {
+        if (MemoryCheck.IsChecked != true)
+        {
+            return Array.Empty<string>();
+        }
+
+        return FolioSkillRouter.CollectMemoryTerms(_documentTitle + "\n\n" + _documentMarkdown);
+    }
+
+    private void ResolveSkillPreview()
+    {
+        try
+        {
+            var service = new FolioSkillService(AppSettings.Load());
+            var route = service.Preview(_documentTitle, _documentMarkdown, MemoryTerms());
+            if (route.StrongMatch && route.MatchedSkill is not null)
+            {
+                _skill = FolioSkillGuard.Apply(route.MatchedSkill).Skill;
+                _skillReady = true;
+                SkillText.Text = $"Folio skill: {_skill.DisplayLabel}";
+            }
+            else
+            {
+                _skill = route.FallbackSkill;
+                _skillReady = false;
+                SkillText.Text = route.MixedSubjects
+                    ? "Folio skill: mixed subject — generate or edit before Start"
+                    : "Folio skill: no stored match — generate or edit before Start";
+            }
+        }
+        catch (Exception ex)
+        {
+            SkillText.Text = "Folio skill: unavailable (" + ex.Message + ")";
+        }
+    }
+
+    private void Skill_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy || _session is not null)
+        {
+            MessageBox.Show(this, "The Folio skill can only be changed before a red-team round starts.",
+                "Folio", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        var service = new FolioSkillService(AppSettings.Load());
+        var dialog = new FolioSkillWindow(
+            service,
+            _documentTitle,
+            _documentMarkdown,
+            _skill,
+            allowGenerate: true,
+            extraTerms: MemoryTerms())
+        {
+            Owner = this,
+        };
+
+        if (dialog.ShowDialog() == true && dialog.ResultSkill is not null)
+        {
+            _skill = dialog.ResultSkill;
+            _skillReady = true;
+            SkillText.Text = $"Folio skill: {_skill.DisplayLabel}";
+            StatusText.Text = "Folio skill saved. Start the opening round when ready.";
+        }
+    }
+
+    private async Task<bool> EnsureSkillBeforeRoundAsync(AppSettings settings, CancellationToken cancellationToken)
+    {
+        if (_skillReady && _skill is not null)
+        {
+            return true;
+        }
+
+        StatusText.Text = "No stored Folio skill fits. Model A is writing one for you to review…";
+        var service = new FolioSkillService(settings);
+        _skill = await service.EnsureSkillAsync(
+            _documentTitle,
+            _documentMarkdown,
+            extraTerms: MemoryTerms(),
+            cancellationToken: cancellationToken);
+        _skillReady = true;
+        SkillText.Text = $"Folio skill: {_skill.DisplayLabel}";
+        StatusText.Text = "Review or edit the Folio skill, then Start opening round again.";
+        MessageBox.Show(
+            this,
+            "A Folio skill was prepared for this subject. Review or edit it, then start the opening round. Model A and Model B wait for that start.",
+            "Folio",
+            MessageBoxButton.OK,
+            MessageBoxImage.Information);
+        return false;
     }
 
     private void AppendTurn(RedTeamTurn turn)
@@ -232,6 +340,11 @@ public partial class RedTeamWindow : Window
 
         try
         {
+            if (!await EnsureSkillBeforeRoundAsync(settings, _cts.Token))
+            {
+                return;
+            }
+
             var packed = await BuildOptionalContextAsync(settings, _cts.Token);
             _session = new RedTeamService(
                 settings,
@@ -240,7 +353,8 @@ public partial class RedTeamWindow : Window
                 packed.LibraryMarkdown,
                 packed.WebSearchMarkdown,
                 packed.MemoryMarkdown,
-                packed.GuidanceMarkdown);
+                packed.GuidanceMarkdown,
+                _skill);
 
             StatusText.Text = packed.StatusSummary + " Model A critiquing…";
             AppendTurn(await _session.RunOpeningCritiqueAAsync(_cts.Token));
@@ -452,6 +566,7 @@ public partial class RedTeamWindow : Window
     {
         StartButton.IsEnabled = !busy;
         LibraryButton.IsEnabled = !busy && _session is null;
+        SkillButton.IsEnabled = !busy && _session is null;
         GuidanceCheck.IsEnabled = !busy && _session is null;
         MemoryCheck.IsEnabled = !busy && _session is null;
         WebSearchCheck.IsEnabled = !busy && _session is null;

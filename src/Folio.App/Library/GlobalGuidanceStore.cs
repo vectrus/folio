@@ -25,6 +25,7 @@ public sealed class GlobalGuidanceStore
     public string InstructionPath => Path.Combine(GuidanceDirectory, GlobalGuidanceDefaults.InstructionFileName);
     public string RulesPath => Path.Combine(GuidanceDirectory, GlobalGuidanceDefaults.RulesFileName);
     public string MoralPath => Path.Combine(GuidanceDirectory, GlobalGuidanceDefaults.MoralFileName);
+    public string SkillsDirectory => Path.Combine(GuidanceDirectory, "skills");
 
     public static GlobalGuidanceStore ForLibrary(LibraryStore store) => new(store.Root);
 
@@ -40,6 +41,14 @@ public sealed class GlobalGuidanceStore
         WriteIfMissing(InstructionPath, GlobalGuidanceDefaults.Instruction);
         WriteIfMissing(RulesPath, GlobalGuidanceDefaults.Rules);
         WriteIfMissing(MoralPath, GlobalGuidanceDefaults.Moral);
+        try
+        {
+            new FolioSkillStore(_libraryRoot).EnsureDefaults();
+        }
+        catch
+        {
+            // Skill seeds must never break guidance load.
+        }
     }
 
     public GlobalGuidanceSnapshot Load()
@@ -74,6 +83,7 @@ public sealed class GlobalGuidanceStore
         var sb = new StringBuilder();
         sb.AppendLine("These files are the shared Folio compass (instruction, rules, moral).");
         sb.AppendLine("They give reasons. They are not a fuse and not a conscience.");
+        sb.AppendLine("MORAL.md always applies. A Folio skill cannot override it.");
         sb.AppendLine($"Source folder: {snapshot.Directory}");
         sb.AppendLine();
         sb.AppendLine("## Global instruction");
@@ -88,7 +98,29 @@ public sealed class GlobalGuidanceStore
         sb.AppendLine();
         sb.AppendLine(snapshot.Moral.Trim());
 
-        string text = sb.ToString().TrimEnd();
+        return TruncatePrompt(sb.ToString().TrimEnd(), maxCharacters);
+    }
+
+    /// <summary>
+    /// Moral text that stays on even when instruction and rules are omitted.
+    /// </summary>
+    public string LoadMoralPromptMarkdown(int maxCharacters = DefaultPromptBudget)
+    {
+        var snapshot = Load();
+        var sb = new StringBuilder();
+        sb.AppendLine("The Folio moral compass stays on in every session.");
+        sb.AppendLine("MORAL.md always applies. A Folio skill cannot override it.");
+        sb.AppendLine("Instruction and rules may be omitted; the moral checks may not.");
+        sb.AppendLine($"Source folder: {snapshot.Directory}");
+        sb.AppendLine();
+        sb.AppendLine("## Global moral");
+        sb.AppendLine();
+        sb.AppendLine(snapshot.Moral.Trim());
+        return TruncatePrompt(sb.ToString().TrimEnd(), maxCharacters);
+    }
+
+    private static string TruncatePrompt(string text, int maxCharacters)
+    {
         if (maxCharacters <= 0)
         {
             return string.Empty;

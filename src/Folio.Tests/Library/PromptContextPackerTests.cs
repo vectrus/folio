@@ -39,15 +39,16 @@ public class PromptContextPackerTests
         string guidance = new string('G', 40);
 
         var packed = PromptContextPacker.Pack(
-            document, library, web, maxInputCharacters: 160, memory, guidance);
+            document, library, web, maxInputCharacters: 210, memory, guidance);
 
         Assert.Equal(guidance, packed.GuidanceMarkdown);
-        Assert.True(packed.WebTruncated || packed.MemoryTruncated || packed.LibraryTruncated);
+        Assert.True(packed.WebTruncated);
+        Assert.False(packed.GuidanceTruncated);
         Assert.True(
             packed.GuidanceMarkdown.Length +
             packed.LibraryMarkdown.Length +
             packed.MemoryMarkdown.Length +
-            packed.WebSearchMarkdown.Length <= 80);
+            packed.WebSearchMarkdown.Length <= 130);
 
         string prompt = PromptContextPacker.AppendOptionalSections(
             "# Document\n\nbody",

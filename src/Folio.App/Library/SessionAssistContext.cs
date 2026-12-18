@@ -21,23 +21,31 @@ public static class SessionAssistContext
         IReadOnlyList<string>? itemIds,
         bool includeMemory,
         bool includeGuidance,
-        bool webSearchEnabled)
+        bool webSearchEnabled,
+        LibraryStore? libraryStore = null)
     {
         var notes = new List<string>();
-        var store = LibraryStore.FromSettings(settings);
+        var store = libraryStore ?? LibraryStore.FromSettings(settings);
         store.EnsureInitialized();
 
         int max = settings.ClampMaxInputCharacters();
         int remaining = Math.Max(0, max - (documentMarkdown?.Length ?? 0));
 
-        string? guidance = null;
+        var guidanceStore = GlobalGuidanceStore.ForLibrary(store);
+        int guidanceBudget = Math.Min(GlobalGuidanceStore.DefaultPromptBudget, Math.Max(0, remaining / 3));
+        string? guidance;
         if (includeGuidance)
         {
-            int guidanceBudget = Math.Min(GlobalGuidanceStore.DefaultPromptBudget, Math.Max(0, remaining / 3));
-            guidance = GlobalGuidanceStore.ForLibrary(store).LoadPromptMarkdown(guidanceBudget);
-            remaining = Math.Max(0, remaining - (guidance?.Length ?? 0));
+            guidance = guidanceStore.LoadPromptMarkdown(guidanceBudget);
             notes.Add("Global guidance included.");
         }
+        else
+        {
+            guidance = guidanceStore.LoadMoralPromptMarkdown(guidanceBudget);
+            notes.Add("Global moral included (required). Instruction and rules omitted.");
+        }
+
+        remaining = Math.Max(0, remaining - (guidance?.Length ?? 0));
 
         int optionalSlots = 0;
         if (attachLibrary && !string.IsNullOrWhiteSpace(projectId))
