@@ -65,8 +65,12 @@ Run `artifacts/release-win-x64/Folio.exe` (requires the .NET 9 Desktop Runtime).
 
 If you use the Inno Setup script:
 
-1. Publish self-contained as noted in [`installer/Folio.iss`](installer/Folio.iss)
-2. Compile with Inno Setup (`ISCC installer/Folio.iss`)
+```bash
+dotnet publish src/Folio.App/Folio.App.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o publish/win-x64
+ISCC installer/Folio.iss
+```
+
+The setup file is written to `dist/Folio-Setup-1.1.0.exe`.
 
 ---
 

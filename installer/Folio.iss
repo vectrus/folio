@@ -16,7 +16,7 @@
 ;   2. ISCC installer\Folio.iss
 
 #define MyAppName "Folio"
-#define MyAppVersion "1.0.0"
+#define MyAppVersion "1.1.0"
 #define MyAppPublisher "Folio"
 #define MyAppExeName "Folio.exe"
 #define MyPublishDir "..\publish\win-x64"
@@ -35,7 +35,7 @@ PrivilegesRequiredOverridesAllowed=dialog
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=..\dist
-OutputBaseFilename=Folio-Setup
+OutputBaseFilename=Folio-Setup-{#MyAppVersion}
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
