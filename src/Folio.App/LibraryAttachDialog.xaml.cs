@@ -89,7 +89,7 @@ public partial class LibraryAttachDialog : Window
 
         if (ProjectCombo.SelectedItem is not LibraryProject project)
         {
-            MessageBox.Show(this, "Create or select a library project first (File → Library…).", "Folio",
+            MessageBox.Show(this, "Create or select a library project first (Library → Library…).", "Folio",
                 MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }

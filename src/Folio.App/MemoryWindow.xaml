@@ -10,10 +10,10 @@
         ShowInTaskbar="False">
     <DockPanel Margin="12">
         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
-            <WrapPanel>
-                <Button Content="Rebuild" Width="90" Height="28" Margin="0,0,8,8" Click="Rebuild_Click"
+            <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                <Button Content="Rebuild" MinWidth="96" Height="32" Margin="0,0,8,0" Click="Rebuild_Click"
                         ToolTip="Re-index every library project into the common memory." />
-                <Button Content="Open item" Width="90" Height="28" Margin="0,0,8,8" Click="OpenItem_Click" />
+                <Button Content="Open item" MinWidth="96" Height="32" Margin="0,0,8,0" Click="OpenItem_Click" />
             </WrapPanel>
             <TextBlock x:Name="StatusText" Foreground="#666" TextWrapping="Wrap" Margin="0,0,0,4" />
         </DockPanel>

@@ -18,41 +18,144 @@
                 Background="{StaticResource PaperElevatedBrush}"
                 BorderBrush="{StaticResource LineBrush}"
                 BorderThickness="0,0,0,1">
-            <Menu>
-                <MenuItem Header="_File">
-                    <MenuItem Header="_New" Click="NewMenuItem_Click" InputGestureText="Ctrl+N" />
-                    <MenuItem Header="_Open..." Click="OpenMenuItem_Click" InputGestureText="Ctrl+O" />
-                    <MenuItem Header="_Import document..." Click="ImportMenuItem_Click" />
-                    <MenuItem Header="Import from _URL..." Click="ImportUrlMenuItem_Click" />
-                    <Separator />
-                    <MenuItem Header="_Save" Click="SaveMenuItem_Click" InputGestureText="Ctrl+S" />
-                    <MenuItem Header="Save _As..." Click="SaveAsMenuItem_Click" />
-                    <Separator />
-                    <MenuItem Header="Com_bine documents..." Click="CombineMenuItem_Click" />
-                    <MenuItem Header="_Red-team document..." Click="RedTeamMenuItem_Click" />
-                    <MenuItem Header="Resea_rch document..." Click="ResearchMenuItem_Click" />
-                    <MenuItem Header="_Gap map..." Click="GapMapMenuItem_Click" />
-                    <MenuItem Header="_Prior art..." Click="PriorArtMenuItem_Click" />
-                    <MenuItem Header="Con_tradiction hunt..." Click="ContradictionMenuItem_Click" />
-                    <MenuItem Header="Cross-project _transfer..." Click="TransferMenuItem_Click" />
-                    <MenuItem Header="_Hypothesis sheet..." Click="HypothesisMenuItem_Click" />
-                    <MenuItem Header="S_ynthesis draft..." Click="SynthesisMenuItem_Click" />
-                    <MenuItem Header="_Summarize..." Click="SummarizeMenuItem_Click" />
-                    <MenuItem Header="_Convert / Export..." Click="ConvertMenuItem_Click" />
-                    <Separator />
-                    <MenuItem Header="_Library..." Click="LibraryMenuItem_Click" />
-                    <MenuItem Header="Geometric _memory..." Click="MemoryMenuItem_Click" />
-                    <MenuItem Header="_Guidance, rules, and moral..." Click="GuidanceMenuItem_Click" />
-                    <MenuItem Header="Add current tab to _project..." Click="AddToProjectMenuItem_Click" />
-                    <Separator />
-                    <MenuItem Header="_Close Tab" Click="CloseTabMenuItem_Click" InputGestureText="Ctrl+W" />
-                    <Separator />
-                    <MenuItem Header="E_xit" Click="ExitMenuItem_Click" />
-                </MenuItem>
-                <MenuItem Header="_Edit">
-                    <MenuItem Header="_Settings..." Click="SettingsMenuItem_Click" />
-                </MenuItem>
-            </Menu>
+            <DockPanel>
+                <Menu DockPanel.Dock="Top">
+                    <MenuItem Header="_File">
+                        <MenuItem Header="_New" Click="NewMenuItem_Click" InputGestureText="Ctrl+N" />
+                        <MenuItem Header="_Open..." Click="OpenMenuItem_Click" InputGestureText="Ctrl+O" />
+                        <MenuItem Header="_Import">
+                            <MenuItem Header="Import _document..." Click="ImportMenuItem_Click" />
+                            <MenuItem Header="Import from _URL..." Click="ImportUrlMenuItem_Click" />
+                        </MenuItem>
+                        <Separator />
+                        <MenuItem Header="_Save" Click="SaveMenuItem_Click" InputGestureText="Ctrl+S" />
+                        <MenuItem Header="Save _As..." Click="SaveAsMenuItem_Click" />
+                        <Separator />
+                        <MenuItem Header="_Close Tab" Click="CloseTabMenuItem_Click" InputGestureText="Ctrl+W" />
+                        <Separator />
+                        <MenuItem Header="E_xit" Click="ExitMenuItem_Click" />
+                    </MenuItem>
+                    <MenuItem Header="_Edit">
+                        <MenuItem Header="_Settings..." Click="SettingsMenuItem_Click" />
+                    </MenuItem>
+                    <MenuItem Header="_Research">
+                        <MenuItem Header="_Research document..." Click="ResearchMenuItem_Click" />
+                        <MenuItem Header="Red-_team document..." Click="RedTeamMenuItem_Click" />
+                        <Separator />
+                        <MenuItem Header="_Gap map..." Click="GapMapMenuItem_Click" />
+                        <MenuItem Header="_Prior art..." Click="PriorArtMenuItem_Click" />
+                        <MenuItem Header="_Contradiction hunt..." Click="ContradictionMenuItem_Click" />
+                        <MenuItem Header="Cross-project _transfer..." Click="TransferMenuItem_Click" />
+                        <MenuItem Header="_Hypothesis sheet..." Click="HypothesisMenuItem_Click" />
+                        <MenuItem Header="_Synthesis draft..." Click="SynthesisMenuItem_Click" />
+                        <Separator />
+                        <MenuItem Header="S_ummarize..." Click="SummarizeMenuItem_Click" />
+                    </MenuItem>
+                    <MenuItem Header="_Library">
+                        <MenuItem Header="_Library..." Click="LibraryMenuItem_Click" />
+                        <MenuItem Header="Geometric _memory..." Click="MemoryMenuItem_Click" />
+                        <MenuItem Header="_Guidance, rules, and moral..." Click="GuidanceMenuItem_Click" />
+                        <Separator />
+                        <MenuItem Header="Add current tab to _project..." Click="AddToProjectMenuItem_Click" />
+                    </MenuItem>
+                    <MenuItem Header="_Tools">
+                        <MenuItem Header="_Combine documents..." Click="CombineMenuItem_Click" />
+                        <MenuItem Header="Con_vert / Export..." Click="ConvertMenuItem_Click" />
+                    </MenuItem>
+                </Menu>
+                <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" Padding="8,4">
+                    <WrapPanel>
+                        <Button Style="{StaticResource FolioToolbarButton}" Click="NewMenuItem_Click" ToolTip="New (Ctrl+N)">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Style="{StaticResource FolioToolbarIcon}" Text="&#xE710;" />
+                                <TextBlock Text="New" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Button Style="{StaticResource FolioToolbarButton}" Click="OpenMenuItem_Click" ToolTip="Open (Ctrl+O)">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Style="{StaticResource FolioToolbarIcon}" Text="&#xE8E5;" />
+                                <TextBlock Text="Open" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Button Style="{StaticResource FolioToolbarButton}" Click="SaveMenuItem_Click" ToolTip="Save (Ctrl+S)">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Style="{StaticResource FolioToolbarIcon}" Text="&#xE74E;" />
+                                <TextBlock Text="Save" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Border Style="{StaticResource FolioToolbarSeparator}" />
+                        <Button Style="{StaticResource FolioToolbarButton}" Click="ImportMenuItem_Click" ToolTip="Import document">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Style="{StaticResource FolioToolbarIcon}" Text="&#xE896;" />
+                                <TextBlock Text="Import" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Button Style="{StaticResource FolioToolbarButton}" Click="CombineMenuItem_Click" ToolTip="Combine documents">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Style="{StaticResource FolioToolbarIcon}" Text="&#xE71B;" />
+                                <TextBlock Text="Combine" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Border Style="{StaticResource FolioToolbarSeparator}" />
+                        <Button Style="{StaticResource FolioToolbarButton}" Click="ResearchMenuItem_Click" ToolTip="Research document">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Style="{StaticResource FolioToolbarIcon}" Text="&#xE721;" />
+                                <TextBlock Text="Research" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Button Style="{StaticResource FolioToolbarButton}" Click="RedTeamMenuItem_Click" ToolTip="Red-team document">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Style="{StaticResource FolioToolbarIcon}" Text="&#xE7BA;" />
+                                <TextBlock Text="Red-team" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Button Style="{StaticResource FolioToolbarButton}" Click="GapMapMenuItem_Click" ToolTip="Gap map">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Style="{StaticResource FolioToolbarIcon}" Text="&#xE9D9;" />
+                                <TextBlock Text="Gap map" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Button Style="{StaticResource FolioToolbarButton}" Click="SummarizeMenuItem_Click" ToolTip="Summarize">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Style="{StaticResource FolioToolbarIcon}" Text="&#xE8A5;" />
+                                <TextBlock Text="Summarize" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Border Style="{StaticResource FolioToolbarSeparator}" />
+                        <Button Style="{StaticResource FolioToolbarButton}" Click="LibraryMenuItem_Click" ToolTip="Library">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Style="{StaticResource FolioToolbarIcon}" Text="&#xE8F1;" />
+                                <TextBlock Text="Library" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Button Style="{StaticResource FolioToolbarButton}" Click="MemoryMenuItem_Click" ToolTip="Geometric memory">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Style="{StaticResource FolioToolbarIcon}" Text="&#xE81E;" />
+                                <TextBlock Text="Memory" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Button Style="{StaticResource FolioToolbarButton}" Click="GuidanceMenuItem_Click" ToolTip="Guidance, rules, and moral">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Style="{StaticResource FolioToolbarIcon}" Text="&#xE8F2;" />
+                                <TextBlock Text="Guidance" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Border Style="{StaticResource FolioToolbarSeparator}" />
+                        <Button Style="{StaticResource FolioToolbarButton}" Click="ConvertMenuItem_Click" ToolTip="Convert / Export">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Style="{StaticResource FolioToolbarIcon}" Text="&#xE8AB;" />
+                                <TextBlock Text="Convert" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Button Style="{StaticResource FolioToolbarButton}" Click="SettingsMenuItem_Click" ToolTip="Settings">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Style="{StaticResource FolioToolbarIcon}" Text="&#xE713;" />
+                                <TextBlock Text="Settings" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                    </WrapPanel>
+                </Border>
+            </DockPanel>
         </Border>
 
         <Grid>

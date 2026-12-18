@@ -74,10 +74,10 @@ If you use the Inno Setup script:
 
 1. Launch **Folio** → **New Markdown file** or **Open**.
 2. Open **Edit → Settings…** and configure Model A / Model B API keys.
-3. Use **File → Research…**, **Red-team…**, **Gap map…**, **Prior art…**, **Contradiction hunt…**, **Cross-project transfer…**, **Hypothesis sheet…**, **Synthesis draft…**, or **Summarize…** on the current tab.
+3. Use **Research → Research document…**, **Red-team…**, **Gap map…**, **Prior art…**, **Contradiction hunt…**, **Cross-project transfer…**, **Hypothesis sheet…**, **Synthesis draft…**, or **Summarize…** on the current tab. The toolbar offers the same common actions.
 4. In Research or Red-team, check the **Folio skill** line. Open **Folio skill…** to view or edit the method. Then press **Start**. If no stored skill fits, Model A first writes one for you to review; press Start again for the round. Follow-up buttons need a typed question.
-5. Open **File → Library…** to create a project, **Link folder…** to a Documents path, and save notes back into the project.
-6. Open **File → Guidance, rules, and moral…** to edit the shared compass and Folio skills. **File → Geometric memory…** shows the cross-project map.
+5. Open **Library → Library…** to create a project, **Link folder…** to a Documents path, and save notes back into the project.
+6. Open **Library → Guidance, rules, and moral…** to edit the shared compass and Folio skills. **Library → Geometric memory…** shows the cross-project map.
 7. **Save** / **Save As** can register the file into a library project and write into its linked workspace.
 
 ### Research, red-team, innovation modes, and Folio skills

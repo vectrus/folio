@@ -39,7 +39,7 @@ public partial class MemoryWindow : Window
                 .ToList();
             StatusText.Text =
                 $"{_index.NodeCount} node(s) in {_memory.MemoryDirectory}. " +
-                "Research and red-team can pull nearby memories automatically.";
+                "Research modes can pull nearby memories automatically.";
             DrawMap();
             ShowDetails(NodeList.SelectedItem as GeometricMemoryNode);
         }

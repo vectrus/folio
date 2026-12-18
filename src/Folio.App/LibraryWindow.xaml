@@ -12,22 +12,22 @@
         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
             <TextBlock x:Name="RootText" DockPanel.Dock="Top" Foreground="#666" TextWrapping="Wrap" Margin="0,0,0,8" />
             <WrapPanel>
-                <Button Content="New project" Width="100" Height="28" Margin="0,0,8,8" Click="NewProject_Click" />
-                <Button Content="Rename" Width="80" Height="28" Margin="0,0,8,8" Click="RenameProject_Click" />
-                <Button Content="Link folder…" Width="100" Height="28" Margin="0,0,8,8" Click="LinkFolder_Click"
+                <Button Content="New project" MinWidth="100" Height="32" Margin="0,0,8,8" Click="NewProject_Click" />
+                <Button Content="Rename" MinWidth="80" Height="32" Margin="0,0,8,8" Click="RenameProject_Click" />
+                <Button Content="Link folder…" MinWidth="108" Height="32" Margin="0,0,8,8" Click="LinkFolder_Click"
                         ToolTip="Link this project to a working folder (e.g. under Documents)" />
-                <Button Content="Open folder" Width="90" Height="28" Margin="0,0,8,8" Click="OpenFolder_Click" />
-                <Button Content="Delete project" Width="110" Height="28" Margin="0,0,8,8" Click="DeleteProject_Click" />
-                <Button Content="Add file…" Width="90" Height="28" Margin="0,0,8,8" Click="AddFile_Click" />
-                <Button Content="Open item" Width="90" Height="28" Margin="0,0,8,8" Click="OpenItem_Click" />
-                <Button Content="Remove item" Width="100" Height="28" Margin="0,0,8,8" Click="RemoveItem_Click" />
-                <Button Content="Continue research" Width="130" Height="28" Margin="0,0,8,8" Click="ContinueResearch_Click"
+                <Button Content="Open folder" MinWidth="100" Height="32" Margin="0,0,8,8" Click="OpenFolder_Click" />
+                <Button Content="Delete project" MinWidth="118" Height="32" Margin="0,0,8,8" Click="DeleteProject_Click" />
+                <Button Content="Add file…" MinWidth="90" Height="32" Margin="0,0,8,8" Click="AddFile_Click" />
+                <Button Content="Open item" MinWidth="96" Height="32" Margin="0,0,8,8" Click="OpenItem_Click" />
+                <Button Content="Remove item" MinWidth="108" Height="32" Margin="0,0,8,8" Click="RemoveItem_Click" />
+                <Button Content="Continue research" MinWidth="140" Height="32" Margin="0,0,8,8" Click="ContinueResearch_Click"
                         Style="{StaticResource FolioPrimaryButton}" />
-                <Button Content="Red-team" Width="90" Height="28" Margin="0,0,8,8" Click="RedTeam_Click"
+                <Button Content="Red-team" MinWidth="90" Height="32" Margin="0,0,8,8" Click="RedTeam_Click"
                         Background="{StaticResource DangerSoftBrush}" />
-                <Button Content="Memory…" Width="90" Height="28" Margin="0,0,8,8" Click="Memory_Click"
+                <Button Content="Memory…" MinWidth="90" Height="32" Margin="0,0,8,8" Click="Memory_Click"
                         ToolTip="Open the common geometric memory across projects." />
-                <Button Content="Guidance…" Width="100" Height="28" Margin="0,0,8,8" Click="Guidance_Click"
+                <Button Content="Guidance…" MinWidth="100" Height="32" Margin="0,0,8,8" Click="Guidance_Click"
                         ToolTip="Edit the global instruction, rules, and moral." />
             </WrapPanel>
         </DockPanel>

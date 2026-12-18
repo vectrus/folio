@@ -43,12 +43,12 @@ Mark each row Pass / Fail. Stop on unexpected crash.
 
 | # | Step | Expected | Pass? |
 |---|---|---|---|
-| 14 | File → Library… → New project → Add file / Add current tab to project | Project lists items; open item opens a tab | |
+| 14 | Library → Library… → New project → Add file / Add current tab to project | Project lists items; open item opens a tab | |
 | 15 | Research with **Library…** attach (project or subset) | Status shows library included; notes mention library context | |
 | 16 | Research/Red-team with **Include web search** (Tavily and/or Brave keys in Settings) | Status shows search ran; notes can cite result URLs | |
 | 17 | Settings → custom library root, then open Library | Uses the chosen folder; Reset restores AppData default | |
-| 18 | File → Guidance, rules, and moral… | FOLIO.md / RULES.md / MORAL.md / Folio skills open; Save keeps edits | |
-| 19 | Add related items in two projects, then File → Geometric memory… | Both items appear as nodes; neighbours can cross projects | |
+| 18 | Library → Guidance, rules, and moral… | FOLIO.md / RULES.md / MORAL.md / Folio skills open; Save keeps edits | |
+| 19 | Add related items in two projects, then Library → Geometric memory… | Both items appear as nodes; neighbours can cross projects. Rebuild and Open item labels are fully visible | |
 | 20 | Research / Red-team with default Guidance + Memory checks | Status mentions guidance and memory; notes record that they were included |
 | 21 | Research a philosophy text, then a warehouse/logistics text | Philosophy reuses the seed skill. Unknown subject asks Model A to generate a skill; review it, then Start again. Moral stays visible | |
 | 22 | Research a marketing text, a programming text, and a physics text | Each reuses its seed skill (`marketing-research`, `programming-technology`, `physics`) | |
@@ -58,14 +58,15 @@ Mark each row Pass / Fail. Stop on unexpected crash.
 
 | # | Step | Expected | Pass? |
 |---|---|---|---|
-| 24 | File → Gap map… without pressing Start | Window opens; no model call. Constraint brief is visible. Skill line is shown | |
+| 24 | Research → Gap map… without pressing Start | Window opens; no model call. Constraint brief is visible. Skill line is shown | |
 | 25 | Gap map → Start, then empty Ask both | A then B run. Empty follow-up says `Type a research question or instruction first.` Notes mention Gap map, skill, and moral | |
-| 26 | File → Prior art… with web search off | Notes cite only sources present in the document or attached library. Unknown stays unknown | |
-| 27 | File → Contradiction hunt… | Both sides of each conflict stay visible | |
-| 28 | File → Cross-project transfer… with memory on, then with an empty library | Neighbours are named when present and marked nearby, not proven. Empty memory still runs on the document | |
-| 29 | File → Hypothesis sheet… | Every item is labelled as a hypothesis and has a next check. Notes stay locked until B finishes | |
-| 30 | File → Synthesis draft… with a document or brief; Save only if you choose | Draft has provenance and open questions. B verification runs. Library is unchanged until Save | |
-| 31 | File → Research… and File → Red-team… and File → Summarize… | Existing Research, Red-team, and Summarize still work. Moral stays on | |
+| 26 | Research → Prior art… with web search off | Notes cite only sources present in the document or attached library. Unknown stays unknown | |
+| 27 | Research → Contradiction hunt… | Both sides of each conflict stay visible | |
+| 28 | Research → Cross-project transfer… with memory on, then with an empty library | Neighbours are named when present and marked nearby, not proven. Empty memory still runs on the document | |
+| 29 | Research → Hypothesis sheet… | Every item is labelled as a hypothesis and has a next check. Notes stay locked until B finishes | |
+| 30 | Research → Synthesis draft… with a document or brief; Save only if you choose | Draft has provenance and open questions. B verification runs. Library is unchanged until Save | |
+| 31 | Research → Research document… and Red-team… and Summarize… | Existing Research, Red-team, and Summarize still work. Moral stays on | |
+| 32 | Check the main toolbar and top menus | File stays short. Research, Library, and Tools hold grouped commands. Toolbar icons and labels are visible | |
 
 ## Sign-off
 

@@ -263,7 +263,7 @@ public partial class ResearchWindow : Window
         {
             MessageBox.Show(
                 this,
-                "A research round is already in progress. Close and open Research again on a tab that includes the URL, or use File → Import from URL… then Research that tab.",
+                "A research round is already in progress. Close and open Research again on a tab that includes the URL, or use File → Import → Import from URL… then Research that tab.",
                 "Folio",
                 MessageBoxButton.OK,
                 MessageBoxImage.Information);
