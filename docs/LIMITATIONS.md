@@ -14,6 +14,8 @@ This document records what multi-source ingest supports in v1 and what is explic
 | Combine (local) | Ordered merge of `.md` + `.docx` + text-layer `.pdf` into one Markdown tab |
 | Research / Red-team | Run on imported tabs (same as MD) when the source passed the capability gate. Optional **local library** attach and optional **Tavily / Brave** web search |
 | Library (projects) | Filesystem library of Markdown copies grouped into projects; default `%AppData%\Folio\Library` or a custom root in Settings. Each project can **link a working folder** (e.g. under Documents). `agent.json` + `provenance.jsonl` sync there for token-efficient agent handoff. Save / Save As can register new files into a project |
+| Geometric memory | Local TF-IDF term-space across all projects. Nearby notes can be attached to Research / Red-team. This is not a neural embedding API |
+| Global guidance | Shared `guidance/FOLIO.md`, `RULES.md`, and `MORAL.md`. Compass for Research / Red-team. Not a hard fuse |
 | Summarize | Model A summarizes; Model B fact-checks. Inputs larger than **Max input characters** use **chunked map-reduce**. Can save notes to a library project |
 | Convert / Export | Existing Pandoc/Edge convert still works on summary notes and other MD tabs |
 
@@ -45,7 +47,8 @@ Every item below is out of scope unless a later release says otherwise.
 | **CapabilityGate reasons** | When a source cannot be used, the user always sees a reason (PDF no text layer, no captions, unsupported host, fetch failure, etc.) |
 | **Library stores Markdown copies** | Not live links to original files; PDF/DOCX are normalized then stored as Markdown |
 | **Web search is snippets only** | Tavily/Brave return titles/URLs/snippets — Folio does not auto-fetch full pages from hit URLs (use Import from URL for that) |
-| **No vector / embedding retrieval** | Library attach is plain-text concatenation truncated to Max input characters |
+| **No neural embedding retrieval** | Geometric memory uses local TF-IDF geometry. Library attach remains plain-text concatenation truncated to Max input characters |
+| **Guidance is a compass, not a fuse** | `FOLIO.md` / `RULES.md` / `MORAL.md` steer models. They do not guarantee refusal |
 | **Summarize has no web search** | Optional web search is on Research and Red-team only |
 
 ## Capability matrix (quick)

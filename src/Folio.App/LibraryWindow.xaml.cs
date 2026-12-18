@@ -18,6 +18,16 @@ public partial class LibraryWindow : Window
         InitializeComponent();
         _openMarkdown = openMarkdown ?? throw new ArgumentNullException(nameof(openMarkdown));
         _store = LibraryStore.FromSettings();
+        _store.EnsureInitialized();
+        try
+        {
+            GeometricMemoryStore.ForLibrary(_store).EnsureCurrent(_store);
+        }
+        catch
+        {
+            // Memory rebuild is best-effort; library browsing still works.
+        }
+
         RootText.Text = $"Library catalog: {_store.Root}";
         ReloadProjects();
     }
@@ -357,6 +367,21 @@ public partial class LibraryWindow : Window
         {
             MessageBox.Show(this, ex.Message, "Folio", MessageBoxButton.OK, MessageBoxImage.Error);
         }
+    }
+
+    private void Memory_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new MemoryWindow((markdown, title) => _openMarkdown(markdown, title))
+        {
+            Owner = this,
+        };
+        dialog.ShowDialog();
+    }
+
+    private void Guidance_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new GuidanceWindow { Owner = this };
+        dialog.ShowDialog();
     }
 
     private void Close_Click(object sender, RoutedEventArgs e) => Close();

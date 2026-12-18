@@ -42,6 +42,8 @@ public sealed class LibraryStore
         {
             SaveIndex(new LibraryIndex());
         }
+
+        TrySyncGuidance(() => GlobalGuidanceStore.ForLibrary(this).EnsureDefaults());
     }
 
     public IReadOnlyList<LibraryProject> ListProjects()
@@ -129,6 +131,7 @@ public sealed class LibraryStore
         project.UpdatedUtc = DateTimeOffset.UtcNow;
         SaveProject(project);
         SyncAgentManifest(project);
+        TrySyncMemory(() => GeometricMemoryStore.ForLibrary(this).RenameProject(project.Id, project.Name));
     }
 
     public void SetProjectWorkspaceRoot(string projectId, string? workspaceRootPath)
@@ -197,6 +200,7 @@ public sealed class LibraryStore
         var index = LoadIndex();
         index.ProjectIds.RemoveAll(id => string.Equals(id, projectId, StringComparison.OrdinalIgnoreCase));
         SaveIndex(index);
+        TrySyncMemory(() => GeometricMemoryStore.ForLibrary(this).RemoveProject(projectId));
     }
 
     public LibraryItem AddMarkdownItem(
@@ -244,6 +248,7 @@ public sealed class LibraryStore
             Chars = item.CharCount,
         });
         SyncAgentManifest(project);
+        TrySyncMemory(() => GeometricMemoryStore.ForLibrary(this).IndexItem(project, item, body));
         return item;
     }
 
@@ -325,6 +330,7 @@ public sealed class LibraryStore
             Kind = removed?.Kind,
         });
         SyncAgentManifest(project);
+        TrySyncMemory(() => GeometricMemoryStore.ForLibrary(this).RemoveItem(projectId, itemId));
     }
 
     public ProjectAgentManifest? GetAgentManifest(string projectId)
@@ -418,6 +424,30 @@ public sealed class LibraryStore
         if (File.Exists(legacy))
         {
             try { File.WriteAllText(legacy, json); } catch { /* best effort */ }
+        }
+    }
+
+    private void TrySyncMemory(Action action)
+    {
+        try
+        {
+            action();
+        }
+        catch
+        {
+            // Memory indexing must never break library writes.
+        }
+    }
+
+    private void TrySyncGuidance(Action action)
+    {
+        try
+        {
+            action();
+        }
+        catch
+        {
+            // Guidance defaults must never break library init.
         }
     }
 

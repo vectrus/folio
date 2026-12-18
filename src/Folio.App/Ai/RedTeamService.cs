@@ -19,6 +19,8 @@ public sealed class RedTeamService
     private readonly string _documentMarkdown;
     private readonly string _libraryContext;
     private readonly string _webSearchContext;
+    private readonly string _memoryContext;
+    private readonly string _guidanceContext;
     private readonly List<RedTeamTurn> _turns = new();
 
     public RedTeamService(
@@ -26,13 +28,17 @@ public sealed class RedTeamService
         string documentTitle,
         string documentMarkdown,
         string? libraryContext = null,
-        string? webSearchContext = null)
+        string? webSearchContext = null,
+        string? memoryContext = null,
+        string? guidanceContext = null)
     {
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
         _documentTitle = string.IsNullOrWhiteSpace(documentTitle) ? "Untitled" : documentTitle;
         _documentMarkdown = documentMarkdown ?? string.Empty;
         _libraryContext = libraryContext?.Trim() ?? string.Empty;
         _webSearchContext = webSearchContext?.Trim() ?? string.Empty;
+        _memoryContext = memoryContext?.Trim() ?? string.Empty;
+        _guidanceContext = guidanceContext?.Trim() ?? string.Empty;
 
         int maxInput = _settings.ClampMaxInputCharacters();
         if (_documentMarkdown.Length > maxInput)
@@ -58,10 +64,12 @@ public sealed class RedTeamService
         string system = BuildAdvocateSystem("Model A", primary: true);
         string user =
             $"Red-team this Markdown document as a devil's advocate. Be concrete and actionable.\n" +
-            "When local library or web search sections are present, use them to ground critique; do not invent URLs.\n\n" +
+            "When local library, geometric memory, web search, or global guidance sections are present, use them to ground critique; do not invent URLs.\n" +
+            "Apply the global moral checks when they are present.\n\n" +
             $"# Document: {_documentTitle}\n\n{_documentMarkdown}";
 
-        user = PromptContextPacker.AppendOptionalSections(user, _libraryContext, _webSearchContext);
+        user = PromptContextPacker.AppendOptionalSections(
+            user, _libraryContext, _webSearchContext, _memoryContext, _guidanceContext);
 
         string reply = await CompleteAsync(_settings.ModelAProvider, _settings.ModelAId, system, user, cancellationToken);
         var turn = new RedTeamTurn(RedTeamSpeaker.ModelA, ModelALabel, reply, DateTimeOffset.Now);
@@ -79,7 +87,8 @@ public sealed class RedTeamService
             $"## Model A critique\n\n{priorA}\n\n" +
             $"## Document: {_documentTitle}\n\n{_documentMarkdown}";
 
-        user = PromptContextPacker.AppendOptionalSections(user, _libraryContext, _webSearchContext);
+        user = PromptContextPacker.AppendOptionalSections(
+            user, _libraryContext, _webSearchContext, _memoryContext, _guidanceContext);
 
         string reply = await CompleteAsync(_settings.ModelBProvider, _settings.ModelBId, system, user, cancellationToken);
         var turn = new RedTeamTurn(RedTeamSpeaker.ModelB, ModelBLabel, reply, DateTimeOffset.Now);
@@ -116,7 +125,9 @@ public sealed class RedTeamService
         string user = PromptContextPacker.AppendOptionalSections(
             sb.ToString(),
             FitOptionalDigest(_libraryContext),
-            FitOptionalDigest(_webSearchContext));
+            FitOptionalDigest(_webSearchContext),
+            FitOptionalDigest(_memoryContext),
+            FitOptionalDigest(_guidanceContext));
 
         string reply = await CompleteAsync(provider, modelId, system, user, cancellationToken);
         var turn = new RedTeamTurn(speaker, label, reply, DateTimeOffset.Now);
@@ -132,9 +143,19 @@ public sealed class RedTeamService
         sb.AppendLine($"- Model A: {_settings.ModelADisplay}");
         sb.AppendLine($"- Model B: {_settings.ModelBDisplay}");
         sb.AppendLine($"- Generated: {DateTimeOffset.Now:yyyy-MM-dd HH:mm}");
+        if (!string.IsNullOrWhiteSpace(_guidanceContext))
+        {
+            sb.AppendLine("- Global instruction, rules, and moral: included");
+        }
+
         if (!string.IsNullOrWhiteSpace(_libraryContext))
         {
             sb.AppendLine("- Local library context: included");
+        }
+
+        if (!string.IsNullOrWhiteSpace(_memoryContext))
+        {
+            sb.AppendLine("- Geometric memory: included");
         }
 
         if (!string.IsNullOrWhiteSpace(_webSearchContext))
@@ -182,6 +203,7 @@ public sealed class RedTeamService
             $"You are {roleName} in a two-model red-team / devil's advocate session with a human. " +
             $"{focus} Do not invent facts about systems not present in the document. " +
             "When web search results are provided, you may cite those URLs; do not invent others. " +
+            "When global instruction, rules, or moral sections are present, follow them and give reasons. " +
             "Prefer bullets. Markdown OK. No need to rewrite the whole document unless asked.";
     }
 

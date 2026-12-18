@@ -17,6 +17,8 @@ Open sources, edit with a live preview, import documents and URLs, then run dual
 | **Red-team** | Dual-model critique of a document or research dossier |
 | **Summarize** | Map-reduce summarization for long inputs; optional verification |
 | **Library projects** | Catalog of Markdown copies, optional linked workspace under Documents, provenance + `agent.json` |
+| **Geometric memory** | Cross-project term-space index that grows as library items are added; nearby notes can assist Research and Red-team |
+| **Global guidance** | Shared `FOLIO.md`, `RULES.md`, and `MORAL.md` (compass, not a fuse) loaded into Research and Red-team |
 | **Convert / export** | Pandoc / Edge-based export when available |
 
 Explicit product limits (OCR off, YouTube without captions blocked, etc.) are documented in [`docs/LIMITATIONS.md`](docs/LIMITATIONS.md).
@@ -67,7 +69,8 @@ If you use the Inno Setup script:
 2. Open **Edit → Settings…** and configure Model A / Model B API keys.
 3. Use **File → Research…**, **Red-team…**, or **Summarize…** on the current tab.
 4. Open **File → Library…** to create a project, **Link folder…** to a Documents path, and save notes back into the project.
-5. **Save** / **Save As** can register the file into a library project and write into its linked workspace.
+5. Open **File → Guidance, rules, and moral…** to edit the shared compass. **File → Geometric memory…** shows the cross-project map.
+6. **Save** / **Save As** can register the file into a library project and write into its linked workspace.
 
 ### Library & agents
 
@@ -78,6 +81,15 @@ Each project keeps a catalog under `%AppData%\Folio\Library` (or a custom librar
 - `folio-project.json` — link back to the library project id
 
 Do **not** dump every Markdown file into an agent prompt. Prefer `agent.json`, then open only the focus item ids you need.
+
+The library root also keeps a common memory and a shared compass:
+
+- `memory/memory.json` and `memory/brief.md` — geometric memory across projects
+- `guidance/FOLIO.md` — global instruction
+- `guidance/RULES.md` — standing rules
+- `guidance/MORAL.md` — ethics compass, after [Een zekering, geen geweten](https://juliuskeijzer.nl/een-zekering-geen-geweten/)
+
+These guidance files give reasons. They are not a fuse. Human review remains the last layer.
 
 Legacy **MDReader** AppData is copied into Folio on first launch (the old folder is not deleted).
 

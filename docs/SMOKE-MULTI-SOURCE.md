@@ -47,6 +47,9 @@ Mark each row Pass / Fail. Stop on unexpected crash.
 | 15 | Research with **Library…** attach (project or subset) | Status shows library included; notes mention library context | |
 | 16 | Research/Red-team with **Include web search** (Tavily and/or Brave keys in Settings) | Status shows search ran; notes can cite result URLs | |
 | 17 | Settings → custom library root, then open Library | Uses the chosen folder; Reset restores AppData default | |
+| 18 | File → Guidance, rules, and moral… | FOLIO.md / RULES.md / MORAL.md open; Save keeps edits | |
+| 19 | Add related items in two projects, then File → Geometric memory… | Both items appear as nodes; neighbours can cross projects | |
+| 20 | Research / Red-team with default Guidance + Memory checks | Status mentions guidance and memory; notes record that they were included | |
 
 ## Sign-off
 

@@ -15,6 +15,8 @@ public sealed class ResearchService
     private readonly string _documentMarkdown;
     private readonly string _libraryContext;
     private readonly string _webSearchContext;
+    private readonly string _memoryContext;
+    private readonly string _guidanceContext;
     private readonly List<RedTeamTurn> _turns = new();
 
     public ResearchService(
@@ -22,13 +24,17 @@ public sealed class ResearchService
         string documentTitle,
         string documentMarkdown,
         string? libraryContext = null,
-        string? webSearchContext = null)
+        string? webSearchContext = null,
+        string? memoryContext = null,
+        string? guidanceContext = null)
     {
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
         _documentTitle = string.IsNullOrWhiteSpace(documentTitle) ? "Untitled" : documentTitle;
         _documentMarkdown = documentMarkdown ?? string.Empty;
         _libraryContext = libraryContext?.Trim() ?? string.Empty;
         _webSearchContext = webSearchContext?.Trim() ?? string.Empty;
+        _memoryContext = memoryContext?.Trim() ?? string.Empty;
+        _guidanceContext = guidanceContext?.Trim() ?? string.Empty;
 
         int maxInput = _settings.ClampMaxInputCharacters();
         if (_documentMarkdown.Length > maxInput)
@@ -58,10 +64,12 @@ public sealed class ResearchService
             "4) Questions that arise — each with a best-effort answer, or \"unknown\" if not knowable from general knowledge\n" +
             "5) Suggested further reading / angles (no fake URLs)\n\n" +
             "Facts over fiction. Do not invent citations. If unsure, say so. " +
-            "When local library or web search sections are present, use them and cite URLs from web results when relevant.\n\n" +
+            "When local library, geometric memory, web search, or global guidance sections are present, use them. " +
+            "Cite URLs from web results when relevant. Follow the global moral checks when they are present.\n\n" +
             $"# Document: {_documentTitle}\n\n{_documentMarkdown}";
 
-        user = PromptContextPacker.AppendOptionalSections(user, _libraryContext, _webSearchContext);
+        user = PromptContextPacker.AppendOptionalSections(
+            user, _libraryContext, _webSearchContext, _memoryContext, _guidanceContext);
 
         string reply = await CompleteAsync(_settings.ModelAProvider, _settings.ModelAId, system, user, cancellationToken);
         var turn = new RedTeamTurn(RedTeamSpeaker.ModelA, ModelALabel, reply, DateTimeOffset.Now);
@@ -79,11 +87,12 @@ public sealed class ResearchService
             "- Separate fact vs speculation more sharply\n" +
             "- Add important questions A missed, each with an answer or \"unknown\"\n" +
             "- Do not merely restate A; add value\n" +
-            "- Use library/web sections when present; do not invent URLs\n\n" +
+            "- Use library/memory/web/guidance sections when present; do not invent URLs\n\n" +
             $"## Model A research\n\n{priorA}\n\n" +
             $"## Document: {_documentTitle}\n\n{_documentMarkdown}";
 
-        user = PromptContextPacker.AppendOptionalSections(user, _libraryContext, _webSearchContext);
+        user = PromptContextPacker.AppendOptionalSections(
+            user, _libraryContext, _webSearchContext, _memoryContext, _guidanceContext);
 
         string reply = await CompleteAsync(_settings.ModelBProvider, _settings.ModelBId, system, user, cancellationToken);
         var turn = new RedTeamTurn(RedTeamSpeaker.ModelB, ModelBLabel, reply, DateTimeOffset.Now);
@@ -120,7 +129,9 @@ public sealed class ResearchService
         string user = PromptContextPacker.AppendOptionalSections(
             sb.ToString(),
             FitOptionalDigest(_libraryContext),
-            FitOptionalDigest(_webSearchContext));
+            FitOptionalDigest(_webSearchContext),
+            FitOptionalDigest(_memoryContext),
+            FitOptionalDigest(_guidanceContext));
 
         string reply = await CompleteAsync(provider, modelId, system, user, cancellationToken);
         var turn = new RedTeamTurn(speaker, label, reply, DateTimeOffset.Now);
@@ -136,9 +147,19 @@ public sealed class ResearchService
         sb.AppendLine($"- Model A: {_settings.ModelADisplay}");
         sb.AppendLine($"- Model B: {_settings.ModelBDisplay}");
         sb.AppendLine($"- Generated: {DateTimeOffset.Now:yyyy-MM-dd HH:mm}");
+        if (!string.IsNullOrWhiteSpace(_guidanceContext))
+        {
+            sb.AppendLine("- Global instruction, rules, and moral: included");
+        }
+
         if (!string.IsNullOrWhiteSpace(_libraryContext))
         {
             sb.AppendLine("- Local library context: included");
+        }
+
+        if (!string.IsNullOrWhiteSpace(_memoryContext))
+        {
+            sb.AppendLine("- Geometric memory: included");
         }
 
         if (!string.IsNullOrWhiteSpace(_webSearchContext))
@@ -186,7 +207,8 @@ public sealed class ResearchService
         return
             $"You are {roleName} in a two-model research session with a human. {focus} " +
             "Do not fabricate URLs, papers, or quotes. Prefer structured Markdown (headings, bullets, Q&A). " +
-            "When web search results are provided, prefer those URLs over inventing citations.";
+            "When web search results are provided, prefer those URLs over inventing citations. " +
+            "When global instruction, rules, or moral sections are present, follow them and give reasons.";
     }
 
     private string FormatTranscriptForPrompt()

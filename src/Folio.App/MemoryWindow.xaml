@@ -1,0 +1,53 @@
+<Window x:Class="Folio.App.MemoryWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Geometric memory"
+        Height="680"
+        Width="980"
+        WindowStartupLocation="CenterOwner"
+        MinHeight="480"
+        MinWidth="760"
+        ShowInTaskbar="False">
+    <DockPanel Margin="12">
+        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+            <WrapPanel>
+                <Button Content="Rebuild" Width="90" Height="28" Margin="0,0,8,8" Click="Rebuild_Click"
+                        ToolTip="Re-index every library project into the common memory." />
+                <Button Content="Open item" Width="90" Height="28" Margin="0,0,8,8" Click="OpenItem_Click" />
+            </WrapPanel>
+            <TextBlock x:Name="StatusText" Foreground="#666" TextWrapping="Wrap" Margin="0,0,0,4" />
+        </DockPanel>
+
+        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+            <Button Content="Close" Width="100" Height="30" IsCancel="True" Click="Close_Click" />
+        </StackPanel>
+
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="320" />
+                <ColumnDefinition Width="12" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <DockPanel Grid.Column="0">
+                <TextBlock DockPanel.Dock="Top" Text="Memory nodes" FontWeight="SemiBold" Margin="0,0,0,6" />
+                <TextBlock DockPanel.Dock="Top" Foreground="#666" FontSize="11" Margin="0,0,0,6" TextWrapping="Wrap"
+                           Text="Each library item is a point in term-space. Nearby points share concepts across projects." />
+                <ListBox x:Name="NodeList" DisplayMemberPath="DisplayLabel"
+                         SelectionChanged="NodeList_SelectionChanged"
+                         MouseDoubleClick="NodeList_MouseDoubleClick" />
+            </DockPanel>
+
+            <DockPanel Grid.Column="2">
+                <TextBlock DockPanel.Dock="Top" Text="Map" FontWeight="SemiBold" Margin="0,0,0,6" />
+                <Border DockPanel.Dock="Top" BorderBrush="#DDD" BorderThickness="1" Background="#FAFAFA"
+                        Height="280" Margin="0,0,0,10">
+                    <Canvas x:Name="MapCanvas" ClipToBounds="True" SizeChanged="MapCanvas_SizeChanged" />
+                </Border>
+                <TextBlock DockPanel.Dock="Top" Text="Neighbors" FontWeight="SemiBold" Margin="0,0,0,6" />
+                <TextBox x:Name="DetailBox" IsReadOnly="True" TextWrapping="Wrap"
+                         VerticalScrollBarVisibility="Auto" AcceptsReturn="True" />
+            </DockPanel>
+        </Grid>
+    </DockPanel>
+</Window>

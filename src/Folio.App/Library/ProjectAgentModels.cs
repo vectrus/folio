@@ -11,7 +11,7 @@ public sealed class ProjectAgentManifest
     public int SchemaVersion { get; set; } = 1;
 
     public string ReadMeFirst { get; set; } =
-        "Read agent.json only. Open files/<id>.md by id when needed. Prefer focusItemIds. Do not dump the project.";
+        "Read agent.json only. Open files/<id>.md by id when needed. Prefer focusItemIds. Do not dump the project. Also read library guidance/FOLIO.md, RULES.md, and MORAL.md.";
 
     public string ProjectId { get; set; } = string.Empty;
     public string Name { get; set; } = string.Empty;

@@ -7,11 +7,15 @@ public sealed record PackedPromptContext(
     string WebSearchMarkdown,
     bool LibraryTruncated,
     bool WebTruncated,
-    string StatusSummary);
+    string StatusSummary,
+    string MemoryMarkdown = "",
+    string GuidanceMarkdown = "",
+    bool MemoryTruncated = false,
+    bool GuidanceTruncated = false);
 
 /// <summary>
-/// Packs optional library + web-search digests under MaxInputCharacters.
-/// Priority to keep: document &gt; library &gt; web (shrink web first, then library).
+/// Packs optional guidance + library + memory + web-search digests under MaxInputCharacters.
+/// Priority to keep: document &gt; guidance &gt; library &gt; memory &gt; web.
 /// </summary>
 public static class PromptContextPacker
 {
@@ -19,7 +23,16 @@ public static class PromptContextPacker
         string documentMarkdown,
         string? libraryMarkdown,
         string? webSearchMarkdown,
-        int maxInputCharacters)
+        int maxInputCharacters) =>
+        Pack(documentMarkdown, libraryMarkdown, webSearchMarkdown, maxInputCharacters, null, null);
+
+    public static PackedPromptContext Pack(
+        string documentMarkdown,
+        string? libraryMarkdown,
+        string? webSearchMarkdown,
+        int maxInputCharacters,
+        string? memoryMarkdown,
+        string? guidanceMarkdown)
     {
         int max = Math.Max(1, maxInputCharacters);
         int docLen = documentMarkdown?.Length ?? 0;
@@ -31,35 +44,38 @@ public static class PromptContextPacker
         }
 
         int remaining = max - docLen;
+        string guidance = guidanceMarkdown?.Trim() ?? string.Empty;
         string library = libraryMarkdown?.Trim() ?? string.Empty;
+        string memory = memoryMarkdown?.Trim() ?? string.Empty;
         string web = webSearchMarkdown?.Trim() ?? string.Empty;
         bool webTruncated = false;
+        bool memoryTruncated = false;
         bool libraryTruncated = false;
+        bool guidanceTruncated = false;
 
-        int combined = library.Length + (library.Length > 0 && web.Length > 0 ? 2 : 0) + web.Length;
+        int combined = CombinedLength(guidance, library, memory, web);
         if (combined > remaining)
         {
-            // Shrink web first.
-            int libraryReserve = Math.Min(library.Length, Math.Max(0, remaining / 2));
-            int webBudget = Math.Max(0, remaining - libraryReserve);
-            if (web.Length > webBudget)
-            {
-                web = Truncate(web, webBudget);
-                webTruncated = true;
-            }
-
-            int libraryBudget = Math.Max(0, remaining - web.Length);
-            if (library.Length > libraryBudget)
-            {
-                library = Truncate(library, libraryBudget);
-                libraryTruncated = true;
-            }
+            ShrinkToFit(ref web, remaining, guidance, library, memory, ref webTruncated);
+            ShrinkToFit(ref memory, remaining, guidance, library, web, ref memoryTruncated);
+            ShrinkToFit(ref library, remaining, guidance, memory, web, ref libraryTruncated);
+            ShrinkToFit(ref guidance, remaining, library, memory, web, ref guidanceTruncated);
         }
 
         var status = new StringBuilder();
+        if (guidance.Length > 0)
+        {
+            status.Append(guidanceTruncated ? "Global guidance attached (truncated). " : "Global guidance attached. ");
+        }
+
         if (library.Length > 0)
         {
             status.Append(libraryTruncated ? "Library context attached (truncated). " : "Library context attached. ");
+        }
+
+        if (memory.Length > 0)
+        {
+            status.Append(memoryTruncated ? "Geometric memory attached (truncated). " : "Geometric memory attached. ");
         }
 
         if (web.Length > 0)
@@ -72,12 +88,38 @@ public static class PromptContextPacker
             status.Append("No optional context.");
         }
 
-        return new PackedPromptContext(library, web, libraryTruncated, webTruncated, status.ToString().Trim());
+        return new PackedPromptContext(
+            library,
+            web,
+            libraryTruncated,
+            webTruncated,
+            status.ToString().Trim(),
+            memory,
+            guidance,
+            memoryTruncated,
+            guidanceTruncated);
     }
 
-    public static string AppendOptionalSections(string basePrompt, string libraryMarkdown, string webMarkdown)
+    public static string AppendOptionalSections(string basePrompt, string libraryMarkdown, string webMarkdown) =>
+        AppendOptionalSections(basePrompt, libraryMarkdown, webMarkdown, null, null);
+
+    public static string AppendOptionalSections(
+        string basePrompt,
+        string libraryMarkdown,
+        string webMarkdown,
+        string? memoryMarkdown,
+        string? guidanceMarkdown)
     {
         var sb = new StringBuilder(basePrompt.TrimEnd());
+        if (!string.IsNullOrWhiteSpace(guidanceMarkdown))
+        {
+            sb.AppendLine();
+            sb.AppendLine();
+            sb.AppendLine("## Global instruction, rules, and moral");
+            sb.AppendLine();
+            sb.AppendLine(guidanceMarkdown.Trim());
+        }
+
         if (!string.IsNullOrWhiteSpace(libraryMarkdown))
         {
             sb.AppendLine();
@@ -85,6 +127,15 @@ public static class PromptContextPacker
             sb.AppendLine("## Local library context");
             sb.AppendLine();
             sb.AppendLine(libraryMarkdown.Trim());
+        }
+
+        if (!string.IsNullOrWhiteSpace(memoryMarkdown))
+        {
+            sb.AppendLine();
+            sb.AppendLine();
+            sb.AppendLine("## Geometric memory");
+            sb.AppendLine();
+            sb.AppendLine(memoryMarkdown.Trim());
         }
 
         if (!string.IsNullOrWhiteSpace(webMarkdown))
@@ -97,6 +148,46 @@ public static class PromptContextPacker
         }
 
         return sb.ToString();
+    }
+
+    private static void ShrinkToFit(
+        ref string target,
+        int remaining,
+        string a,
+        string b,
+        string c,
+        ref bool truncated)
+    {
+        int others = CombinedLength(a, b, c);
+        int budget = Math.Max(0, remaining - others);
+        if (target.Length > budget)
+        {
+            target = Truncate(target, budget);
+            truncated = true;
+        }
+    }
+
+    private static int CombinedLength(params string[] parts)
+    {
+        int length = 0;
+        int present = 0;
+        foreach (string part in parts)
+        {
+            if (string.IsNullOrEmpty(part))
+            {
+                continue;
+            }
+
+            length += part.Length;
+            present++;
+        }
+
+        if (present > 1)
+        {
+            length += (present - 1) * 2;
+        }
+
+        return length;
     }
 
     private static string Truncate(string text, int maxChars)

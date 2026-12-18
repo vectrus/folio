@@ -29,6 +29,14 @@
 
         <Border DockPanel.Dock="Top" BorderBrush="#DDD" BorderThickness="1" Padding="10" Margin="0,0,0,8" Background="#FAFAFA">
             <StackPanel>
+                <CheckBox x:Name="GuidanceCheck" Content="Include global instruction, rules, and moral"
+                          Margin="0,0,0,4" IsChecked="True"
+                          Checked="Assist_Changed" Unchecked="Assist_Changed"
+                          ToolTip="Loads Library/guidance/FOLIO.md, RULES.md, and MORAL.md. These are a compass, not a fuse." />
+                <CheckBox x:Name="MemoryCheck" Content="Include geometric memory"
+                          Margin="0,0,0,8" IsChecked="True"
+                          Checked="Assist_Changed" Unchecked="Assist_Changed"
+                          ToolTip="Pull nearby notes from other library projects." />
                 <CheckBox x:Name="WebSearchCheck" Content="Include web search"
                           Margin="0,0,0,8" Checked="WebSearch_Changed" Unchecked="WebSearch_Changed" />
                 <Grid Margin="0,0,0,8">
@@ -47,7 +55,7 @@
                          IsEnabled="False"
                          VerticalScrollBarVisibility="Auto" />
                 <TextBlock x:Name="ContextStatusText" Margin="0,8,0,0" Foreground="#666" TextWrapping="Wrap"
-                           Text="Optional: Library… and/or web search before Start." />
+                           Text="Guidance and geometric memory are on by default. Optional: Library… and/or web search before Start." />
             </StackPanel>
         </Border>
 

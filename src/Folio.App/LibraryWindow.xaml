@@ -25,6 +25,10 @@
                         Style="{StaticResource FolioPrimaryButton}" />
                 <Button Content="Red-team" Width="90" Height="28" Margin="0,0,8,8" Click="RedTeam_Click"
                         Background="{StaticResource DangerSoftBrush}" />
+                <Button Content="Memory…" Width="90" Height="28" Margin="0,0,8,8" Click="Memory_Click"
+                        ToolTip="Open the common geometric memory across projects." />
+                <Button Content="Guidance…" Width="100" Height="28" Margin="0,0,8,8" Click="Guidance_Click"
+                        ToolTip="Edit the global instruction, rules, and moral." />
             </WrapPanel>
         </DockPanel>
 

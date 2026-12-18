@@ -142,9 +142,21 @@ public partial class RedTeamWindow : Window
         UpdateContextStatus();
     }
 
+    private void Assist_Changed(object sender, RoutedEventArgs e) => UpdateContextStatus();
+
     private void UpdateContextStatus()
     {
         var parts = new List<string>();
+        if (GuidanceCheck.IsChecked == true)
+        {
+            parts.Add("Guidance");
+        }
+
+        if (MemoryCheck.IsChecked == true)
+        {
+            parts.Add("Memory");
+        }
+
         if (_attachLibrary && !string.IsNullOrWhiteSpace(_attachProjectId))
         {
             parts.Add(_attachItemIds.Count > 0
@@ -226,7 +238,9 @@ public partial class RedTeamWindow : Window
                 _documentTitle,
                 _documentMarkdown,
                 packed.LibraryMarkdown,
-                packed.WebSearchMarkdown);
+                packed.WebSearchMarkdown,
+                packed.MemoryMarkdown,
+                packed.GuidanceMarkdown);
 
             StatusText.Text = packed.StatusSummary + " Model A critiquing…";
             AppendTurn(await _session.RunOpeningCritiqueAAsync(_cts.Token));
@@ -265,27 +279,24 @@ public partial class RedTeamWindow : Window
         AppSettings settings,
         CancellationToken cancellationToken)
     {
-        string? library = null;
         string? web = null;
         var notes = new List<string>();
-
         int max = settings.ClampMaxInputCharacters();
-        int remaining = Math.Max(0, max - _documentMarkdown.Length);
+        bool wantWeb = WebSearchCheck.IsChecked == true;
 
-        if (_attachLibrary && !string.IsNullOrWhiteSpace(_attachProjectId))
-        {
-            var store = LibraryStore.FromSettings(settings);
-            int libraryBudget = WebSearchCheck.IsChecked == true ? Math.Max(0, remaining / 2) : remaining;
-            var built = LibraryContextBuilder.Build(
-                store,
-                _attachProjectId!,
-                _attachItemIds.Count > 0 ? _attachItemIds : null,
-                libraryBudget);
-            library = built.Markdown;
-            notes.Add(built.Summary);
-        }
+        var assist = SessionAssistContext.Build(
+            settings,
+            _documentMarkdown,
+            _documentTitle + "\n\n" + _documentMarkdown,
+            _attachLibrary,
+            _attachProjectId,
+            _attachItemIds,
+            MemoryCheck.IsChecked == true,
+            GuidanceCheck.IsChecked == true,
+            wantWeb);
+        notes.AddRange(assist.Notes);
 
-        if (WebSearchCheck.IsChecked == true)
+        if (wantWeb)
         {
             StatusText.Text = "Running web search…";
             var queries = WebSearchService.ParseQueries(SearchQueriesBox.Text);
@@ -307,7 +318,13 @@ public partial class RedTeamWindow : Window
             }
         }
 
-        var packed = PromptContextPacker.Pack(_documentMarkdown, library, web, max);
+        var packed = PromptContextPacker.Pack(
+            _documentMarkdown,
+            assist.LibraryMarkdown,
+            web,
+            max,
+            assist.MemoryMarkdown,
+            assist.GuidanceMarkdown);
         if (notes.Count > 0)
         {
             packed = packed with { StatusSummary = string.Join(" ", notes) + " " + packed.StatusSummary };
@@ -435,6 +452,8 @@ public partial class RedTeamWindow : Window
     {
         StartButton.IsEnabled = !busy;
         LibraryButton.IsEnabled = !busy && _session is null;
+        GuidanceCheck.IsEnabled = !busy && _session is null;
+        MemoryCheck.IsEnabled = !busy && _session is null;
         WebSearchCheck.IsEnabled = !busy && _session is null;
         WebProviderCombo.IsEnabled = !busy && _session is null && WebSearchCheck.IsChecked == true;
         SearchQueriesBox.IsEnabled = !busy && _session is null && WebSearchCheck.IsChecked == true;

@@ -35,6 +35,8 @@
                     <MenuItem Header="_Convert / Export..." Click="ConvertMenuItem_Click" />
                     <Separator />
                     <MenuItem Header="_Library..." Click="LibraryMenuItem_Click" />
+                    <MenuItem Header="Geometric _memory..." Click="MemoryMenuItem_Click" />
+                    <MenuItem Header="_Guidance, rules, and moral..." Click="GuidanceMenuItem_Click" />
                     <MenuItem Header="Add current tab to _project..." Click="AddToProjectMenuItem_Click" />
                     <Separator />
                     <MenuItem Header="_Close Tab" Click="CloseTabMenuItem_Click" InputGestureText="Ctrl+W" />
@@ -104,7 +106,7 @@
                     <TextBlock Style="{StaticResource MutedText}"
                                HorizontalAlignment="Center"
                                Margin="0,22,0,0"
-                               Text="Library · Research · Red-team · Summarize" />
+                               Text="Library · Memory · Guidance · Research · Red-team · Summarize" />
                 </StackPanel>
             </Grid>
         </Grid>

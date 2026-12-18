@@ -433,6 +433,21 @@ public partial class MainWindow : Window
         dialog.ShowDialog();
     }
 
+    private void MemoryMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new MemoryWindow((markdown, title) => OpenUntitledWithText(markdown, title))
+        {
+            Owner = this,
+        };
+        dialog.ShowDialog();
+    }
+
+    private void GuidanceMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new GuidanceWindow { Owner = this };
+        dialog.ShowDialog();
+    }
+
     private void AddToProjectMenuItem_Click(object sender, RoutedEventArgs e)
     {
         var view = GetSelectedView();
