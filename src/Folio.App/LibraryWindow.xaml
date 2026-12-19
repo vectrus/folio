@@ -23,6 +23,8 @@
                 <Button Content="Remove item" MinWidth="108" Height="32" Margin="0,0,8,8" Click="RemoveItem_Click" />
                 <Button Content="Continue research" MinWidth="140" Height="32" Margin="0,0,8,8" Click="ContinueResearch_Click"
                         Style="{StaticResource FolioPrimaryButton}" />
+                <Button Content="Discuss" MinWidth="90" Height="32" Margin="0,0,8,8" Click="Discuss_Click"
+                        ToolTip="Discuss the selected library item with Model A or Model B." />
                 <Button Content="Red-team" MinWidth="90" Height="32" Margin="0,0,8,8" Click="RedTeam_Click"
                         Background="{StaticResource DangerSoftBrush}" />
                 <Button Content="Memory…" MinWidth="90" Height="32" Margin="0,0,8,8" Click="Memory_Click"

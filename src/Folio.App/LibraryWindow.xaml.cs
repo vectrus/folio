@@ -12,11 +12,15 @@ public partial class LibraryWindow : Window
 {
     private readonly LibraryStore _store;
     private readonly Action<string, string?> _openMarkdown;
+    private readonly Action<string, string, string, string>? _discussMarkdown;
 
-    public LibraryWindow(Action<string, string?> openMarkdown)
+    public LibraryWindow(
+        Action<string, string?> openMarkdown,
+        Action<string, string, string, string>? discussMarkdown = null)
     {
         InitializeComponent();
         _openMarkdown = openMarkdown ?? throw new ArgumentNullException(nameof(openMarkdown));
+        _discussMarkdown = discussMarkdown;
         _store = LibraryStore.FromSettings();
         _store.EnsureInitialized();
         try
@@ -300,6 +304,35 @@ public partial class LibraryWindow : Window
 
         _store.RemoveItem(project.Id, item.Id);
         ReloadProjects(project.Id);
+    }
+
+    private void Discuss_Click(object sender, RoutedEventArgs e)
+    {
+        if (ProjectList.SelectedItem is not LibraryProject project ||
+            ItemList.SelectedItem is not LibraryItem item)
+        {
+            MessageBox.Show(this, "Select a project item first.", "Folio",
+                MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        if (_discussMarkdown is null)
+        {
+            MessageBox.Show(this, "Discussion is not available from this window.", "Folio",
+                MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        try
+        {
+            string markdown = _store.ReadItemMarkdown(project.Id, item.Id);
+            _discussMarkdown(markdown, item.Title, project.Id, item.Id);
+            Close();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, ex.Message, "Folio", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
     }
 
     private void ContinueResearch_Click(object sender, RoutedEventArgs e) =>

@@ -14,10 +14,11 @@ This document records what multi-source ingest supports in v1 and what is explic
 | Combine (local) | Ordered merge of `.md` + `.docx` + text-layer `.pdf` into one Markdown tab |
 | Research / Red-team / innovation modes | Run on imported tabs (same as MD) when the source passed the capability gate. Modes: Research, Red-team, Gap map, Prior art, Contradiction hunt, Cross-project transfer, Hypothesis sheet, Synthesis draft. A Folio skill is chosen or generated first; you can edit it before Start. Optional **local library** attach and optional **Tavily / Brave** web search. `MORAL.md` stays on. Hypotheses are proposals. Synthesis is a draft |
 | Library (projects) | Filesystem library of Markdown copies grouped into projects; default `%AppData%\Folio\Library` or a custom root in Settings. Each project can **link a working folder** (e.g. under Documents). `agent.json` + `provenance.jsonl` sync there for token-efficient agent handoff. Save / Save As can register new files into a project |
-| Geometric memory | Local TF-IDF term-space across all projects. Nearby notes can be attached to Research, Red-team, and the innovation modes. Neighbours are nearby, not proven. This is not a neural embedding API |
-| Global guidance | Shared `guidance/FOLIO.md`, `RULES.md`, and `MORAL.md`. Compass for Research, Red-team, and the innovation modes. `MORAL.md` also stays on for Summarize. Not a hard fuse |
+| Geometric memory | Local TF-IDF term-space across all projects. Nearby notes can be attached to Research, Red-team, the innovation modes, and Discuss. Neighbours are nearby, not proven. This is not a neural embedding API |
+| Global guidance | Shared `guidance/FOLIO.md`, `RULES.md`, and `MORAL.md`. Compass for Research, Red-team, the innovation modes, and Discuss. `MORAL.md` also stays on for Summarize. Not a hard fuse |
 | Folio skills | Markdown methods under `guidance/skills/`, including seeds for philosophy, psychology, neuroscience, marketing research, programming/technology, physics, history, law/policy, economics, design/HCI, education, earth/climate, and mathematics. Router reuses a strong subject match; otherwise Model A writes a skill after a human start. User can edit before the round. Clinical diagnosis is out of scope |
 | Summarize | Model A summarizes; Model B fact-checks. Inputs larger than **Max input characters** use **chunked map-reduce**. Moral compass is attached. Can save notes to a library project |
+| Discuss | Human-started chat about the current tab, another open tab, research notes, an ingested document, or a library item. Model A, Model B, or both answer only after a typed question. `MORAL.md` stays on. The document stays editable. Opening Discuss does not call a model |
 | Convert / Export | Existing Pandoc/Edge convert still works on summary notes and other MD tabs |
 
 Before ingest or AI work, **CapabilityGate** checks the source. If it cannot be used, the UI shows a clear reason (never a silent empty tab or silent AI run).
@@ -55,7 +56,8 @@ Every item below is out of scope unless a later release says otherwise.
 | **No fabricated prior art** | Prior-art notes may cite only URLs and sources that were in the document, library, geometric memory, attached notes, or provided web snippets |
 | **Hypotheses are proposals** | A hypothesis sheet labels every item as a hypothesis. Folio does not declare a winner |
 | **Synthesis is a draft** | A synthesis draft is a proposal with provenance and open questions. It is not a finished decision and is not auto-published |
-| **Summarize has no web search** | Optional web search is on Research, Red-team, and the innovation modes, not on Summarize |
+| **Summarize has no web search** | Optional web search is on Research, Red-team, the innovation modes, and Discuss, not on Summarize |
+| **Discuss waits for a question** | Opening Discuss does not start a model. Empty send says `Type a research question or instruction first.` |
 
 ## Capability matrix (quick)
 

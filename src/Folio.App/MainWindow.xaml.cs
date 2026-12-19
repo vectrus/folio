@@ -16,6 +16,7 @@ namespace Folio.App;
 public partial class MainWindow : Window
 {
     private readonly Dictionary<TabItem, MarkdownTabView> _views = new();
+    private DiscussWindow? _discussWindow;
 
     public int TabCount => Tabs.Items.Count;
 
@@ -427,7 +428,9 @@ public partial class MainWindow : Window
 
     private void LibraryMenuItem_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new LibraryWindow((markdown, title) => OpenUntitledWithText(markdown, title))
+        var dialog = new LibraryWindow(
+            (markdown, title) => OpenUntitledWithText(markdown, title),
+            (markdown, title, projectId, itemId) => OpenDiscussFromLibrary(markdown, title, projectId, itemId))
         {
             Owner = this,
         };
@@ -616,12 +619,95 @@ public partial class MainWindow : Window
         }
 
         return text.Contains("Research notes", StringComparison.OrdinalIgnoreCase)
+               || text.Contains("Discussion notes", StringComparison.OrdinalIgnoreCase)
                || text.Contains("Gap map", StringComparison.OrdinalIgnoreCase)
                || text.Contains("Hypothesis", StringComparison.OrdinalIgnoreCase)
                || text.Contains("Prior art", StringComparison.OrdinalIgnoreCase)
                || text.Contains("Contradiction", StringComparison.OrdinalIgnoreCase)
                || text.Contains("transfer notes", StringComparison.OrdinalIgnoreCase)
                || text.Contains("Red-team notes", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private void DiscussMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        OpenDiscuss(libraryPin: null, followCurrentTab: true);
+    }
+
+    private void OpenDiscussFromLibrary(string markdown, string title, string projectId, string itemId)
+    {
+        OpenDiscuss(
+            new DiscussLibraryPin(projectId, itemId, title, markdown),
+            followCurrentTab: false);
+    }
+
+    private void OpenDiscuss(DiscussLibraryPin? libraryPin, bool followCurrentTab)
+    {
+        if (_discussWindow is not null)
+        {
+            if (libraryPin is not null)
+            {
+                _discussWindow.PinLibraryItem(libraryPin);
+            }
+            else if (followCurrentTab)
+            {
+                _discussWindow.FocusCurrentTab();
+            }
+
+            _discussWindow.Activate();
+            return;
+        }
+
+        _discussWindow = new DiscussWindow(
+            CaptureDiscussHost,
+            notesMarkdown => OpenUntitledWithText(notesMarkdown, "Discussion notes"),
+            (markdown, title) => OpenUntitledWithText(markdown, title),
+            InsertIntoCurrentTab,
+            libraryPin)
+        {
+            Owner = this,
+        };
+        _discussWindow.Closed += (_, _) => _discussWindow = null;
+        _discussWindow.Show();
+    }
+
+    private DiscussHostState CaptureDiscussHost()
+    {
+        var tabs = new List<DiscussTabSnapshot>();
+        DiscussTabSnapshot? current = null;
+        MarkdownTabView? selected = GetSelectedView();
+
+        foreach (MarkdownTabView view in _views.Values)
+        {
+            var snap = new DiscussTabSnapshot(
+                view.GetHashCode().ToString("X8"),
+                view.DisplayName,
+                view.MarkdownText,
+                view.SelectedMarkdown);
+            tabs.Add(snap);
+            if (ReferenceEquals(view, selected))
+            {
+                current = snap;
+            }
+        }
+
+        return new DiscussHostState(current, tabs);
+    }
+
+    private void InsertIntoCurrentTab(string text)
+    {
+        var view = GetSelectedView();
+        if (view is null)
+        {
+            MessageBox.Show(
+                this,
+                "Open a document tab first, then insert the reply.",
+                "Folio",
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
+            return;
+        }
+
+        view.InsertMarkdown(text);
     }
 
     private void SummarizeMenuItem_Click(object sender, RoutedEventArgs e)

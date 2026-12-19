@@ -41,6 +41,8 @@ public partial class MarkdownTabView : UserControl
 
     public string MarkdownText => Editor?.Text ?? string.Empty;
 
+    public string SelectedMarkdown => Editor?.SelectedText ?? string.Empty;
+
     public event EventHandler? TitleChanged;
     public event EventHandler<string>? OpenMarkdownPathRequested;
 
@@ -115,6 +117,34 @@ public partial class MarkdownTabView : UserControl
     {
         DisplayNameOverride = string.IsNullOrWhiteSpace(displayName) ? null : displayName.Trim();
         RaiseTitleChanged();
+    }
+
+    /// <summary>
+    /// Inserts Markdown at the caret without replacing the current selection.
+    /// </summary>
+    public void InsertMarkdown(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text) || Editor is null)
+        {
+            return;
+        }
+
+        string insert = text.Trim();
+        int index = Editor.SelectionStart + Editor.SelectionLength;
+        if (index > 0 && index <= Editor.Text.Length && Editor.Text[index - 1] != '\n')
+        {
+            insert = "\n\n" + insert;
+        }
+
+        if (index < Editor.Text.Length && Editor.Text[index] != '\n')
+        {
+            insert += "\n\n";
+        }
+
+        Editor.Select(index, 0);
+        Editor.SelectedText = insert;
+        Editor.CaretIndex = index + insert.Length;
+        FocusEditor();
     }
 
     public bool Save()

@@ -1,0 +1,827 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using Folio.App.Ai;
+using Folio.App.Library;
+using Folio.App.Search;
+
+namespace Folio.App;
+
+public partial class DiscussWindow : Window
+{
+    private readonly Func<DiscussHostState> _getHostState;
+    private readonly Action<string> _openNotesTab;
+    private readonly Action<string, string?> _openMarkdownTab;
+    private readonly Action<string> _insertIntoCurrentTab;
+    private DiscussService? _session;
+    private CancellationTokenSource? _cts;
+    private bool _busy;
+    private bool _uiReady;
+    private bool _suppressSourceChange;
+
+    private bool _attachLibrary;
+    private string? _attachProjectId;
+    private IReadOnlyList<string> _attachItemIds = Array.Empty<string>();
+    private FolioSkill? _skill;
+    private DiscussLibraryPin? _libraryPin;
+    private string? _pinnedTabKey;
+    private string _documentTitle = "Untitled";
+    private string _documentMarkdown = string.Empty;
+    private string? _lastAgentReply;
+
+    public DiscussWindow(
+        Func<DiscussHostState> getHostState,
+        Action<string> openNotesTab,
+        Action<string, string?> openMarkdownTab,
+        Action<string> insertIntoCurrentTab,
+        DiscussLibraryPin? libraryPin = null)
+    {
+        InitializeComponent();
+        _uiReady = true;
+        _getHostState = getHostState ?? throw new ArgumentNullException(nameof(getHostState));
+        _openNotesTab = openNotesTab ?? throw new ArgumentNullException(nameof(openNotesTab));
+        _openMarkdownTab = openMarkdownTab ?? throw new ArgumentNullException(nameof(openMarkdownTab));
+        _insertIntoCurrentTab = insertIntoCurrentTab ?? throw new ArgumentNullException(nameof(insertIntoCurrentTab));
+        _libraryPin = libraryPin;
+
+        InitAgentCombo();
+        InitWebProviderCombo();
+        ReloadSources(selectLibraryPin: libraryPin is not null);
+        ResolveCurrentDocument();
+        SearchQueriesBox.Text = _documentTitle;
+        RefreshHeader();
+        ResolveSkillPreview();
+
+        var settings = AppSettings.Load();
+        if (!settings.CanUseModelA() && !settings.CanUseModelB())
+        {
+            StatusText.Text =
+                "Discussion needs an API key for Model A or Model B. Configure them under Edit → Settings…";
+            SetAskEnabled(false);
+        }
+        else
+        {
+            StatusText.Text =
+                "Type a question about this document or a quoted passage. The document stays editable. Models wait for Send.";
+        }
+
+        WebSearch_Changed(this, new RoutedEventArgs());
+        OpenTabButton.IsEnabled = _libraryPin is not null;
+    }
+
+    public void PinLibraryItem(DiscussLibraryPin pin)
+    {
+        _libraryPin = pin ?? throw new ArgumentNullException(nameof(pin));
+        _pinnedTabKey = null;
+        ReloadSources(selectLibraryPin: true);
+        ResolveCurrentDocument();
+        RefreshHeader();
+        ResolveSkillPreview();
+        OpenTabButton.IsEnabled = true;
+        StatusText.Text = $"Discussing library item \"{_documentTitle}\". Open as tab to edit it.";
+        Activate();
+    }
+
+    public void FocusCurrentTab()
+    {
+        _libraryPin = null;
+        _pinnedTabKey = null;
+        ReloadSources(selectLibraryPin: false);
+        ResolveCurrentDocument();
+        RefreshHeader();
+        ResolveSkillPreview();
+        OpenTabButton.IsEnabled = false;
+        Activate();
+    }
+
+    private void InitAgentCombo()
+    {
+        AgentCombo.Items.Clear();
+        AgentCombo.Items.Add("Ask Model A");
+        AgentCombo.Items.Add("Ask Model B");
+        AgentCombo.Items.Add("Ask both");
+        AgentCombo.SelectedIndex = 0;
+    }
+
+    private void InitWebProviderCombo()
+    {
+        var settings = AppSettings.Load();
+        WebProviderCombo.Items.Clear();
+        if (settings.HasTavilyKey())
+        {
+            WebProviderCombo.Items.Add(WebSearchProviderKind.Tavily);
+        }
+
+        if (settings.HasBraveKey())
+        {
+            WebProviderCombo.Items.Add(WebSearchProviderKind.Brave);
+        }
+
+        if (settings.HasTavilyKey() && settings.HasBraveKey())
+        {
+            WebProviderCombo.Items.Add(WebSearchProviderKind.Both);
+        }
+
+        if (WebProviderCombo.Items.Count > 0)
+        {
+            WebProviderCombo.SelectedIndex = WebProviderCombo.Items.Count - 1;
+        }
+    }
+
+    private void ReloadSources(bool selectLibraryPin)
+    {
+        _suppressSourceChange = true;
+        try
+        {
+            SourceCombo.Items.Clear();
+            SourceCombo.Items.Add(new SourceChoice("Current tab (live)", SourceKind.CurrentTab));
+
+            DiscussHostState host = _getHostState();
+            foreach (DiscussTabSnapshot tab in host.OpenTabs)
+            {
+                SourceCombo.Items.Add(new SourceChoice($"Open tab: {tab.Title}", SourceKind.OpenTab, tab.Key));
+            }
+
+            if (_libraryPin is not null)
+            {
+                SourceCombo.Items.Add(new SourceChoice(
+                    $"Library: {_libraryPin.Title}",
+                    SourceKind.LibraryItem,
+                    ProjectId: _libraryPin.ProjectId,
+                    ItemId: _libraryPin.ItemId));
+            }
+
+            if (selectLibraryPin && _libraryPin is not null)
+            {
+                SourceCombo.SelectedIndex = SourceCombo.Items.Count - 1;
+            }
+            else if (!string.IsNullOrWhiteSpace(_pinnedTabKey))
+            {
+                int index = 0;
+                for (int i = 0; i < SourceCombo.Items.Count; i++)
+                {
+                    if (SourceCombo.Items[i] is SourceChoice choice &&
+                        choice.Kind == SourceKind.OpenTab &&
+                        string.Equals(choice.TabKey, _pinnedTabKey, StringComparison.Ordinal))
+                    {
+                        index = i;
+                        break;
+                    }
+                }
+
+                SourceCombo.SelectedIndex = index;
+            }
+            else
+            {
+                SourceCombo.SelectedIndex = 0;
+            }
+        }
+        finally
+        {
+            _suppressSourceChange = false;
+        }
+    }
+
+    private void SourceCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_uiReady || _suppressSourceChange)
+        {
+            return;
+        }
+
+        if (SourceCombo.SelectedItem is SourceChoice choice)
+        {
+            _pinnedTabKey = choice.Kind == SourceKind.OpenTab ? choice.TabKey : null;
+        }
+
+        ResolveCurrentDocument();
+        RefreshHeader();
+        ResolveSkillPreview();
+        SearchQueriesBox.Text = _documentTitle;
+        OpenTabButton.IsEnabled = SourceCombo.SelectedItem is SourceChoice { Kind: SourceKind.LibraryItem };
+    }
+
+    private void Refresh_Click(object sender, RoutedEventArgs e)
+    {
+        ReloadSources(selectLibraryPin: SourceCombo.SelectedItem is SourceChoice { Kind: SourceKind.LibraryItem });
+        ResolveCurrentDocument();
+        RefreshHeader();
+        ResolveSkillPreview();
+        StatusText.Text = "Source refreshed. Later answers will use the current document text.";
+    }
+
+    private void ResolveCurrentDocument()
+    {
+        DiscussHostState host = _getHostState();
+        SourceChoice? choice = SourceCombo.SelectedItem as SourceChoice;
+
+        if (choice?.Kind == SourceKind.LibraryItem && _libraryPin is not null)
+        {
+            _documentTitle = _libraryPin.Title;
+            _documentMarkdown = _libraryPin.Markdown;
+            return;
+        }
+
+        if (choice?.Kind == SourceKind.OpenTab && !string.IsNullOrWhiteSpace(choice.TabKey))
+        {
+            DiscussTabSnapshot? tab = host.OpenTabs.FirstOrDefault(t =>
+                string.Equals(t.Key, choice.TabKey, StringComparison.Ordinal));
+            if (tab is not null)
+            {
+                _documentTitle = tab.Title;
+                _documentMarkdown = tab.Markdown;
+                return;
+            }
+        }
+
+        if (host.CurrentTab is not null)
+        {
+            _documentTitle = host.CurrentTab.Title;
+            _documentMarkdown = host.CurrentTab.Markdown;
+            return;
+        }
+
+        _documentTitle = "Untitled";
+        _documentMarkdown = string.Empty;
+    }
+
+    private string CurrentSelection()
+    {
+        DiscussHostState host = _getHostState();
+        SourceChoice? choice = SourceCombo.SelectedItem as SourceChoice;
+        if (choice?.Kind == SourceKind.OpenTab && !string.IsNullOrWhiteSpace(choice.TabKey))
+        {
+            return host.OpenTabs.FirstOrDefault(t =>
+                string.Equals(t.Key, choice.TabKey, StringComparison.Ordinal))?.SelectedText ?? string.Empty;
+        }
+
+        return host.CurrentTab?.SelectedText ?? string.Empty;
+    }
+
+    private void RefreshHeader()
+    {
+        var settings = AppSettings.Load();
+        HeaderText.Text =
+            $"Document: {_documentTitle}\n" +
+            $"Model A: {settings.ModelADisplay} · Model B: {settings.ModelBDisplay}";
+    }
+
+    private void WebSearch_Changed(object sender, RoutedEventArgs e)
+    {
+        if (!_uiReady)
+        {
+            return;
+        }
+
+        var settings = AppSettings.Load();
+        bool want = WebSearchCheck.IsChecked == true;
+        if (want && !settings.CanWebSearch())
+        {
+            WebSearchCheck.IsChecked = false;
+            MessageBox.Show(
+                this,
+                "Add a Tavily and/or Brave API key under Edit → Settings… (or set TAVILY_API_KEY / BRAVE_API_KEY).",
+                "Folio",
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
+            want = false;
+        }
+
+        WebProviderCombo.IsEnabled = want && WebProviderCombo.Items.Count > 0 && !_busy;
+        SearchQueriesBox.IsEnabled = want && !_busy;
+        UpdateContextStatus();
+    }
+
+    private void Library_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy)
+        {
+            return;
+        }
+
+        var settings = AppSettings.Load();
+        var dialog = new LibraryAttachDialog(_documentMarkdown.Length, settings.ClampMaxInputCharacters())
+        {
+            Owner = this,
+        };
+
+        if (dialog.ShowDialog() != true)
+        {
+            return;
+        }
+
+        _attachLibrary = dialog.IncludeLibrary;
+        _attachProjectId = dialog.SelectedProjectId;
+        _attachItemIds = dialog.SelectedItemIds;
+        UpdateContextStatus();
+    }
+
+    private void LibraryItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy)
+        {
+            return;
+        }
+
+        var dialog = new DiscussLibraryPickDialog { Owner = this };
+        if (dialog.ShowDialog() != true ||
+            string.IsNullOrWhiteSpace(dialog.SelectedProjectId) ||
+            string.IsNullOrWhiteSpace(dialog.SelectedItemId) ||
+            dialog.SelectedMarkdown is null)
+        {
+            return;
+        }
+
+        PinLibraryItem(new DiscussLibraryPin(
+            dialog.SelectedProjectId!,
+            dialog.SelectedItemId!,
+            dialog.SelectedTitle ?? "Library item",
+            dialog.SelectedMarkdown));
+    }
+
+    private void OpenTab_Click(object sender, RoutedEventArgs e)
+    {
+        if (_libraryPin is null)
+        {
+            return;
+        }
+
+        _openMarkdownTab(_libraryPin.Markdown, _libraryPin.Title);
+        FocusCurrentTab();
+        StatusText.Text = "Library item opened as a tab. You can edit it while this discussion stays open.";
+    }
+
+    private void Assist_Changed(object sender, RoutedEventArgs e)
+    {
+        if (!_uiReady)
+        {
+            return;
+        }
+
+        UpdateContextStatus();
+    }
+
+    private void UpdateContextStatus()
+    {
+        if (!_uiReady || ContextStatusText is null)
+        {
+            return;
+        }
+
+        var parts = new List<string> { "Moral" };
+        if (GuidanceCheck.IsChecked == true)
+        {
+            parts.Add("Guidance");
+        }
+
+        if (_skill is not null)
+        {
+            parts.Add($"Skill: {_skill.Title}");
+        }
+
+        if (MemoryCheck.IsChecked == true)
+        {
+            parts.Add("Memory");
+        }
+
+        if (_attachLibrary && !string.IsNullOrWhiteSpace(_attachProjectId))
+        {
+            parts.Add(_attachItemIds.Count > 0
+                ? $"Library: {_attachItemIds.Count} item(s)"
+                : "Library: whole project");
+        }
+
+        if (WebSearchCheck.IsChecked == true)
+        {
+            parts.Add($"Web: {WebProviderCombo.SelectedItem}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(QuoteBox.Text))
+        {
+            parts.Add("Quoted passage");
+        }
+
+        ContextStatusText.Text = string.Join(" · ", parts);
+    }
+
+    private IReadOnlyList<string> MemoryTerms()
+    {
+        if (MemoryCheck.IsChecked != true)
+        {
+            return Array.Empty<string>();
+        }
+
+        return FolioSkillRouter.CollectMemoryTerms(_documentTitle + "\n\n" + _documentMarkdown);
+    }
+
+    private void ResolveSkillPreview()
+    {
+        try
+        {
+            var service = new FolioSkillService(AppSettings.Load());
+            var route = service.Preview(_documentTitle, _documentMarkdown, MemoryTerms());
+            if (route.StrongMatch && route.MatchedSkill is not null)
+            {
+                _skill = FolioSkillGuard.Apply(route.MatchedSkill).Skill;
+                SkillText.Text = $"Folio skill: {_skill.DisplayLabel}";
+            }
+            else
+            {
+                _skill = FolioSkillGuard.Apply(route.FallbackSkill).Skill;
+                SkillText.Text = route.MixedSubjects
+                    ? $"Folio skill: {_skill.DisplayLabel} (mixed subject — you can edit)"
+                    : $"Folio skill: {_skill.DisplayLabel} (fallback — you can edit)";
+            }
+        }
+        catch (Exception ex)
+        {
+            SkillText.Text = "Folio skill: unavailable (" + ex.Message + ")";
+        }
+
+        UpdateContextStatus();
+    }
+
+    private void Skill_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy)
+        {
+            return;
+        }
+
+        var service = new FolioSkillService(AppSettings.Load());
+        var dialog = new FolioSkillWindow(
+            service,
+            _documentTitle,
+            _documentMarkdown,
+            _skill,
+            allowGenerate: true,
+            extraTerms: MemoryTerms())
+        {
+            Owner = this,
+        };
+
+        if (dialog.ShowDialog() == true && dialog.ResultSkill is not null)
+        {
+            _skill = dialog.ResultSkill;
+            SkillText.Text = $"Folio skill: {_skill.DisplayLabel}";
+            StatusText.Text = "Folio skill saved. Ask a question when ready.";
+            UpdateContextStatus();
+        }
+    }
+
+    private void Quote_Click(object sender, RoutedEventArgs e)
+    {
+        string selected = CurrentSelection().Trim();
+        if (string.IsNullOrWhiteSpace(selected))
+        {
+            StatusText.Text = "Select a passage in the editor first, then Quote selection.";
+            return;
+        }
+
+        QuoteBox.Text = selected;
+        UpdateContextStatus();
+        StatusText.Text = "Quoted passage attached. Ask about that part of the document.";
+    }
+
+    private void ClearQuote_Click(object sender, RoutedEventArgs e)
+    {
+        QuoteBox.Clear();
+        UpdateContextStatus();
+    }
+
+    private void AppendTurn(RedTeamTurn turn)
+    {
+        var block = new Border
+        {
+            Margin = new Thickness(0, 0, 0, 12),
+            Padding = new Thickness(10),
+            Background = turn.Speaker switch
+            {
+                RedTeamSpeaker.User => new SolidColorBrush(Color.FromRgb(0xEE, 0xF5, 0xFF)),
+                RedTeamSpeaker.ModelA => new SolidColorBrush(Color.FromRgb(0xFF, 0xF8, 0xE7)),
+                _ => new SolidColorBrush(Color.FromRgb(0xE8, 0xF4, 0xFC)),
+            },
+            CornerRadius = new CornerRadius(4),
+        };
+
+        var stack = new StackPanel();
+        stack.Children.Add(new TextBlock
+        {
+            Text = $"{turn.Label} · {turn.At:HH:mm:ss}",
+            FontWeight = FontWeights.SemiBold,
+            Margin = new Thickness(0, 0, 0, 6),
+        });
+        stack.Children.Add(new TextBox
+        {
+            Text = turn.Text,
+            TextWrapping = TextWrapping.Wrap,
+            IsReadOnly = true,
+            BorderThickness = new Thickness(0),
+            Background = Brushes.Transparent,
+            Padding = new Thickness(0),
+        });
+        block.Child = stack;
+        TranscriptPanel.Children.Add(block);
+        TranscriptScroll.ScrollToEnd();
+    }
+
+    private async void Send_Click(object sender, RoutedEventArgs e)
+    {
+        (bool askA, bool askB) = AgentCombo.SelectedIndex switch
+        {
+            1 => (false, true),
+            2 => (true, true),
+            _ => (true, false),
+        };
+        await AskAsync(askA, askB);
+    }
+
+    private async void AskA_Click(object sender, RoutedEventArgs e) =>
+        await AskAsync(askA: true, askB: false);
+
+    private async void AskB_Click(object sender, RoutedEventArgs e) =>
+        await AskAsync(askA: false, askB: true);
+
+    private async void AskBoth_Click(object sender, RoutedEventArgs e) =>
+        await AskAsync(askA: true, askB: true);
+
+    private async Task AskAsync(bool askA, bool askB)
+    {
+        if (_busy)
+        {
+            return;
+        }
+
+        string message = (UserInput.Text ?? string.Empty).Trim();
+        if (DiscussService.IsQuestionEmpty(message))
+        {
+            StatusText.Text = ResearchModeInfo.EmptyFollowUpRefusal;
+            return;
+        }
+
+        var settings = AppSettings.Load();
+        if (askA && !settings.CanUseModelA())
+        {
+            StatusText.Text = "Configure an API key for Model A under Edit → Settings…";
+            return;
+        }
+
+        if (askB && !settings.CanUseModelB())
+        {
+            StatusText.Text = "Configure an API key for Model B under Edit → Settings…";
+            return;
+        }
+
+        ResolveCurrentDocument();
+        string? refuse = DiscussService.RefuseIfCannotDiscuss(_documentMarkdown);
+        if (refuse is not null)
+        {
+            StatusText.Text = refuse;
+            MessageBox.Show(this, refuse, "Folio", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        _busy = true;
+        SetBusyUi(true);
+        _cts = new CancellationTokenSource();
+
+        try
+        {
+            var packed = await BuildOptionalContextAsync(settings, _cts.Token);
+            _session ??= new DiscussService(
+                settings,
+                _documentTitle,
+                _documentMarkdown,
+                QuoteBox.Text,
+                packed.LibraryMarkdown,
+                packed.WebSearchMarkdown,
+                packed.MemoryMarkdown,
+                packed.GuidanceMarkdown,
+                _skill);
+
+            _session.UpdateDocument(_documentTitle, _documentMarkdown, QuoteBox.Text);
+            _session.UpdateAssistContext(
+                packed.LibraryMarkdown,
+                packed.WebSearchMarkdown,
+                packed.MemoryMarkdown,
+                packed.GuidanceMarkdown,
+                _skill);
+
+            _session.AddUserTurn(message);
+            AppendTurn(_session.Turns[^1]);
+            UserInput.Clear();
+
+            if (askA)
+            {
+                StatusText.Text = "Model A answering…";
+                var turn = await _session.AskModelAsync(RedTeamSpeaker.ModelA, message, _cts.Token);
+                AppendTurn(turn);
+                _lastAgentReply = turn.Text;
+            }
+
+            if (askB)
+            {
+                StatusText.Text = "Model B answering…";
+                var turn = await _session.AskModelAsync(RedTeamSpeaker.ModelB, message, _cts.Token);
+                AppendTurn(turn);
+                _lastAgentReply = turn.Text;
+            }
+
+            StatusText.Text = packed.StatusSummary + " Ready for another question.";
+            NotesButton.IsEnabled = _session.Turns.Count > 0;
+            SaveLibraryButton.IsEnabled = _session.Turns.Count > 0;
+            InsertButton.IsEnabled = !string.IsNullOrWhiteSpace(_lastAgentReply);
+        }
+        catch (OperationCanceledException)
+        {
+            StatusText.Text = "Cancelled.";
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = ex.Message;
+            MessageBox.Show(this, ex.Message, "Folio", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+        finally
+        {
+            _busy = false;
+            SetBusyUi(false);
+            _cts?.Dispose();
+            _cts = null;
+        }
+    }
+
+    private async Task<PackedPromptContext> BuildOptionalContextAsync(
+        AppSettings settings,
+        CancellationToken cancellationToken)
+    {
+        string? web = null;
+        var notes = new List<string>();
+        int max = settings.ClampMaxInputCharacters();
+        bool wantWeb = WebSearchCheck.IsChecked == true;
+
+        var assist = SessionAssistContext.Build(
+            settings,
+            _documentMarkdown,
+            _documentTitle + "\n\n" + _documentMarkdown,
+            _attachLibrary,
+            _attachProjectId,
+            _attachItemIds,
+            MemoryCheck.IsChecked == true,
+            GuidanceCheck.IsChecked == true,
+            wantWeb);
+        notes.AddRange(assist.Notes);
+
+        if (wantWeb)
+        {
+            StatusText.Text = "Running web search…";
+            var queries = WebSearchService.ParseQueries(SearchQueriesBox.Text);
+            if (queries.Count == 0)
+            {
+                queries = new[] { _documentTitle };
+            }
+
+            var kind = WebProviderCombo.SelectedItem is WebSearchProviderKind k
+                ? k
+                : WebSearchProviderKind.Both;
+            var search = new WebSearchService(settings);
+            var result = await search.SearchAsync(kind, queries, maxResultsPerQuery: 5, cancellationToken);
+            web = result.Markdown;
+            notes.Add(result.StatusSummary);
+            foreach (string warning in result.Warnings.Take(3))
+            {
+                notes.Add(warning);
+            }
+        }
+
+        var packed = PromptContextPacker.Pack(
+            _documentMarkdown,
+            assist.LibraryMarkdown,
+            web,
+            max,
+            assist.MemoryMarkdown,
+            assist.GuidanceMarkdown);
+        if (notes.Count > 0)
+        {
+            packed = packed with { StatusSummary = string.Join(" ", notes) + " " + packed.StatusSummary };
+        }
+
+        return packed;
+    }
+
+    private void Insert_Click(object sender, RoutedEventArgs e)
+    {
+        if (string.IsNullOrWhiteSpace(_lastAgentReply))
+        {
+            StatusText.Text = "Ask an agent first, then insert the reply.";
+            return;
+        }
+
+        _insertIntoCurrentTab(_lastAgentReply);
+        StatusText.Text = "Inserted the last reply into the current editor tab.";
+    }
+
+    private void Notes_Click(object sender, RoutedEventArgs e)
+    {
+        if (_session is null || _session.Turns.Count == 0)
+        {
+            StatusText.Text = "Ask a question before opening discussion notes.";
+            return;
+        }
+
+        _openNotesTab(_session.BuildNotesMarkdown());
+    }
+
+    private void SaveLibrary_Click(object sender, RoutedEventArgs e)
+    {
+        if (_session is null || _session.Turns.Count == 0)
+        {
+            StatusText.Text = "Ask a question before saving discussion notes.";
+            return;
+        }
+
+        var dialog = new SaveToLibraryDialog(
+            $"Discussion: {_documentTitle}",
+            _session.BuildNotesMarkdown(),
+            LibraryItemKind.Discuss,
+            preferredProjectId: _libraryPin?.ProjectId ?? _attachProjectId,
+            derivedFromItemIds: _libraryPin is null ? null : new[] { _libraryPin.ItemId },
+            createdBy: LibraryCreatedBy.Discuss)
+        {
+            Owner = this,
+        };
+
+        if (dialog.ShowDialog() == true)
+        {
+            StatusText.Text = $"Saved to library project \"{dialog.SavedProjectName}\".";
+        }
+    }
+
+    private void UserInput_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter && Keyboard.Modifiers != ModifierKeys.Shift)
+        {
+            e.Handled = true;
+            Send_Click(sender, e);
+        }
+    }
+
+    private void Close_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy && _cts is not null)
+        {
+            _cts.Cancel();
+            StatusText.Text = "Cancelling…";
+            return;
+        }
+
+        Close();
+    }
+
+    private void SetBusyUi(bool busy)
+    {
+        LibraryButton.IsEnabled = !busy;
+        LibraryItemButton.IsEnabled = !busy;
+        OpenTabButton.IsEnabled = !busy && SourceCombo.SelectedItem is SourceChoice { Kind: SourceKind.LibraryItem };
+        SkillButton.IsEnabled = !busy;
+        GuidanceCheck.IsEnabled = !busy;
+        MemoryCheck.IsEnabled = !busy;
+        WebSearchCheck.IsEnabled = !busy;
+        WebProviderCombo.IsEnabled = !busy && WebSearchCheck.IsChecked == true;
+        SearchQueriesBox.IsEnabled = !busy && WebSearchCheck.IsChecked == true;
+        SourceCombo.IsEnabled = !busy;
+        QuoteBox.IsEnabled = !busy;
+        QuoteButton.IsEnabled = !busy;
+        ClearQuoteButton.IsEnabled = !busy;
+        SetAskEnabled(!busy);
+        UserInput.IsEnabled = !busy;
+        AgentCombo.IsEnabled = !busy;
+        NotesButton.IsEnabled = !busy && _session is not null && _session.Turns.Count > 0;
+        SaveLibraryButton.IsEnabled = !busy && _session is not null && _session.Turns.Count > 0;
+        InsertButton.IsEnabled = !busy && !string.IsNullOrWhiteSpace(_lastAgentReply);
+        Cursor = busy ? Cursors.Wait : null;
+    }
+
+    private void SetAskEnabled(bool enabled)
+    {
+        var settings = AppSettings.Load();
+        SendButton.IsEnabled = enabled && (settings.CanUseModelA() || settings.CanUseModelB());
+        AskAButton.IsEnabled = enabled && settings.CanUseModelA();
+        AskBButton.IsEnabled = enabled && settings.CanUseModelB();
+        AskBothButton.IsEnabled = enabled && settings.CanRedTeam();
+    }
+
+    private enum SourceKind
+    {
+        CurrentTab,
+        OpenTab,
+        LibraryItem,
+    }
+
+    private sealed record SourceChoice(
+        string Label,
+        SourceKind Kind,
+        string? TabKey = null,
+        string? ProjectId = null,
+        string? ItemId = null);
+}

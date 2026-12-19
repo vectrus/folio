@@ -8,6 +8,7 @@ public enum LibraryItemKind
     Research,
     RedTeam,
     Summarize,
+    Discuss,
     Other,
 }
 

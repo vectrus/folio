@@ -67,6 +67,9 @@ Mark each row Pass / Fail. Stop on unexpected crash.
 | 30 | Research → Synthesis draft… with a document or brief; Save only if you choose | Draft has provenance and open questions. B verification runs. Library is unchanged until Save | |
 | 31 | Research → Research document… and Red-team… and Summarize… | Existing Research, Red-team, and Summarize still work. Moral stays on | |
 | 32 | Check the main toolbar and top menus | File stays short. Research, Library, and Tools hold grouped commands. Toolbar icons and labels are visible | |
+| 33 | Open research notes, then Discuss. Do not type a question | Discuss opens. No model call. The notes tab stays editable | |
+| 34 | Select a passage in the notes, Quote selection, Ask A or Ask B | The agent answers that part. Empty Send says `Type a research question or instruction first.` | |
+| 35 | Library → Discuss on a stored item, or Discuss an imported tab | The chosen document is the source. Open as tab keeps it editable | |
 
 ## Sign-off
 

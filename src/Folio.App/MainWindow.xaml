@@ -50,6 +50,8 @@
                         <MenuItem Header="_Synthesis draft..." Click="SynthesisMenuItem_Click" />
                         <Separator />
                         <MenuItem Header="S_ummarize..." Click="SummarizeMenuItem_Click" />
+                        <Separator />
+                        <MenuItem Header="_Discuss document..." Click="DiscussMenuItem_Click" />
                     </MenuItem>
                     <MenuItem Header="_Library">
                         <MenuItem Header="_Library..." Click="LibraryMenuItem_Click" />
@@ -119,6 +121,12 @@
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Style="{StaticResource FolioToolbarIcon}" Text="&#xE8A5;" />
                                 <TextBlock Text="Summarize" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Button Style="{StaticResource FolioToolbarButton}" Click="DiscussMenuItem_Click" ToolTip="Discuss document with Model A or Model B">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Style="{StaticResource FolioToolbarIcon}" Text="&#xE8BD;" />
+                                <TextBlock Text="Discuss" VerticalAlignment="Center" />
                             </StackPanel>
                         </Button>
                         <Border Style="{StaticResource FolioToolbarSeparator}" />
@@ -215,7 +223,7 @@
                     <TextBlock Style="{StaticResource MutedText}"
                                HorizontalAlignment="Center"
                                Margin="0,22,0,0"
-                               Text="Library · Memory · Guidance · Research · Red-team · Gap map · Summarize" />
+                               Text="Library · Memory · Guidance · Research · Red-team · Gap map · Summarize · Discuss" />
                 </StackPanel>
             </Grid>
         </Grid>

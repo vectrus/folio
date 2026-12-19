@@ -22,10 +22,12 @@ public partial class RedTeamWindow : Window
     private IReadOnlyList<string> _derivedFromItemIds = Array.Empty<string>();
     private FolioSkill? _skill;
     private bool _skillReady;
+    private bool _uiReady;
 
     public RedTeamWindow(string documentTitle, string documentMarkdown, Action<string> openNotesTab)
     {
         InitializeComponent();
+        _uiReady = true;
         _documentTitle = documentTitle;
         _documentMarkdown = documentMarkdown;
         _openNotesTab = openNotesTab;
@@ -100,6 +102,11 @@ public partial class RedTeamWindow : Window
 
     private void WebSearch_Changed(object sender, RoutedEventArgs e)
     {
+        if (!_uiReady)
+        {
+            return;
+        }
+
         var settings = AppSettings.Load();
         bool want = WebSearchCheck.IsChecked == true;
         if (want && !settings.CanWebSearch())
@@ -147,6 +154,11 @@ public partial class RedTeamWindow : Window
 
     private void Assist_Changed(object sender, RoutedEventArgs e)
     {
+        if (!_uiReady)
+        {
+            return;
+        }
+
         if (_session is null && !_skillReady)
         {
             ResolveSkillPreview();
@@ -157,6 +169,11 @@ public partial class RedTeamWindow : Window
 
     private void UpdateContextStatus()
     {
+        if (!_uiReady || ContextStatusText is null)
+        {
+            return;
+        }
+
         var parts = new List<string>();
         parts.Add("Moral");
         if (GuidanceCheck.IsChecked == true)

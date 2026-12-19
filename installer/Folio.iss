@@ -16,7 +16,7 @@
 ;   2. ISCC installer\Folio.iss
 
 #define MyAppName "Folio"
-#define MyAppVersion "1.1.0"
+#define MyAppVersion "1.1.1"
 #define MyAppPublisher "Folio"
 #define MyAppExeName "Folio.exe"
 #define MyPublishDir "..\publish\win-x64"
