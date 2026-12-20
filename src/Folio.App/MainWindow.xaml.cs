@@ -142,7 +142,14 @@ public partial class MainWindow : Window
         DocumentIngestResult result;
         try
         {
-            result = await DocumentIngestService.IngestAsync(path);
+            result = await ImportProgressWindow.RunAsync(
+                this,
+                $"Importing {Path.GetFileName(path)}",
+                (progress, ct) => DocumentIngestService.IngestAsync(path, progress, ct));
+        }
+        catch (OperationCanceledException)
+        {
+            return;
         }
         catch (Exception ex)
         {

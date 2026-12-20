@@ -124,6 +124,36 @@ public class OllamaVisionEngineTests
         }
     }
 
+    private sealed class Collector : IProgress<ImportProgress>
+    {
+        public List<ImportProgress> Items { get; } = new();
+
+        public void Report(ImportProgress value) => Items.Add(value);
+    }
+
+    [Fact]
+    public async Task Ocr_ReportsPageProgress()
+    {
+        var handler = new FakeOllama(Tags, _ => Reply("text"));
+        var seen = new Collector();
+        var engine = new OllamaVisionEngine(null, "qwen2.5vl:7b", null, handler, TwoPages()) { Progress = seen };
+
+        OcrOutcome outcome = await engine.OcrAsync("scan.pdf");
+        Directory.Delete(outcome.WorkDirectory!, recursive: true);
+
+        Assert.Contains(seen.Items, p => p.Message.Contains("Reading page 1 of 2", StringComparison.Ordinal) && p.Fraction == 0);
+        Assert.Contains(seen.Items, p => p.Message.Contains("Reading page 2 of 2", StringComparison.Ordinal) && p.Fraction == 0.5);
+        Assert.Equal(1.0, seen.Items[^1].Fraction);
+    }
+
+    [Fact]
+    public void RemainingTime_IsEmptyUntilAPageIsDone_ThenEstimates()
+    {
+        Assert.Equal(string.Empty, ProgressText.Remaining(TimeSpan.FromMinutes(1), 0, 10));
+        Assert.Contains("about 9 min left", ProgressText.Remaining(TimeSpan.FromMinutes(1), 1, 10), StringComparison.Ordinal);
+        Assert.Contains("under 2 min", ProgressText.Remaining(TimeSpan.FromSeconds(30), 9, 10), StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Ocr_Fails_WithPageNumber_WhenOllamaErrors()
     {

@@ -33,7 +33,8 @@ public partial class ImportUrlDialog : Window
 
         _busy = true;
         ImportButton.IsEnabled = false;
-        StatusText.Text = "Fetching…";
+        StatusText.Text = "Fetching and reading the page… still working.";
+        BusyBar.Visibility = Visibility.Visible;
         Cursor = System.Windows.Input.Cursors.Wait;
 
         try
@@ -68,6 +69,7 @@ public partial class ImportUrlDialog : Window
         {
             _busy = false;
             ImportButton.IsEnabled = true;
+            BusyBar.Visibility = Visibility.Collapsed;
             Cursor = null;
         }
     }

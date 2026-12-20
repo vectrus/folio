@@ -38,7 +38,7 @@ public sealed class NoOcrEngine : IPdfOcrEngine
 /// quality depends on the Tesseract language data you installed (use tessdata_best).
 /// See docs/OCR-SETUP.md.
 /// </summary>
-public sealed class OcrmypdfEngine : IPdfOcrEngine
+public sealed class OcrmypdfEngine : IPdfOcrEngine, IOcrProgressSource
 {
     public const string DefaultLanguages = "nld+eng";
 
@@ -67,6 +67,8 @@ public sealed class OcrmypdfEngine : IPdfOcrEngine
     public bool IsAvailable => _exePath is not null;
 
     public string Name => "OCRmyPDF";
+
+    public IProgress<ImportProgress>? Progress { get; set; }
 
     public string? ExecutablePath => _exePath;
 
@@ -132,6 +134,8 @@ public sealed class OcrmypdfEngine : IPdfOcrEngine
         string workDir = Path.Combine(Path.GetTempPath(), "Folio", "ocr", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(workDir);
         string output = Path.Combine(workDir, "ocr.pdf");
+        Progress?.Report(new ImportProgress(
+            "Recognising text with OCRmyPDF (Tesseract). Large scans can take many minutes; this window stays open until it is done."));
 
         var psi = new ProcessStartInfo(_exePath)
         {

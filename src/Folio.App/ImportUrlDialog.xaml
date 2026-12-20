@@ -31,6 +31,14 @@
                    Foreground="#666"
                    VerticalAlignment="Top" />
 
+        <ProgressBar x:Name="BusyBar"
+                     Grid.Row="2"
+                     Height="8"
+                     IsIndeterminate="True"
+                     Visibility="Collapsed"
+                     VerticalAlignment="Bottom"
+                     Margin="0,0,0,6" />
+
         <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right">
             <Button x:Name="ImportButton"
                     Content="Import"

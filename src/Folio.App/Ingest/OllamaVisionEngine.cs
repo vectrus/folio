@@ -13,8 +13,10 @@ namespace Folio.App.Ingest;
 /// the machine. A vision model can invent or "fix" text, so the output is labelled and must be checked
 /// against the original. See docs/OCR-SETUP.md.
 /// </summary>
-public sealed class OllamaVisionEngine : IPdfOcrEngine
+public sealed class OllamaVisionEngine : IPdfOcrEngine, IOcrProgressSource
 {
+    public IProgress<ImportProgress>? Progress { get; set; }
+
     public const string DefaultUrl = "http://localhost:11434";
     public const string DefaultModel = "qwen2.5vl:7b";
 
@@ -216,6 +218,7 @@ public sealed class OllamaVisionEngine : IPdfOcrEngine
 
         try
         {
+            Progress?.Report(new ImportProgress("Rendering the PDF pages to images…"));
             IReadOnlyList<string> pages = _renderer is not null
                 ? await _renderer(pdfPath, imageDir, cancellationToken)
                 : await RenderWithGhostscriptAsync(pdfPath, imageDir, cancellationToken);
@@ -226,8 +229,13 @@ public sealed class OllamaVisionEngine : IPdfOcrEngine
             }
 
             var markdown = new StringBuilder();
+            var clock = Stopwatch.StartNew();
             for (int i = 0; i < pages.Count; i++)
             {
+                Progress?.Report(new ImportProgress(
+                    $"Reading page {i + 1} of {pages.Count} with {_model} on your GPU" +
+                    ProgressText.Remaining(clock.Elapsed, i, pages.Count) + "…",
+                    (double)i / pages.Count));
                 string text;
                 try
                 {
@@ -258,6 +266,7 @@ public sealed class OllamaVisionEngine : IPdfOcrEngine
                 }
             }
 
+            Progress?.Report(new ImportProgress("All pages read. Finishing…", 1.0));
             string mdPath = Path.Combine(workDir, "ocr.md");
             await File.WriteAllTextAsync(mdPath, markdown.ToString(), Encoding.UTF8, cancellationToken);
             return new OcrOutcome(true, null, null, mdPath, workDir, Name);

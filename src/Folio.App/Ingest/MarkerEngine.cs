@@ -11,7 +11,7 @@ namespace Folio.App.Ingest;
 /// large models. Marker has commercial-use licence conditions; check them if you use it for work.
 /// See docs/OCR-SETUP.md.
 /// </summary>
-public sealed class MarkerEngine : IPdfOcrEngine
+public sealed class MarkerEngine : IPdfOcrEngine, IOcrProgressSource
 {
     private static readonly TimeSpan Timeout = TimeSpan.FromMinutes(90);
 
@@ -33,6 +33,8 @@ public sealed class MarkerEngine : IPdfOcrEngine
     public string Name => "Marker (Surya)";
 
     public string? ExecutablePath => _exePath;
+
+    public IProgress<ImportProgress>? Progress { get; set; }
 
     public static string? FindExecutable(string? configured) =>
         ToolLocator.Find(configured, "FOLIO_MARKER", "marker_single");
@@ -73,6 +75,8 @@ public sealed class MarkerEngine : IPdfOcrEngine
 
         string workDir = Path.Combine(Path.GetTempPath(), "Folio", "marker", Guid.NewGuid().ToString("N"));
         string outDir = Path.Combine(workDir, "out");
+        Progress?.Report(new ImportProgress(
+            "Reading the document with Marker (Surya). The first run downloads models and large files take a long time; this window stays open until it is done."));
         Directory.CreateDirectory(outDir);
 
         var psi = new ProcessStartInfo(_exePath)
@@ -175,10 +179,29 @@ public sealed class MarkerEngine : IPdfOcrEngine
 }
 
 /// <summary>Tries the first available engine; if it is missing or fails, tries the second.</summary>
-public sealed class FallbackOcrEngine : IPdfOcrEngine
+public sealed class FallbackOcrEngine : IPdfOcrEngine, IOcrProgressSource
 {
     private readonly IPdfOcrEngine _first;
     private readonly IPdfOcrEngine _second;
+    private IProgress<ImportProgress>? _progress;
+
+    public IProgress<ImportProgress>? Progress
+    {
+        get => _progress;
+        set
+        {
+            _progress = value;
+            if (_first is IOcrProgressSource a)
+            {
+                a.Progress = value;
+            }
+
+            if (_second is IOcrProgressSource b)
+            {
+                b.Progress = value;
+            }
+        }
+    }
 
     public FallbackOcrEngine(IPdfOcrEngine first, IPdfOcrEngine second)
     {
@@ -202,6 +225,7 @@ public sealed class FallbackOcrEngine : IPdfOcrEngine
             }
 
             firstError = $"{_first.Name}: {first.Error}";
+            _progress?.Report(new ImportProgress($"{_first.Name} did not work; trying {_second.Name} instead…"));
         }
 
         if (!_second.IsAvailable)

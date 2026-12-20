@@ -236,7 +236,10 @@ public partial class LibraryWindow : Window
         {
             try
             {
-                var result = await DocumentIngestService.IngestAsync(path);
+                var result = await ImportProgressWindow.RunAsync(
+                    this,
+                    $"Adding {Path.GetFileName(path)}",
+                    (progress, ct) => DocumentIngestService.IngestAsync(path, progress, ct));
                 if (!result.Success || string.IsNullOrWhiteSpace(result.Markdown))
                 {
                     errors.Add($"{Path.GetFileName(path)}: {result.ErrorMessage ?? "ingest failed"}");
@@ -252,6 +255,10 @@ public partial class LibraryWindow : Window
                     sourceHint: path,
                     createdBy: LibraryCreatedBy.Ingest);
                 added++;
+            }
+            catch (OperationCanceledException)
+            {
+                errors.Add($"{Path.GetFileName(path)}: cancelled");
             }
             catch (Exception ex)
             {

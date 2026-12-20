@@ -17,12 +17,27 @@ public static class DocumentIngestService
         CancellationToken cancellationToken = default) =>
         IngestAsync(path, ocr: null, cancellationToken);
 
+    public static Task<DocumentIngestResult> IngestAsync(
+        string path,
+        IPdfOcrEngine? ocr,
+        CancellationToken cancellationToken = default) =>
+        IngestAsync(path, ocr, progress: null, cancellationToken);
+
+    /// <summary>Import with progress reports (checking, analysing, the OCR engine's own steps).</summary>
+    public static Task<DocumentIngestResult> IngestAsync(
+        string path,
+        IProgress<ImportProgress>? progress,
+        CancellationToken cancellationToken = default) =>
+        IngestAsync(path, ocr: null, progress, cancellationToken);
+
     public static async Task<DocumentIngestResult> IngestAsync(
         string path,
         IPdfOcrEngine? ocr,
+        IProgress<ImportProgress>? progress,
         CancellationToken cancellationToken = default)
     {
         string fileName = Path.GetFileName(path);
+        progress?.Report(new ImportProgress($"Checking {fileName}…"));
         SourceKind kind = DocumentCapabilityGate.Classify(path);
 
         CapabilityCheckResult gate = await DocumentCapabilityGate.CheckAsync(path, cancellationToken);
@@ -38,7 +53,12 @@ public static class DocumentIngestService
                 if (kind == SourceKind.Pdf &&
                     string.Equals(gate.Message, DocumentCapabilityGate.PdfNoTextLayerMessage, StringComparison.Ordinal))
                 {
+                    progress?.Report(new ImportProgress("This PDF is a scan. Analysing it to choose the best OCR settings…"));
                     (IPdfOcrEngine engine, string? planSummary) = await Task.Run(() => ResolveEngine(path, ocr), cancellationToken);
+                    if (engine is IOcrProgressSource source)
+                    {
+                        source.Progress = progress;
+                    }
                     if (!engine.IsAvailable)
                     {
                         return DocumentIngestResult.Fail(gate.SourceKind, gate.Message, fileName);
@@ -81,11 +101,12 @@ public static class DocumentIngestService
                 }
             }
 
+            progress?.Report(new ImportProgress("Reading the recognised text…"));
             string markdown = ocrMarkdown ?? kind switch
             {
                 SourceKind.Markdown => await MarkdownFileReader.ReadAsync(path, cancellationToken),
                 SourceKind.Docx => await DocxTextExtractor.ExtractAsync(path, cancellationToken),
-                SourceKind.Pdf => PdfTextExtractor.Extract(textPath),
+                SourceKind.Pdf => await Task.Run(() => PdfTextExtractor.Extract(textPath), cancellationToken),
                 _ => throw new InvalidOperationException($"Unexpected source kind: {kind}"),
             };
 
