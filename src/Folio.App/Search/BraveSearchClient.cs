@@ -5,6 +5,8 @@ namespace Folio.App.Search;
 
 public sealed class BraveSearchClient : IWebSearchProvider, IDisposable
 {
+    private static readonly HttpClient SharedHttpClient = new() { Timeout = TimeSpan.FromSeconds(45) };
+
     private readonly HttpClient _http;
     private readonly string _apiKey;
     private readonly bool _ownsClient;
@@ -19,8 +21,8 @@ public sealed class BraveSearchClient : IWebSearchProvider, IDisposable
 
         if (httpClient is null)
         {
-            _http = new HttpClient { Timeout = TimeSpan.FromSeconds(45) };
-            _ownsClient = true;
+            _http = SharedHttpClient;
+            _ownsClient = false;
         }
         else
         {
@@ -47,11 +49,16 @@ public sealed class BraveSearchClient : IWebSearchProvider, IDisposable
             Uri.EscapeDataString(query.Trim()) +
             "&count=" + count;
 
-        using var request = new HttpRequestMessage(HttpMethod.Get, url);
-        request.Headers.TryAddWithoutValidation("Accept", "application/json");
-        request.Headers.TryAddWithoutValidation("X-Subscription-Token", _apiKey);
-
-        using HttpResponseMessage response = await _http.SendAsync(request, cancellationToken);
+        using HttpResponseMessage response = await SearchHttpRetry.SendAsync(
+            _http,
+            () =>
+            {
+                var request = new HttpRequestMessage(HttpMethod.Get, url);
+                request.Headers.TryAddWithoutValidation("Accept", "application/json");
+                request.Headers.TryAddWithoutValidation("X-Subscription-Token", _apiKey);
+                return request;
+            },
+            cancellationToken);
         string body = await response.Content.ReadAsStringAsync(cancellationToken);
         if (!response.IsSuccessStatusCode)
         {

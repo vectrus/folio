@@ -19,12 +19,16 @@ public sealed class LibraryStore
     };
 
     private readonly string _root;
+    private readonly object _lock;
 
     public LibraryStore(string? libraryRoot = null)
     {
         _root = string.IsNullOrWhiteSpace(libraryRoot)
             ? AppSettings.EffectiveLibraryRoot(AppSettings.Load().LibraryRootPath)
             : libraryRoot.Trim();
+        // Other LibraryStore/GeometricMemoryStore instances may be constructed against this same root
+        // concurrently, so the index load-mutate-save sequence needs a lock shared by root, not per-instance.
+        _lock = LibraryRootLocks.GetLock(_root);
     }
 
     public string Root => _root;
@@ -37,10 +41,13 @@ public sealed class LibraryStore
 
     public void EnsureInitialized()
     {
-        Directory.CreateDirectory(ProjectsDirectory);
-        if (!File.Exists(IndexPath))
+        lock (_lock)
         {
-            SaveIndex(new LibraryIndex());
+            Directory.CreateDirectory(ProjectsDirectory);
+            if (!File.Exists(IndexPath))
+            {
+                SaveIndex(new LibraryIndex());
+            }
         }
 
         TrySyncGuidance(() => GlobalGuidanceStore.ForLibrary(this).EnsureDefaults());
@@ -49,26 +56,30 @@ public sealed class LibraryStore
     public IReadOnlyList<LibraryProject> ListProjects()
     {
         EnsureInitialized();
-        var index = LoadIndex();
-        var projects = new List<LibraryProject>();
-        var changed = false;
-
-        foreach (string id in index.ProjectIds.ToList())
+        List<LibraryProject> projects;
+        lock (_lock)
         {
-            var project = TryLoadProject(id);
-            if (project is null)
+            var index = LoadIndex();
+            projects = new List<LibraryProject>();
+            var changed = false;
+
+            foreach (string id in index.ProjectIds.ToList())
             {
-                index.ProjectIds.Remove(id);
-                changed = true;
-                continue;
+                var project = TryLoadProject(id);
+                if (project is null)
+                {
+                    index.ProjectIds.Remove(id);
+                    changed = true;
+                    continue;
+                }
+
+                projects.Add(project);
             }
 
-            projects.Add(project);
-        }
-
-        if (changed)
-        {
-            SaveIndex(index);
+            if (changed)
+            {
+                SaveIndex(index);
+            }
         }
 
         return projects.OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase).ToList();
@@ -108,11 +119,14 @@ public sealed class LibraryStore
         });
         SyncAgentManifest(project);
 
-        var index = LoadIndex();
-        if (!index.ProjectIds.Contains(project.Id, StringComparer.OrdinalIgnoreCase))
+        lock (_lock)
         {
-            index.ProjectIds.Add(project.Id);
-            SaveIndex(index);
+            var index = LoadIndex();
+            if (!index.ProjectIds.Contains(project.Id, StringComparer.OrdinalIgnoreCase))
+            {
+                index.ProjectIds.Add(project.Id);
+                SaveIndex(index);
+            }
         }
 
         return project;
@@ -197,9 +211,13 @@ public sealed class LibraryStore
             Directory.Delete(dir, recursive: true);
         }
 
-        var index = LoadIndex();
-        index.ProjectIds.RemoveAll(id => string.Equals(id, projectId, StringComparison.OrdinalIgnoreCase));
-        SaveIndex(index);
+        lock (_lock)
+        {
+            var index = LoadIndex();
+            index.ProjectIds.RemoveAll(id => string.Equals(id, projectId, StringComparison.OrdinalIgnoreCase));
+            SaveIndex(index);
+        }
+
         TrySyncMemory(() => GeometricMemoryStore.ForLibrary(this).RemoveProject(projectId));
     }
 

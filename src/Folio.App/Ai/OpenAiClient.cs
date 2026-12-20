@@ -7,6 +7,8 @@ namespace Folio.App.Ai;
 
 public sealed class OpenAiClient : IAiClient
 {
+    private static readonly HttpClient SharedHttpClient = new() { Timeout = TimeSpan.FromMinutes(10) };
+
     private readonly HttpClient _http;
     private readonly string _apiKey;
     private readonly string _model;
@@ -24,7 +26,7 @@ public sealed class OpenAiClient : IAiClient
         _model = string.IsNullOrWhiteSpace(model) ? AppSettings.DefaultOpenAiModel : model.Trim();
         _maxOutputTokens = AiModelLimits.ClampOutputTokens(AiProvider.OpenAi, _model, maxOutputTokens);
         _maxContinuations = Math.Clamp(maxContinuations, 0, 20);
-        _http = httpClient ?? new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
+        _http = httpClient ?? SharedHttpClient;
     }
 
     public async Task TestConnectionAsync(CancellationToken cancellationToken = default)
@@ -141,35 +143,7 @@ public sealed class OpenAiClient : IAiClient
             payload["temperature"] = 0.2;
         }
 
-        using var request = new HttpRequestMessage(HttpMethod.Post, "https://api.openai.com/v1/chat/completions");
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _apiKey);
-        request.Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
-
-        using var response = await _http.SendAsync(request, cancellationToken);
-        string body = await response.Content.ReadAsStringAsync(cancellationToken);
-
-        if (!response.IsSuccessStatusCode)
-        {
-            // Retry once with classic max_tokens if the API rejects max_completion_tokens.
-            if ((int)response.StatusCode == 400 && body.Contains("max_completion_tokens", StringComparison.OrdinalIgnoreCase))
-            {
-                payload.Remove("max_completion_tokens");
-                payload["max_tokens"] = _maxOutputTokens;
-                using var retry = new HttpRequestMessage(HttpMethod.Post, "https://api.openai.com/v1/chat/completions");
-                retry.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _apiKey);
-                retry.Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
-                using var retryResponse = await _http.SendAsync(retry, cancellationToken);
-                body = await retryResponse.Content.ReadAsStringAsync(cancellationToken);
-                if (!retryResponse.IsSuccessStatusCode)
-                {
-                    throw new InvalidOperationException(DescribeError(retryResponse.StatusCode, body));
-                }
-            }
-            else
-            {
-                throw new InvalidOperationException(DescribeError(response.StatusCode, body));
-            }
-        }
+        string body = await SendChatCompletionAsync(payload, cancellationToken);
 
         using var doc = JsonDocument.Parse(body);
         var choice = doc.RootElement.GetProperty("choices")[0];
@@ -180,6 +154,67 @@ public sealed class OpenAiClient : IAiClient
         bool truncated = string.Equals(finish, "length", StringComparison.OrdinalIgnoreCase);
 
         return (text ?? string.Empty, truncated);
+    }
+
+    private async Task<string> SendChatCompletionAsync(Dictionary<string, object?> payload, CancellationToken cancellationToken)
+    {
+        const int maxAttempts = 4;
+        bool triedMaxTokensFallback = false;
+        for (int attempt = 1; ; )
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, "https://api.openai.com/v1/chat/completions");
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _apiKey);
+            request.Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
+
+            using var response = await _http.SendAsync(request, cancellationToken);
+            string body = await response.Content.ReadAsStringAsync(cancellationToken);
+            if (response.IsSuccessStatusCode)
+            {
+                return body;
+            }
+
+            // Retry once with classic max_tokens if the API rejects max_completion_tokens.
+            if (!triedMaxTokensFallback && (int)response.StatusCode == 400 &&
+                body.Contains("max_completion_tokens", StringComparison.OrdinalIgnoreCase))
+            {
+                triedMaxTokensFallback = true;
+                payload.Remove("max_completion_tokens");
+                payload["max_tokens"] = _maxOutputTokens;
+                continue;
+            }
+
+            bool transient = (int)response.StatusCode == 429 || (int)response.StatusCode >= 500;
+            if (!transient || attempt >= maxAttempts)
+            {
+                throw new InvalidOperationException(DescribeError(response.StatusCode, body));
+            }
+
+            await Task.Delay(GetRetryDelay(response, attempt), cancellationToken);
+            attempt++;
+        }
+    }
+
+    private static TimeSpan GetRetryDelay(HttpResponseMessage response, int attempt)
+    {
+        if (response.StatusCode == System.Net.HttpStatusCode.TooManyRequests &&
+            response.Headers.RetryAfter is { } retryAfter)
+        {
+            if (retryAfter.Delta is { } delta)
+            {
+                return delta;
+            }
+
+            if (retryAfter.Date is { } date)
+            {
+                TimeSpan wait = date - DateTimeOffset.UtcNow;
+                if (wait > TimeSpan.Zero)
+                {
+                    return wait;
+                }
+            }
+        }
+
+        return TimeSpan.FromSeconds(Math.Pow(2, attempt - 1));
     }
 
     private static string TakeTail(string text, int maxChars)

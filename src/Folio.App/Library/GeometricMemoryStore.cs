@@ -22,13 +22,16 @@ public sealed class GeometricMemoryStore
     };
 
     private readonly string _libraryRoot;
-    private readonly object _gate = new();
+    private readonly object _gate;
 
     public GeometricMemoryStore(string libraryRoot)
     {
         _libraryRoot = string.IsNullOrWhiteSpace(libraryRoot)
             ? throw new ArgumentException("Library root is required.", nameof(libraryRoot))
             : libraryRoot.Trim();
+        // Separate instances constructed against the same root (ForLibrary is called fresh at nearly
+        // every call site) must share one lock, or they can interleave read-modify-write on memory.json.
+        _gate = LibraryRootLocks.GetLock(_libraryRoot);
     }
 
     public string LibraryRoot => _libraryRoot;

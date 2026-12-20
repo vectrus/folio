@@ -7,6 +7,8 @@ namespace Folio.App.Search;
 
 public sealed class TavilySearchClient : IWebSearchProvider, IDisposable
 {
+    private static readonly HttpClient SharedHttpClient = new() { Timeout = TimeSpan.FromSeconds(45) };
+
     private readonly HttpClient _http;
     private readonly string _apiKey;
     private readonly bool _ownsClient;
@@ -21,8 +23,8 @@ public sealed class TavilySearchClient : IWebSearchProvider, IDisposable
 
         if (httpClient is null)
         {
-            _http = new HttpClient { Timeout = TimeSpan.FromSeconds(45) };
-            _ownsClient = true;
+            _http = SharedHttpClient;
+            _ownsClient = false;
         }
         else
         {
@@ -44,9 +46,6 @@ public sealed class TavilySearchClient : IWebSearchProvider, IDisposable
         }
 
         int count = Math.Clamp(maxResults, 1, 10);
-        using var request = new HttpRequestMessage(HttpMethod.Post, "https://api.tavily.com/search");
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _apiKey);
-
         var payload = new
         {
             api_key = _apiKey,
@@ -55,13 +54,18 @@ public sealed class TavilySearchClient : IWebSearchProvider, IDisposable
             include_answer = false,
             search_depth = "basic",
         };
+        string payloadJson = JsonSerializer.Serialize(payload);
 
-        request.Content = new StringContent(
-            JsonSerializer.Serialize(payload),
-            Encoding.UTF8,
-            "application/json");
-
-        using HttpResponseMessage response = await _http.SendAsync(request, cancellationToken);
+        using HttpResponseMessage response = await SearchHttpRetry.SendAsync(
+            _http,
+            () =>
+            {
+                var request = new HttpRequestMessage(HttpMethod.Post, "https://api.tavily.com/search");
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _apiKey);
+                request.Content = new StringContent(payloadJson, Encoding.UTF8, "application/json");
+                return request;
+            },
+            cancellationToken);
         string body = await response.Content.ReadAsStringAsync(cancellationToken);
         if (!response.IsSuccessStatusCode)
         {

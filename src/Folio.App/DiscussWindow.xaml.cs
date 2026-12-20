@@ -586,7 +586,22 @@ public partial class DiscussWindow : Window
 
         try
         {
-            var packed = await BuildOptionalContextAsync(settings, _cts.Token);
+            var packed = await RoundContextBuilder.BuildAsync(
+                settings,
+                _documentTitle,
+                _documentMarkdown,
+                _attachLibrary,
+                _attachProjectId,
+                _attachItemIds,
+                MemoryCheck.IsChecked == true,
+                GuidanceCheck.IsChecked == true,
+                WebSearchCheck.IsChecked == true,
+                SearchQueriesBox.Text,
+                WebProviderCombo.SelectedItem is WebSearchProviderKind webProviderKind
+                    ? webProviderKind
+                    : WebSearchProviderKind.Both,
+                _cts.Token,
+                onStatus: status => StatusText.Text = status);
             _session ??= new DiscussService(
                 settings,
                 _documentTitle,
@@ -647,64 +662,6 @@ public partial class DiscussWindow : Window
             _cts?.Dispose();
             _cts = null;
         }
-    }
-
-    private async Task<PackedPromptContext> BuildOptionalContextAsync(
-        AppSettings settings,
-        CancellationToken cancellationToken)
-    {
-        string? web = null;
-        var notes = new List<string>();
-        int max = settings.ClampMaxInputCharacters();
-        bool wantWeb = WebSearchCheck.IsChecked == true;
-
-        var assist = SessionAssistContext.Build(
-            settings,
-            _documentMarkdown,
-            _documentTitle + "\n\n" + _documentMarkdown,
-            _attachLibrary,
-            _attachProjectId,
-            _attachItemIds,
-            MemoryCheck.IsChecked == true,
-            GuidanceCheck.IsChecked == true,
-            wantWeb);
-        notes.AddRange(assist.Notes);
-
-        if (wantWeb)
-        {
-            StatusText.Text = "Running web search…";
-            var queries = WebSearchService.ParseQueries(SearchQueriesBox.Text);
-            if (queries.Count == 0)
-            {
-                queries = new[] { _documentTitle };
-            }
-
-            var kind = WebProviderCombo.SelectedItem is WebSearchProviderKind k
-                ? k
-                : WebSearchProviderKind.Both;
-            var search = new WebSearchService(settings);
-            var result = await search.SearchAsync(kind, queries, maxResultsPerQuery: 5, cancellationToken);
-            web = result.Markdown;
-            notes.Add(result.StatusSummary);
-            foreach (string warning in result.Warnings.Take(3))
-            {
-                notes.Add(warning);
-            }
-        }
-
-        var packed = PromptContextPacker.Pack(
-            _documentMarkdown,
-            assist.LibraryMarkdown,
-            web,
-            max,
-            assist.MemoryMarkdown,
-            assist.GuidanceMarkdown);
-        if (notes.Count > 0)
-        {
-            packed = packed with { StatusSummary = string.Join(" ", notes) + " " + packed.StatusSummary };
-        }
-
-        return packed;
     }
 
     private void Insert_Click(object sender, RoutedEventArgs e)

@@ -15,11 +15,20 @@ public static class CrashLog
         "Folio",
         "crash.log");
 
+    private const long MaxLogBytes = 5 * 1024 * 1024;
+
     public static void Write(string context, Exception ex)
     {
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(LogPath)!);
+
+            var file = new FileInfo(LogPath);
+            if (file.Exists && file.Length > MaxLogBytes)
+            {
+                File.Move(LogPath, LogPath + ".old", overwrite: true);
+            }
+
             string entry = $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {context}{Environment.NewLine}{ex}{Environment.NewLine}{new string('-', 80)}{Environment.NewLine}";
             File.AppendAllText(LogPath, entry);
         }

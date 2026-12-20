@@ -1,4 +1,5 @@
 using System.IO;
+using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Text;
@@ -47,6 +48,11 @@ public sealed class WebPageFetcher : IWebPageFetcher, IDisposable
         if (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)
         {
             return WebPageFetchResult.Fail($"Unsupported URL scheme \"{uri.Scheme}\".");
+        }
+
+        if (IsLocalOrPrivateIpLiteral(uri))
+        {
+            return WebPageFetchResult.Fail("Refusing to fetch a local/internal network address.");
         }
 
         try
@@ -103,6 +109,35 @@ public sealed class WebPageFetcher : IWebPageFetcher, IDisposable
         {
             return WebPageFetchResult.Fail($"Could not read local file:\n{ex.Message}");
         }
+    }
+
+    private static bool IsLocalOrPrivateIpLiteral(Uri uri)
+    {
+        if (!IPAddress.TryParse(uri.Host, out IPAddress? ip))
+        {
+            return false;
+        }
+
+        if (IPAddress.IsLoopback(ip))
+        {
+            return true;
+        }
+
+        byte[] bytes = ip.GetAddressBytes();
+        if (ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork)
+        {
+            return bytes[0] == 10
+                   || (bytes[0] == 172 && bytes[1] >= 16 && bytes[1] <= 31)
+                   || (bytes[0] == 192 && bytes[1] == 168)
+                   || (bytes[0] == 169 && bytes[1] == 254);
+        }
+
+        if (ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6)
+        {
+            return (bytes[0] & 0xFE) == 0xFC;
+        }
+
+        return false;
     }
 
     private static bool IsTextLike(string? contentType)

@@ -12,6 +12,7 @@ namespace Folio.App.Search;
 public sealed class WikipediaSearchClient : IWebSearchProvider, IDisposable
 {
     private static readonly Regex TagRegex = new("<[^>]+>", RegexOptions.Compiled);
+    private static readonly HttpClient SharedHttpClient = new() { Timeout = TimeSpan.FromSeconds(20) };
 
     private readonly HttpClient _http;
     private readonly bool _ownsClient;
@@ -22,8 +23,8 @@ public sealed class WikipediaSearchClient : IWebSearchProvider, IDisposable
         _language = string.IsNullOrWhiteSpace(language) ? "en" : language.Trim().ToLowerInvariant();
         if (httpClient is null)
         {
-            _http = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
-            _ownsClient = true;
+            _http = SharedHttpClient;
+            _ownsClient = false;
         }
         else
         {
@@ -49,10 +50,15 @@ public sealed class WikipediaSearchClient : IWebSearchProvider, IDisposable
             "&srlimit=" + Math.Clamp(maxResults, 1, 20) +
             "&srsearch=" + Uri.EscapeDataString(query.Trim());
 
-        using var request = new HttpRequestMessage(HttpMethod.Get, url);
-        request.Headers.TryAddWithoutValidation("User-Agent", "Folio/1.0 (local research tool)");
-
-        using HttpResponseMessage response = await _http.SendAsync(request, cancellationToken);
+        using HttpResponseMessage response = await SearchHttpRetry.SendAsync(
+            _http,
+            () =>
+            {
+                var request = new HttpRequestMessage(HttpMethod.Get, url);
+                request.Headers.TryAddWithoutValidation("User-Agent", "Folio/1.0 (local research tool)");
+                return request;
+            },
+            cancellationToken);
         string body = await response.Content.ReadAsStringAsync(cancellationToken);
         if (!response.IsSuccessStatusCode)
         {

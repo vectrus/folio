@@ -226,7 +226,26 @@ public partial class BlogWindow : Window
 
         try
         {
-            var packed = await BuildOptionalContextAsync(settings, _cts.Token);
+            var packed = await RoundContextBuilder.BuildAsync(
+                settings,
+                _documentTitle,
+                _documentMarkdown,
+                _attachLibrary,
+                _attachProjectId,
+                _attachItemIds,
+                MemoryCheck.IsChecked == true,
+                GuidanceCheck.IsChecked == true,
+                WebSearchCheck.IsChecked == true,
+                SearchQueriesBox.Text,
+                WebProviderCombo.SelectedItem is WebSearchProviderKind webProviderKind
+                    ? webProviderKind
+                    : WebSearchProviderKind.Both,
+                _cts.Token,
+                memoryQueryText: _documentTitle + "\n\n" + _documentMarkdown + "\n\n" + (BriefBox.Text ?? string.Empty),
+                webSearchFallbackQuery: string.IsNullOrWhiteSpace(BriefBox.Text) ? _documentTitle : BriefBox.Text.Trim(),
+                packDocumentMarkdown: string.IsNullOrWhiteSpace(_documentMarkdown) ? (BriefBox.Text ?? "brief") : _documentMarkdown,
+                includeWebSearchWarnings: false,
+                onStatus: status => StatusText.Text = status);
             _session = new BlogPostService(
                 settings,
                 _documentTitle,
@@ -271,62 +290,6 @@ public partial class BlogWindow : Window
             _cts?.Dispose();
             _cts = null;
         }
-    }
-
-    private async Task<PackedPromptContext> BuildOptionalContextAsync(
-        AppSettings settings,
-        CancellationToken cancellationToken)
-    {
-        string? web = null;
-        var notes = new List<string>();
-        int max = settings.ClampMaxInputCharacters();
-        bool wantWeb = WebSearchCheck.IsChecked == true;
-        string query = _documentTitle + "\n\n" + _documentMarkdown + "\n\n" + (BriefBox.Text ?? string.Empty);
-
-        var assist = SessionAssistContext.Build(
-            settings,
-            _documentMarkdown,
-            query,
-            _attachLibrary,
-            _attachProjectId,
-            _attachItemIds,
-            MemoryCheck.IsChecked == true,
-            GuidanceCheck.IsChecked == true,
-            wantWeb);
-        notes.AddRange(assist.Notes);
-
-        if (wantWeb)
-        {
-            StatusText.Text = "Running web search…";
-            var queries = WebSearchService.ParseQueries(SearchQueriesBox.Text);
-            if (queries.Count == 0)
-            {
-                queries = new[] { string.IsNullOrWhiteSpace(BriefBox.Text) ? _documentTitle : BriefBox.Text.Trim() };
-            }
-
-            var kind = WebProviderCombo.SelectedItem is WebSearchProviderKind k
-                ? k
-                : WebSearchProviderKind.Both;
-            var search = new WebSearchService(settings);
-            var result = await search.SearchAsync(kind, queries, maxResultsPerQuery: 5, cancellationToken);
-            web = result.Markdown;
-            notes.Add(result.StatusSummary);
-        }
-
-        string packDoc = string.IsNullOrWhiteSpace(_documentMarkdown) ? (BriefBox.Text ?? "brief") : _documentMarkdown;
-        var packed = PromptContextPacker.Pack(
-            packDoc,
-            assist.LibraryMarkdown,
-            web,
-            max,
-            assist.MemoryMarkdown,
-            assist.GuidanceMarkdown);
-        if (notes.Count > 0)
-        {
-            packed = packed with { StatusSummary = string.Join(" ", notes) + " " + packed.StatusSummary };
-        }
-
-        return packed;
     }
 
     private async void AskBoth_Click(object sender, RoutedEventArgs e) =>

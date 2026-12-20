@@ -7,6 +7,8 @@ namespace Folio.App.Ai;
 
 public sealed class AnthropicClient : IAiClient
 {
+    private static readonly HttpClient SharedHttpClient = new() { Timeout = TimeSpan.FromMinutes(10) };
+
     private readonly HttpClient _http;
     private readonly string _apiKey;
     private readonly string _model;
@@ -24,7 +26,7 @@ public sealed class AnthropicClient : IAiClient
         _model = string.IsNullOrWhiteSpace(model) ? AppSettings.DefaultAnthropicModel : model.Trim();
         _maxOutputTokens = AiModelLimits.ClampOutputTokens(AiProvider.Anthropic, _model, maxOutputTokens);
         _maxContinuations = Math.Clamp(maxContinuations, 0, 20);
-        _http = httpClient ?? new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
+        _http = httpClient ?? SharedHttpClient;
     }
 
     public async Task TestConnectionAsync(CancellationToken cancellationToken = default)
@@ -143,16 +145,7 @@ public sealed class AnthropicClient : IAiClient
             },
         };
 
-        using var request = new HttpRequestMessage(HttpMethod.Post, "https://api.anthropic.com/v1/messages");
-        AddHeaders(request);
-        request.Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
-
-        using var response = await _http.SendAsync(request, cancellationToken);
-        string body = await response.Content.ReadAsStringAsync(cancellationToken);
-        if (!response.IsSuccessStatusCode)
-        {
-            throw new InvalidOperationException(DescribeError(response.StatusCode, body));
-        }
+        string body = await SendWithRetryAsync(payload, cancellationToken);
 
         using var doc = JsonDocument.Parse(body);
         if (!doc.RootElement.TryGetProperty("content", out var content) || content.ValueKind != JsonValueKind.Array)
@@ -177,6 +170,55 @@ public sealed class AnthropicClient : IAiClient
         bool truncated = string.Equals(stopReason, "max_tokens", StringComparison.OrdinalIgnoreCase);
 
         return (sb.ToString(), truncated);
+    }
+
+    private async Task<string> SendWithRetryAsync(object payload, CancellationToken cancellationToken)
+    {
+        const int maxAttempts = 4;
+        for (int attempt = 1; ; attempt++)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, "https://api.anthropic.com/v1/messages");
+            AddHeaders(request);
+            request.Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
+
+            using var response = await _http.SendAsync(request, cancellationToken);
+            string body = await response.Content.ReadAsStringAsync(cancellationToken);
+            if (response.IsSuccessStatusCode)
+            {
+                return body;
+            }
+
+            bool transient = (int)response.StatusCode == 429 || (int)response.StatusCode >= 500;
+            if (!transient || attempt >= maxAttempts)
+            {
+                throw new InvalidOperationException(DescribeError(response.StatusCode, body));
+            }
+
+            await Task.Delay(GetRetryDelay(response, attempt), cancellationToken);
+        }
+    }
+
+    private static TimeSpan GetRetryDelay(HttpResponseMessage response, int attempt)
+    {
+        if (response.StatusCode == System.Net.HttpStatusCode.TooManyRequests &&
+            response.Headers.RetryAfter is { } retryAfter)
+        {
+            if (retryAfter.Delta is { } delta)
+            {
+                return delta;
+            }
+
+            if (retryAfter.Date is { } date)
+            {
+                TimeSpan wait = date - DateTimeOffset.UtcNow;
+                if (wait > TimeSpan.Zero)
+                {
+                    return wait;
+                }
+            }
+        }
+
+        return TimeSpan.FromSeconds(Math.Pow(2, attempt - 1));
     }
 
     private static string TakeTail(string text, int maxChars)

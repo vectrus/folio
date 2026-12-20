@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Folio.App.Library;
 
 namespace Folio.Tests.Library;
@@ -126,6 +127,50 @@ public class LibraryStoreTests
             var manifest = store.GetAgentManifest(project.Id);
             Assert.NotNull(manifest);
             Assert.Contains(manifest!.Items, i => i.Id == research.Id && i.From.Contains(source.Id));
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+            {
+                Directory.Delete(root, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public void ConcurrentCreateProject_FromTwoStoreInstances_DoesNotDropIndexEntries()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "Folio-lib-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var storeA = new LibraryStore(root);
+            var storeB = new LibraryStore(root);
+            const int perStore = 25;
+            var createdIds = new ConcurrentBag<string>();
+
+            Parallel.Invoke(
+                () =>
+                {
+                    for (int i = 0; i < perStore; i++)
+                    {
+                        createdIds.Add(storeA.CreateProject($"A-{i}").Id);
+                    }
+                },
+                () =>
+                {
+                    for (int i = 0; i < perStore; i++)
+                    {
+                        createdIds.Add(storeB.CreateProject($"B-{i}").Id);
+                    }
+                });
+
+            var listed = storeA.ListProjects();
+            Assert.Equal(perStore * 2, createdIds.Distinct().Count());
+            Assert.Equal(perStore * 2, listed.Count);
+            foreach (string id in createdIds)
+            {
+                Assert.Contains(listed, p => p.Id == id);
+            }
         }
         finally
         {

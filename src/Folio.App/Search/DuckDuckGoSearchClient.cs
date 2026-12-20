@@ -10,6 +10,8 @@ namespace Folio.App.Search;
 /// </summary>
 public sealed class DuckDuckGoSearchClient : IWebSearchProvider, IDisposable
 {
+    private static readonly HttpClient SharedHttpClient = new() { Timeout = TimeSpan.FromSeconds(30) };
+
     private readonly HttpClient _http;
     private readonly bool _ownsClient;
 
@@ -17,8 +19,8 @@ public sealed class DuckDuckGoSearchClient : IWebSearchProvider, IDisposable
     {
         if (httpClient is null)
         {
-            _http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
-            _ownsClient = true;
+            _http = SharedHttpClient;
+            _ownsClient = false;
         }
         else
         {
@@ -39,16 +41,21 @@ public sealed class DuckDuckGoSearchClient : IWebSearchProvider, IDisposable
             return Array.Empty<WebSearchHit>();
         }
 
-        using var request = new HttpRequestMessage(
-            HttpMethod.Get,
-            "https://html.duckduckgo.com/html/?q=" + Uri.EscapeDataString(query.Trim()));
-        request.Headers.TryAddWithoutValidation(
-            "User-Agent",
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36");
-        request.Headers.TryAddWithoutValidation("Accept", "text/html");
-        request.Headers.TryAddWithoutValidation("Accept-Language", "en,nl;q=0.8");
-
-        using HttpResponseMessage response = await _http.SendAsync(request, cancellationToken);
+        using HttpResponseMessage response = await SearchHttpRetry.SendAsync(
+            _http,
+            () =>
+            {
+                var request = new HttpRequestMessage(
+                    HttpMethod.Get,
+                    "https://html.duckduckgo.com/html/?q=" + Uri.EscapeDataString(query.Trim()));
+                request.Headers.TryAddWithoutValidation(
+                    "User-Agent",
+                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36");
+                request.Headers.TryAddWithoutValidation("Accept", "text/html");
+                request.Headers.TryAddWithoutValidation("Accept-Language", "en,nl;q=0.8");
+                return request;
+            },
+            cancellationToken);
         string body = await response.Content.ReadAsStringAsync(cancellationToken);
         if (!response.IsSuccessStatusCode)
         {
