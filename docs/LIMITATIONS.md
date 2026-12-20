@@ -12,7 +12,7 @@ This document records what multi-source ingest supports in v1 and what is explic
 | Public HTML URL | Fetch main text → tab / Research / Summarize input |
 | YouTube **with** accessible captions/transcript | Transcript → tab / Research / Summarize |
 | Combine (local) | Ordered merge of `.md` + `.docx` + text-layer `.pdf` into one Markdown tab |
-| Research / Red-team / innovation modes | Run on imported tabs (same as MD) when the source passed the capability gate. Modes: Research, Red-team, Gap map, Prior art, Contradiction hunt, Cross-project transfer, Hypothesis sheet, Synthesis draft. A Folio skill is chosen or generated first; you can edit it before Start. Optional **local library** attach and optional **Tavily / Brave** web search. `MORAL.md` stays on. Hypotheses are proposals. Synthesis is a draft |
+| Research / Red-team / innovation modes | Run on imported tabs (same as MD) when the source passed the capability gate. Modes: Research, Red-team, Gap map, Prior art, Contradiction hunt, Cross-project transfer, Hypothesis sheet, Synthesis draft. A Folio skill is chosen or generated first; you can edit it before Start. Optional **local library** attach and web search (on by default; Tavily / Brave with keyless fallback). `MORAL.md` stays on. Hypotheses are proposals. Synthesis is a draft |
 | Library (projects) | Filesystem library of Markdown copies grouped into projects; default `%AppData%\Folio\Library` or a custom root in Settings. Each project can **link a working folder** (e.g. under Documents). `agent.json` + `provenance.jsonl` sync there for token-efficient agent handoff. Save / Save As can register new files into a project |
 | Geometric memory | Local TF-IDF term-space across all projects. Nearby notes can be attached to Research, Red-team, the innovation modes, Discuss, and Blog post. Neighbours are nearby, not proven. This is not a neural embedding API |
 | Global guidance | Shared `guidance/FOLIO.md`, `RULES.md`, and `MORAL.md`. Compass for Research, Red-team, the innovation modes, Discuss, and Blog post. `MORAL.md` also stays on for Summarize. Not a hard fuse |
@@ -20,6 +20,7 @@ This document records what multi-source ingest supports in v1 and what is explic
 | Summarize | Model A summarizes; Model B fact-checks. Inputs larger than **Max input characters** use **chunked map-reduce**. Moral compass is attached. Can save notes to a library project |
 | Discuss | Human-started chat about the current tab, another open tab, research notes, an ingested document, or a library item. Model A, Model B, or both answer only after a typed question. `MORAL.md` stays on. The document stays editable. Opening Discuss does not call a model |
 | Blog post | Human-started unpublished draft from the current tab and/or a brief. Model A writes in the author's voice; Model B checks introductions, sources, and tone. Named people are introduced. Missing personal examples become questions for the author. Folio does not publish the post |
+| Edit selection with AI | Select text, right-click (or Edit menu) to rewrite, research, or red-team just that passage with Model A or Model B. Produces an editable draft that only replaces the selection after you accept; Ctrl+Z undoes it. Opening it starts nothing. URLs not in your text or the search results are flagged or removed |
 | Convert / Export | Existing Pandoc/Edge convert still works on summary notes and other MD tabs |
 
 Before ingest or AI work, **CapabilityGate** checks the source. If it cannot be used, the UI shows a clear reason (never a silent empty tab or silent AI run).
@@ -50,7 +51,7 @@ Every item below is out of scope unless a later release says otherwise.
 | **pdfserver / Blaeu remote PDF** | Still deferred; not part of this app’s ingest path |
 | **CapabilityGate reasons** | When a source cannot be used, the user always sees a reason (PDF no text layer, no captions, unsupported host, fetch failure, etc.) |
 | **Library stores Markdown copies** | Not live links to original files; PDF/DOCX are normalized then stored as Markdown |
-| **Web search is snippets only** | Tavily/Brave return titles/URLs/snippets — Folio does not auto-fetch full pages from hit URLs (use Import from URL for that) |
+| **Web search is snippets only** | Tavily, Brave, and the keyless fallbacks (DuckDuckGo, Wikipedia) return titles/URLs/snippets. DuckDuckGo is scraped and can be blocked; Wikipedia has narrow coverage. Web search is on by default and can be unticked per session — Folio does not auto-fetch full pages from hit URLs (use Import from URL for that) |
 | **No neural embedding retrieval** | Geometric memory uses local TF-IDF geometry. Library attach remains plain-text concatenation truncated to Max input characters |
 | **Guidance is a compass, not a fuse** | `FOLIO.md` / `RULES.md` / `MORAL.md` steer models. They do not guarantee refusal |
 | **A Folio skill cannot override moral** | Skills add subject method. `MORAL.md` stays on even if the guidance checkbox is off |

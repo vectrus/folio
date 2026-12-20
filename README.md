@@ -2,7 +2,7 @@
 
 **Folio** is a Windows Markdown workspace for serious research.
 
-Open sources, edit with a live preview, import documents and URLs, then run dual-model **research**, **red-team**, **gap map**, **prior art**, **contradiction hunt**, **cross-project transfer**, **hypothesis sheet**, **synthesis draft**, and **summarize** sessions. After notes are open, **Discuss** lets you keep editing the document and ask Model A, Model B, or both about the whole text or a quoted passage. **Blog post** drafts an unpublished piece in the author's voice. Folio stays with facts and open discussion. A person starts each round; Model A and Model B wait for that start. Keep work organized in **library projects** with linked folders and a compact `agent.json` handoff so the next person—or agent—can continue without re-reading everything.
+Open sources, edit with a live preview, import documents and URLs, then run dual-model **research**, **red-team**, **gap map**, **prior art**, **contradiction hunt**, **cross-project transfer**, **hypothesis sheet**, **synthesis draft**, and **summarize** sessions. After notes are open, **Discuss** lets you keep editing the document and ask Model A, Model B, or both about the whole text or a quoted passage. Select any passage and **right-click** to have Model A or Model B rewrite it as a draft you accept, or to research or red-team just that passage. **Blog post** drafts an unpublished piece in the author's voice. Web search is on by default and falls back across several sources, and scanned PDFs can be OCR'd when OCRmyPDF is installed. Folio stays with facts and open discussion. A person starts each round; Model A and Model B wait for that start. Keep work organized in **library projects** with linked folders and a compact `agent.json` handoff so the next person—or agent—can continue without re-reading everything.
 
 ---
 
@@ -11,7 +11,7 @@ Open sources, edit with a live preview, import documents and URLs, then run dual
 | Capability | Description |
 |---|---|
 | **Edit & preview** | Side-by-side Markdown editor and WebView2 preview |
-| **Import** | Local `.md`, `.docx`, text-layer `.pdf`; public HTML URLs; YouTube when captions/transcripts are available |
+| **Import** | Local `.md`, `.docx`, `.pdf` (scanned PDFs through optional OCR, see [docs/OCR-SETUP.md](docs/OCR-SETUP.md)); public HTML URLs; YouTube when captions/transcripts are available |
 | **Combine** | Merge multiple documents into one Markdown tab |
 | **Research** | After **Start research round**, Model A investigates the subject; Model B verifies and extends. Notes keep facts, method limits, competing interpretations, and open questions |
 | **Red-team** | Dual-model critique of a document or research dossier, using the active Folio skill’s red-team angle |
@@ -26,7 +26,9 @@ Open sources, edit with a live preview, import documents and URLs, then run dual
 | **Blog post** | Human-started unpublished draft in the author's voice: readable for a philosopher, a physicist, and a reader with no prior knowledge. Named people are introduced. Sources stay linked. If a personal example is missing, the draft asks the author. Model A writes; Model B checks tone, claims, and provenance. Nothing is published |
 | **Library projects** | Catalog of Markdown copies, optional linked workspace under Documents, provenance + `agent.json` |
 | **Geometric memory** | Cross-project term-space index that grows as library items are added; nearby notes can assist Research, Red-team, and the innovation modes |
-| **Edit selection with AI** | Select text, then right-click (or Edit menu, Ctrl+Shift+E) to rewrite it with Model A or Model B from your instructions. You get an editable draft and must accept it; Ctrl+Z undoes it. The same dialog can **Research** (Ctrl+Shift+R) or **Red-team** (Ctrl+Shift+T) the selection, optionally with web search, and feed those notes into the next rewrite |
+| **Edit selection with AI** | Select text, then right-click (or Edit menu, Ctrl+Shift+E) to rewrite it with Model A or Model B from your instructions and context. You get an editable draft beside the original and must accept it; Ctrl+Z undoes it. The same dialog can **Research** (Ctrl+Shift+R) or **Red-team** (Ctrl+Shift+T) the selection or your draft, with web search, and feed those notes into the next rewrite. Opening it starts nothing |
+| **Web search** | On by default in Research, Red-team, the innovation modes, Discuss, Blog post, and Edit selection. Tavily and Brave when keyed; if a provider fails, returns nothing, or has no key, Folio falls back to the other key, then keyless DuckDuckGo and Wikipedia. Models may cite only URLs that were provided |
+| **OCR (optional)** | Image-only PDFs are OCR'd on import when OCRmyPDF and Tesseract are installed (best quality with `tessdata_best`). Output is marked as OCR; the original is never changed |
 | **Global guidance** | Shared `FOLIO.md`, `RULES.md`, and `MORAL.md` (compass, not a fuse). Moral stays on for Research, Red-team, innovation modes, Summarize, Discuss, and Blog post |
 | **Folio skills** | Subject method chosen or generated before a research round. Facts, open discussion, and a red-team angle. Skills cannot override `MORAL.md` |
 | **Convert / export** | Pandoc / Edge-based export when available |
@@ -41,7 +43,8 @@ Explicit product limits (OCR only via an installed OCRmyPDF, see [docs/OCR-SETUP
 - **[.NET 9 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/9.0)** (for framework-dependent builds)
 - Optional: [Pandoc](https://pandoc.org/) for richer DOCX/export paths
 - Optional: Anthropic and/or OpenAI API keys for AI features
-- Optional: Tavily and/or Brave Search keys for web-assisted research
+- Optional: Tavily and/or Brave Search keys (web search also works without keys through DuckDuckGo and Wikipedia)
+- Optional: [OCRmyPDF](https://ocrmypdf.readthedocs.io/), Tesseract, and Ghostscript for scanned PDFs — see [docs/OCR-SETUP.md](docs/OCR-SETUP.md)
 
 ---
 
@@ -82,6 +85,7 @@ The setup file is written to `dist/Folio-Setup-1.1.1.exe`.
 1. Launch **Folio** → **New Markdown file** or **Open**.
 2. Open **Edit → Settings…** and configure Model A / Model B API keys.
 3. Use **Research → Research document…**, **Red-team…**, **Gap map…**, **Prior art…**, **Contradiction hunt…**, **Cross-project transfer…**, **Hypothesis sheet…**, **Synthesis draft…**, **Summarize…**, **Discuss document…**, or **Blog post…** on the current tab. The toolbar offers the same common actions. Blog post can also start from a brief when the tab is empty.
+   To change just one passage: select it, **right-click → Edit selection with AI…**, choose Model A or B, say what should change, and press **Rewrite**. Review the draft, optionally **Research** or **Red-team** it, rewrite again, then **Accept and replace selection**. Nothing changes until you accept.
 4. In Research or Red-team, check the **Folio skill** line. Open **Folio skill…** to view or edit the method. Then press **Start**. If no stored skill fits, Model A first writes one for you to review; press Start again for the round. Follow-up buttons need a typed question.
 5. Open **Library → Library…** to create a project, **Link folder…** to a Documents path, and save notes back into the project.
 6. Open **Library → Guidance, rules, and moral…** to edit the shared compass and Folio skills. **Library → Geometric memory…** shows the cross-project map.
@@ -152,6 +156,7 @@ Tests: [`src/Folio.Tests`](src/Folio.Tests)
 
 Manual smoke checklist: [`docs/SMOKE-MULTI-SOURCE.md`](docs/SMOKE-MULTI-SOURCE.md).  
 Product limits: [`docs/LIMITATIONS.md`](docs/LIMITATIONS.md).  
+OCR setup: [`docs/OCR-SETUP.md`](docs/OCR-SETUP.md).  
 Research-for-innovation orchestrator: [`docs/ORCHESTRATOR-RESEARCH-INNOVATION.md`](docs/ORCHESTRATOR-RESEARCH-INNOVATION.md).
 
 ---
@@ -161,7 +166,8 @@ Research-for-innovation orchestrator: [`docs/ORCHESTRATOR-RESEARCH-INNOVATION.md
 - **Model A / Model B** — independent provider + model slots (Anthropic / OpenAI)
 - **Max input characters** — budget for Research / Red-team / Combine AI (and Summarize chunking)
 - **Library root** — default `%AppData%\Folio\Library`, or a custom folder
-- **Web search** — optional Tavily / Brave (falls back to the other key, then keyless DuckDuckGo and Wikipedia when a provider fails or has no key) for Research, Red-team, the innovation modes, Discuss, and Blog post
+- **Web search** — on by default. Tavily / Brave when keyed; falls back to the other key, then keyless DuckDuckGo and Wikipedia when a provider fails or has no key. Used by Research, Red-team, the innovation modes, Discuss, Blog post, and Edit selection. Untick it per session if you do not want it
+- **OCR** — optional keys in `settings.json`: `OcrLanguages` (default `nld+eng`), `OcrmypdfPath`, `OcrTessdataPath`. See [docs/OCR-SETUP.md](docs/OCR-SETUP.md)
 
 Keys can be stored via Windows DPAPI in Settings, or supplied as environment variables (`TAVILY_API_KEY`, `BRAVE_API_KEY`, and your provider keys as configured in-app).
 
