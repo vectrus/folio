@@ -130,6 +130,23 @@ public sealed class OcrmypdfEngine : IPdfOcrEngine
             }
         }
 
+        // System-wide Python installs (e.g. C:\Python314) keep scripts in <python dir>\Scripts.
+        foreach (string dir in dirs.ToList())
+        {
+            try
+            {
+                string trimmed = dir.Trim().Trim('"');
+                if (trimmed.Length > 0 && File.Exists(Path.Combine(trimmed, "python.exe")))
+                {
+                    dirs.Add(Path.Combine(trimmed, "Scripts"));
+                }
+            }
+            catch
+            {
+                // Ignore malformed PATH entries.
+            }
+        }
+
         foreach (string dir in dirs)
         {
             try
