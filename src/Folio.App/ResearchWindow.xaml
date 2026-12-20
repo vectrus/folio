@@ -75,7 +75,7 @@
                           Margin="0,0,0,8" IsChecked="True"
                           Checked="Assist_Changed" Unchecked="Assist_Changed"
                           ToolTip="Pull nearby notes from other library projects." />
-                <CheckBox x:Name="WebSearchCheck" Content="Include web search"
+                <CheckBox x:Name="WebSearchCheck" Content="Include web search (falls back to other sources)" IsChecked="True"
                           Margin="0,0,0,8" Checked="WebSearch_Changed" Unchecked="WebSearch_Changed" />
                 <Grid Margin="0,0,0,8">
                     <Grid.ColumnDefinitions>

@@ -51,6 +51,19 @@ public class ResearchWindowLoadTests
     }
 
     [Fact]
+    public void BlogWindow_OpensWithoutCallingAModel()
+    {
+        RunSta(() =>
+        {
+            var window = new BlogWindow(
+                "Workbench notes",
+                "# Notes\n\nThe lamp goes on.",
+                _ => { });
+            window.Close();
+        });
+    }
+
+    [Fact]
     public void RedTeamWindow_OpensWithoutNullReference_OnDefaultCheckedBoxes()
     {
         RunSta(() =>

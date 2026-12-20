@@ -10,7 +10,8 @@ public static class DocumentCapabilityGate
     public const int MinimumPdfNonWhitespaceChars = 40;
 
     public const string PdfNoTextLayerMessage =
-        "This PDF has no usable text layer (image-only or empty text). OCR is not available in Folio, so the document cannot be imported.";
+        "This PDF has no usable text layer (image-only or empty text). OCR is not available (OCRmyPDF is not installed or is turned off), so the document cannot be imported. " +
+        "To import scanned PDFs, install OCRmyPDF and Tesseract (see docs/OCR-SETUP.md), then import again.";
 
     public static SourceKind Classify(string path)
     {

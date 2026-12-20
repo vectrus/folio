@@ -70,6 +70,15 @@ public sealed class AppSettings
     /// <summary>DPAPI-protected Brave Search API key (base64), or empty.</summary>
     public string BraveApiKeyProtected { get; set; } = string.Empty;
 
+    /// <summary>Optional full path to ocrmypdf(.exe). Empty = look on PATH and in Python Scripts folders.</summary>
+    public string OcrmypdfPath { get; set; } = string.Empty;
+
+    /// <summary>Tesseract language codes joined with '+', e.g. "nld+eng".</summary>
+    public string OcrLanguages { get; set; } = "nld+eng";
+
+    /// <summary>Optional folder with tessdata_best language files (sets TESSDATA_PREFIX for OCR runs).</summary>
+    public string OcrTessdataPath { get; set; } = string.Empty;
+
     public int ClampMaxInputCharacters() =>
         Math.Clamp(MaxInputCharacters <= 0 ? 200_000 : MaxInputCharacters, 10_000, 2_000_000);
 
@@ -202,7 +211,11 @@ public sealed class AppSettings
 
     public bool HasBraveKey() => !string.IsNullOrWhiteSpace(GetBraveApiKey());
 
-    public bool CanWebSearch() => HasTavilyKey() || HasBraveKey();
+    /// <summary>
+    /// Web search is always available: without Tavily/Brave keys (or when they fail) Folio
+    /// falls back to keyless DuckDuckGo and Wikipedia. Use HasTavilyKey/HasBraveKey to ask about keys.
+    /// </summary>
+    public bool CanWebSearch() => true;
 
     public string DescribeTavilyKeySource()
     {

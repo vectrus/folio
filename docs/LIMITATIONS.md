@@ -14,22 +14,24 @@ This document records what multi-source ingest supports in v1 and what is explic
 | Combine (local) | Ordered merge of `.md` + `.docx` + text-layer `.pdf` into one Markdown tab |
 | Research / Red-team / innovation modes | Run on imported tabs (same as MD) when the source passed the capability gate. Modes: Research, Red-team, Gap map, Prior art, Contradiction hunt, Cross-project transfer, Hypothesis sheet, Synthesis draft. A Folio skill is chosen or generated first; you can edit it before Start. Optional **local library** attach and optional **Tavily / Brave** web search. `MORAL.md` stays on. Hypotheses are proposals. Synthesis is a draft |
 | Library (projects) | Filesystem library of Markdown copies grouped into projects; default `%AppData%\Folio\Library` or a custom root in Settings. Each project can **link a working folder** (e.g. under Documents). `agent.json` + `provenance.jsonl` sync there for token-efficient agent handoff. Save / Save As can register new files into a project |
-| Geometric memory | Local TF-IDF term-space across all projects. Nearby notes can be attached to Research, Red-team, the innovation modes, and Discuss. Neighbours are nearby, not proven. This is not a neural embedding API |
-| Global guidance | Shared `guidance/FOLIO.md`, `RULES.md`, and `MORAL.md`. Compass for Research, Red-team, the innovation modes, and Discuss. `MORAL.md` also stays on for Summarize. Not a hard fuse |
+| Geometric memory | Local TF-IDF term-space across all projects. Nearby notes can be attached to Research, Red-team, the innovation modes, Discuss, and Blog post. Neighbours are nearby, not proven. This is not a neural embedding API |
+| Global guidance | Shared `guidance/FOLIO.md`, `RULES.md`, and `MORAL.md`. Compass for Research, Red-team, the innovation modes, Discuss, and Blog post. `MORAL.md` also stays on for Summarize. Not a hard fuse |
 | Folio skills | Markdown methods under `guidance/skills/`, including seeds for philosophy, psychology, neuroscience, marketing research, programming/technology, physics, history, law/policy, economics, design/HCI, education, earth/climate, and mathematics. Router reuses a strong subject match; otherwise Model A writes a skill after a human start. User can edit before the round. Clinical diagnosis is out of scope |
 | Summarize | Model A summarizes; Model B fact-checks. Inputs larger than **Max input characters** use **chunked map-reduce**. Moral compass is attached. Can save notes to a library project |
 | Discuss | Human-started chat about the current tab, another open tab, research notes, an ingested document, or a library item. Model A, Model B, or both answer only after a typed question. `MORAL.md` stays on. The document stays editable. Opening Discuss does not call a model |
+| Blog post | Human-started unpublished draft from the current tab and/or a brief. Model A writes in the author's voice; Model B checks introductions, sources, and tone. Named people are introduced. Missing personal examples become questions for the author. Folio does not publish the post |
 | Convert / Export | Existing Pandoc/Edge convert still works on summary notes and other MD tabs |
 
 Before ingest or AI work, **CapabilityGate** checks the source. If it cannot be used, the UI shows a clear reason (never a silent empty tab or silent AI run).
 
 ## OCR status
 
-**OCR is disabled.** Folio does not bundle OCR, does not ship `OCR-SETUP.md`, and does not call external OCR tools.
+**OCR is optional and external.** Folio does not bundle OCR. If you install OCRmyPDF (with Tesseract and Ghostscript, see [OCR-SETUP.md](OCR-SETUP.md)), Folio runs it when you import a PDF that has no text layer. Without it, such PDFs are refused with a clear message.
 
 - Only PDFs with a usable **text layer** can be imported.
-- Image-only or empty-text PDFs are refused with a message that OCR is not available.
-- There is no path in v1 to enable OCR without a future product change.
+- Image-only or empty-text PDFs are OCR'd on import only when OCRmyPDF is installed; otherwise they are refused with a message that OCR is not available.
+- OCR output is marked with a comment at the top of the imported text. Check names, numbers, and tables against the original.
+- OCR never runs in the background and never modifies the original PDF.
 
 ## Explicit exclusions (v1)
 
@@ -37,14 +39,14 @@ Every item below is out of scope unless a later release says otherwise.
 
 | Exclusion | What you see / what happens |
 |---|---|
-| **OCR disabled** | Text-layer PDFs only; image-only PDFs get a clear refusal (see OCR status above) |
+| **OCR is external** | Needs OCRmyPDF installed by you; without it image-only PDFs get a clear refusal (see OCR status above) |
 | **YouTube without accessible captions/transcript** | Blocked; research/summarize/import does not proceed. Message includes that captions/transcript are required |
 | **Authenticated / paywalled URLs** | Not supported. Public HTML/text only; login walls and paywalled content are not fetched as a signed-in user |
 | **Non-YouTube video hosts** | Unsupported in v1 (e.g. Vimeo and similar). Clear “unsupported host” message |
 | **No browser automation for YouTube** | Folio does not drive a browser to “watch” or capture audio when captions are missing |
 | **Combine is content merge only** | Combined output is Markdown text sections — **not** a perfect visual layout of PDF + DOCX pages |
 | **No playlist / channel bulk YouTube ingest** | Single video URLs only |
-| **No scanned multipage OCR batch jobs** | Scanned PDFs are not OCR’d in batch or one-off |
+| **No OCR batch jobs** | Scanned PDFs are OCR’d one at a time on import, not in a background batch |
 | **pdfserver / Blaeu remote PDF** | Still deferred; not part of this app’s ingest path |
 | **CapabilityGate reasons** | When a source cannot be used, the user always sees a reason (PDF no text layer, no captions, unsupported host, fetch failure, etc.) |
 | **Library stores Markdown copies** | Not live links to original files; PDF/DOCX are normalized then stored as Markdown |
@@ -58,6 +60,7 @@ Every item below is out of scope unless a later release says otherwise.
 | **Synthesis is a draft** | A synthesis draft is a proposal with provenance and open questions. It is not a finished decision and is not auto-published |
 | **Summarize has no web search** | Optional web search is on Research, Red-team, the innovation modes, and Discuss, not on Summarize |
 | **Discuss waits for a question** | Opening Discuss does not start a model. Empty send says `Type a research question or instruction first.` |
+| **Blog draft is unpublished** | Opening Blog post does not call a model. Start needs a document or a brief. Empty follow-up starts nothing. The draft is not posted to the website |
 
 ## Capability matrix (quick)
 
@@ -66,7 +69,7 @@ Every item below is out of scope unless a later release says otherwise.
 | `.md` / `.markdown` | Text/binary sniff passes | Error (existing behaviour) |
 | `.docx` | File opens; extractable text | Clear error (empty/corrupt/unsupported) |
 | `.pdf` (text layer) | Usable non-whitespace text above minimum | — |
-| `.pdf` (image-only) | Never in v1 (OCR off) | Refusal: no text layer; OCR not available |
+| `.pdf` (image-only) | OCRmyPDF is installed and finds text | Refusal: no text layer; OCR not available / OCR failed (with reason) |
 | `http(s)` HTML/text | GET succeeds; usable main text | Fetch failed / blocked / empty / binary unsupported |
 | YouTube | Parses as YouTube **and** captions/transcript obtainable | No captions/transcript — blocked |
 | Other video hosts | Never in v1 | Unsupported host message |

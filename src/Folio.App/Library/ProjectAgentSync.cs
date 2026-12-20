@@ -284,9 +284,10 @@ public static class ProjectAgentSync
         int red = items.Count(i => i.Kind == LibraryItemKind.RedTeam);
         int summarize = items.Count(i => i.Kind == LibraryItemKind.Summarize);
         int discuss = items.Count(i => i.Kind == LibraryItemKind.Discuss);
+        int blog = items.Count(i => i.Kind == LibraryItemKind.Blog);
         string latest = items.FirstOrDefault()?.Title ?? "(empty)";
         string text =
-            $"Items: {items.Count} (src {sources}, research {research}, red-team {red}, summarize {summarize}, discuss {discuss}). " +
+            $"Items: {items.Count} (src {sources}, research {research}, red-team {red}, summarize {summarize}, discuss {discuss}, blog {blog}). " +
             $"Latest: {latest}." +
             (string.IsNullOrWhiteSpace(project.Description) ? string.Empty : $" {project.Description.Trim()}");
         return Truncate(text, MaxSummaryChars);

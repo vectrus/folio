@@ -71,4 +71,5 @@ public static class LibraryCreatedBy
     public const string RedTeam = "red-team";
     public const string Summarize = "summarize";
     public const string Discuss = "discuss";
+    public const string Blog = "blog";
 }

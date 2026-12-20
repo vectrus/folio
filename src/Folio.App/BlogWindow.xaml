@@ -1,0 +1,117 @@
+<Window x:Class="Folio.App.BlogWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Write blog post"
+        Height="880"
+        Width="980"
+        WindowStartupLocation="CenterOwner"
+        MinHeight="600"
+        MinWidth="780"
+        ShowInTaskbar="False">
+    <DockPanel Margin="12">
+        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+            <Button x:Name="LibraryButton"
+                    DockPanel.Dock="Right"
+                    Content="Library…"
+                    Width="90" Height="28"
+                    Margin="12,0,0,0"
+                    VerticalAlignment="Top"
+                    Click="Library_Click"
+                    ToolTip="Optionally attach a local library project or files." />
+            <TextBlock x:Name="HeaderText" FontWeight="SemiBold" TextWrapping="Wrap"
+                       VerticalAlignment="Center" />
+        </DockPanel>
+
+        <ScrollViewer DockPanel.Dock="Top" MaxHeight="360" VerticalScrollBarVisibility="Auto" Margin="0,0,0,8">
+            <StackPanel>
+                <Border BorderBrush="#DDD" BorderThickness="1" Padding="10" Margin="0,0,0,8" Background="#FAFAFA">
+                    <StackPanel>
+                        <Grid Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="90" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Language:" VerticalAlignment="Center" />
+                            <ComboBox x:Name="LanguageCombo" Grid.Column="1" Height="28"
+                                      SelectionChanged="LanguageCombo_SelectionChanged" />
+                        </Grid>
+                        <TextBlock Text="Blog brief: topic, reader, what the piece should not claim" Margin="0,0,0,4" TextWrapping="Wrap" />
+                        <TextBox x:Name="BriefBox" AcceptsReturn="True" TextWrapping="Wrap" Height="56"
+                                 VerticalScrollBarVisibility="Auto" Margin="0,0,0,8" />
+                        <TextBlock Text="Examples from me (optional). If empty, the draft asks you instead of inventing a life."
+                                   Margin="0,0,0,4" TextWrapping="Wrap" />
+                        <TextBox x:Name="ExamplesBox" AcceptsReturn="True" TextWrapping="Wrap" Height="56"
+                                 VerticalScrollBarVisibility="Auto" Margin="0,0,0,8" />
+                        <DockPanel Margin="0,0,0,4">
+                            <Button DockPanel.Dock="Right" Content="Reset voice" Width="100" Height="26"
+                                    Click="ResetVoice_Click" />
+                            <TextBlock Text="Voice profile" VerticalAlignment="Center" />
+                        </DockPanel>
+                        <TextBox x:Name="VoiceBox" AcceptsReturn="True" TextWrapping="Wrap" Height="110"
+                                 VerticalScrollBarVisibility="Auto" />
+                    </StackPanel>
+                </Border>
+
+                <Border BorderBrush="#DDD" BorderThickness="1" Padding="10" Background="#FAFAFA">
+                    <StackPanel>
+                        <CheckBox x:Name="GuidanceCheck" Content="Include global instruction and rules"
+                                  Margin="0,0,0,4" IsChecked="True"
+                                  ToolTip="Loads Library/guidance/FOLIO.md and RULES.md. MORAL.md always stays on." />
+                        <CheckBox x:Name="MemoryCheck" Content="Include geometric memory"
+                                  Margin="0,0,0,8" IsChecked="True" />
+                        <CheckBox x:Name="WebSearchCheck" Content="Include web search (falls back to other sources)" IsChecked="True"
+                                  Margin="0,0,0,8" Checked="WebSearch_Changed" Unchecked="WebSearch_Changed" />
+                        <Grid Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="70" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Provider:" VerticalAlignment="Center" />
+                            <ComboBox x:Name="WebProviderCombo" Grid.Column="1" Height="28" IsEnabled="False" />
+                        </Grid>
+                        <TextBlock Text="Search queries (one per line, max 3):" Margin="0,0,0,4" />
+                        <TextBox x:Name="SearchQueriesBox" AcceptsReturn="True" TextWrapping="Wrap" Height="44"
+                                 IsEnabled="False" VerticalScrollBarVisibility="Auto" />
+                        <TextBlock x:Name="ContextStatusText" Margin="0,8,0,0" Foreground="#666" TextWrapping="Wrap"
+                                   Text="Opening this window starts nothing. The draft stays unpublished." />
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+
+        <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+            <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,8,0,0">
+                <Button x:Name="StartButton" Content="Start blog draft" Width="130" Height="30"
+                        Margin="0,0,8,0" Click="Start_Click" />
+                <Button x:Name="AskBothButton" Content="Ask both" Width="100" Height="30"
+                        Margin="0,0,8,0" Click="AskBoth_Click" IsEnabled="False" />
+                <Button x:Name="AskAButton" Content="Ask A" Width="80" Height="30"
+                        Margin="0,0,8,0" Click="AskA_Click" IsEnabled="False" />
+                <Button x:Name="AskBButton" Content="Ask B" Width="80" Height="30"
+                        Margin="0,0,8,0" Click="AskB_Click" IsEnabled="False" />
+                <Button x:Name="NotesButton" Content="Open as notes tab" Width="130" Height="30"
+                        Margin="0,0,8,0" Click="Notes_Click" IsEnabled="False" />
+                <Button x:Name="SaveLibraryButton" Content="Save to library…" Width="130" Height="30"
+                        Margin="0,0,8,0" Click="SaveLibrary_Click" IsEnabled="False" />
+                <Button Content="Close" Width="90" Height="30" IsCancel="True" Click="Close_Click" />
+            </StackPanel>
+
+            <TextBox x:Name="UserInput"
+                     AcceptsReturn="True"
+                     TextWrapping="Wrap"
+                     MinHeight="64"
+                     MaxHeight="120"
+                     VerticalScrollBarVisibility="Auto"
+                     IsEnabled="False" />
+        </DockPanel>
+
+        <TextBlock x:Name="StatusText" DockPanel.Dock="Bottom" Margin="0,0,0,8"
+                   Foreground="#666" TextWrapping="Wrap" />
+
+        <Border BorderBrush="#DDD" BorderThickness="1" Background="#FAFAFA">
+            <ScrollViewer x:Name="TranscriptScroll" VerticalScrollBarVisibility="Auto" Padding="10">
+                <StackPanel x:Name="TranscriptPanel" />
+            </ScrollViewer>
+        </Border>
+    </DockPanel>
+</Window>

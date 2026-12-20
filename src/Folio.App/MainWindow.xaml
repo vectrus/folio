@@ -36,6 +36,10 @@
                         <MenuItem Header="E_xit" Click="ExitMenuItem_Click" />
                     </MenuItem>
                     <MenuItem Header="_Edit">
+                        <MenuItem Header="Edit selection with _AI..." Click="AiEditSelectionMenuItem_Click" InputGestureText="Ctrl+Shift+E" />
+                        <MenuItem Header="Research se_lection..." Click="AiResearchSelectionMenuItem_Click" InputGestureText="Ctrl+Shift+R" />
+                        <MenuItem Header="Red-team selec_tion..." Click="AiRedTeamSelectionMenuItem_Click" InputGestureText="Ctrl+Shift+T" />
+                        <Separator />
                         <MenuItem Header="_Settings..." Click="SettingsMenuItem_Click" />
                     </MenuItem>
                     <MenuItem Header="_Research">
@@ -52,6 +56,8 @@
                         <MenuItem Header="S_ummarize..." Click="SummarizeMenuItem_Click" />
                         <Separator />
                         <MenuItem Header="_Discuss document..." Click="DiscussMenuItem_Click" />
+                        <Separator />
+                        <MenuItem Header="_Blog post..." Click="BlogMenuItem_Click" />
                     </MenuItem>
                     <MenuItem Header="_Library">
                         <MenuItem Header="_Library..." Click="LibraryMenuItem_Click" />
@@ -127,6 +133,12 @@
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Style="{StaticResource FolioToolbarIcon}" Text="&#xE8BD;" />
                                 <TextBlock Text="Discuss" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Button Style="{StaticResource FolioToolbarButton}" Click="BlogMenuItem_Click" ToolTip="Draft a blog post in the author's voice">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Style="{StaticResource FolioToolbarIcon}" Text="&#xE70F;" />
+                                <TextBlock Text="Blog" VerticalAlignment="Center" />
                             </StackPanel>
                         </Button>
                         <Border Style="{StaticResource FolioToolbarSeparator}" />
@@ -223,7 +235,7 @@
                     <TextBlock Style="{StaticResource MutedText}"
                                HorizontalAlignment="Center"
                                Margin="0,22,0,0"
-                               Text="Library · Memory · Guidance · Research · Red-team · Gap map · Summarize · Discuss" />
+                               Text="Library · Memory · Guidance · Research · Red-team · Gap map · Summarize · Discuss · Blog" />
                 </StackPanel>
             </Grid>
         </Grid>

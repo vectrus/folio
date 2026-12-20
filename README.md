@@ -2,7 +2,7 @@
 
 **Folio** is a Windows Markdown workspace for serious research.
 
-Open sources, edit with a live preview, import documents and URLs, then run dual-model **research**, **red-team**, **gap map**, **prior art**, **contradiction hunt**, **cross-project transfer**, **hypothesis sheet**, **synthesis draft**, and **summarize** sessions. After notes are open, **Discuss** lets you keep editing the document and ask Model A, Model B, or both about the whole text or a quoted passage. Folio stays with facts and open discussion. A person starts each round; Model A and Model B wait for that start. Keep work organized in **library projects** with linked folders and a compact `agent.json` handoff so the next person—or agent—can continue without re-reading everything.
+Open sources, edit with a live preview, import documents and URLs, then run dual-model **research**, **red-team**, **gap map**, **prior art**, **contradiction hunt**, **cross-project transfer**, **hypothesis sheet**, **synthesis draft**, and **summarize** sessions. After notes are open, **Discuss** lets you keep editing the document and ask Model A, Model B, or both about the whole text or a quoted passage. **Blog post** drafts an unpublished piece in the author's voice. Folio stays with facts and open discussion. A person starts each round; Model A and Model B wait for that start. Keep work organized in **library projects** with linked folders and a compact `agent.json` handoff so the next person—or agent—can continue without re-reading everything.
 
 ---
 
@@ -23,13 +23,15 @@ Open sources, edit with a live preview, import documents and URLs, then run dual
 | **Synthesis draft** | After research work, A writes one Markdown proposal with provenance; B fact-checks. The draft is not a decision |
 | **Summarize** | Map-reduce summarization for long inputs; Model B fact-checks. `MORAL.md` is attached |
 | **Discuss** | Chat with Model A, Model B, or both about the current tab, another open tab, research notes, an ingested document, or a library item. Quote a passage, keep editing, insert a reply, and save discussion notes. Opening Discuss starts nothing |
+| **Blog post** | Human-started unpublished draft in the author's voice: readable for a philosopher, a physicist, and a reader with no prior knowledge. Named people are introduced. Sources stay linked. If a personal example is missing, the draft asks the author. Model A writes; Model B checks tone, claims, and provenance. Nothing is published |
 | **Library projects** | Catalog of Markdown copies, optional linked workspace under Documents, provenance + `agent.json` |
 | **Geometric memory** | Cross-project term-space index that grows as library items are added; nearby notes can assist Research, Red-team, and the innovation modes |
-| **Global guidance** | Shared `FOLIO.md`, `RULES.md`, and `MORAL.md` (compass, not a fuse). Moral stays on for Research, Red-team, innovation modes, and Summarize |
+| **Edit selection with AI** | Select text, then right-click (or Edit menu, Ctrl+Shift+E) to rewrite it with Model A or Model B from your instructions. You get an editable draft and must accept it; Ctrl+Z undoes it. The same dialog can **Research** (Ctrl+Shift+R) or **Red-team** (Ctrl+Shift+T) the selection, optionally with web search, and feed those notes into the next rewrite |
+| **Global guidance** | Shared `FOLIO.md`, `RULES.md`, and `MORAL.md` (compass, not a fuse). Moral stays on for Research, Red-team, innovation modes, Summarize, Discuss, and Blog post |
 | **Folio skills** | Subject method chosen or generated before a research round. Facts, open discussion, and a red-team angle. Skills cannot override `MORAL.md` |
 | **Convert / export** | Pandoc / Edge-based export when available |
 
-Explicit product limits (OCR off, YouTube without captions blocked, etc.) are documented in [`docs/LIMITATIONS.md`](docs/LIMITATIONS.md).
+Explicit product limits (OCR only via an installed OCRmyPDF, see [docs/OCR-SETUP.md](docs/OCR-SETUP.md); YouTube without captions blocked, etc.) are documented in [`docs/LIMITATIONS.md`](docs/LIMITATIONS.md).
 
 ---
 
@@ -79,7 +81,7 @@ The setup file is written to `dist/Folio-Setup-1.1.1.exe`.
 
 1. Launch **Folio** → **New Markdown file** or **Open**.
 2. Open **Edit → Settings…** and configure Model A / Model B API keys.
-3. Use **Research → Research document…**, **Red-team…**, **Gap map…**, **Prior art…**, **Contradiction hunt…**, **Cross-project transfer…**, **Hypothesis sheet…**, **Synthesis draft…**, **Summarize…**, or **Discuss document…** on the current tab. The toolbar offers the same common actions.
+3. Use **Research → Research document…**, **Red-team…**, **Gap map…**, **Prior art…**, **Contradiction hunt…**, **Cross-project transfer…**, **Hypothesis sheet…**, **Synthesis draft…**, **Summarize…**, **Discuss document…**, or **Blog post…** on the current tab. The toolbar offers the same common actions. Blog post can also start from a brief when the tab is empty.
 4. In Research or Red-team, check the **Folio skill** line. Open **Folio skill…** to view or edit the method. Then press **Start**. If no stored skill fits, Model A first writes one for you to review; press Start again for the round. Follow-up buttons need a typed question.
 5. Open **Library → Library…** to create a project, **Link folder…** to a Documents path, and save notes back into the project.
 6. Open **Library → Guidance, rules, and moral…** to edit the shared compass and Folio skills. **Library → Geometric memory…** shows the cross-project map.
@@ -90,6 +92,8 @@ The setup file is written to `dist/Folio-Setup-1.1.1.exe`.
 Research, Red-team, and the innovation modes wait for **Start**. After the opening round, **Ask A**, **Ask B**, and **Ask both** need a typed question. Empty follow-up starts nothing. `MORAL.md` stays on. A Folio skill cannot override the moral compass.
 
 **Discuss** opens a chat beside the editor. It does not call a model until you type a question and press **Send**, **Ask A**, **Ask B**, or **Ask both**. The source can be the current tab, another open tab, or a library item. **Quote selection** asks about one passage. You can keep editing the document, insert the last reply into the current tab, and save the discussion as notes. Empty send starts nothing.
+
+**Blog post** waits for **Start blog draft**. Opening the window starts nothing. The voice profile follows the book and the published notes: first person, everyday analogies, named people introduced, sources linked, humble claims, humour that may ridicule the author. If you did not supply a personal example, the draft asks you instead of inventing one. The result is an unpublished draft. Empty follow-up starts nothing. `MORAL.md` stays on.
 
 Folio reads the document title and a short head, then matches a stored skill by subject. A strong match is reused. An unknown or mixed subject gets a generated skill from Model A. You review that skill, then start the round again. Seed skills shipped with Folio:
 
@@ -157,7 +161,7 @@ Research-for-innovation orchestrator: [`docs/ORCHESTRATOR-RESEARCH-INNOVATION.md
 - **Model A / Model B** — independent provider + model slots (Anthropic / OpenAI)
 - **Max input characters** — budget for Research / Red-team / Combine AI (and Summarize chunking)
 - **Library root** — default `%AppData%\Folio\Library`, or a custom folder
-- **Web search** — optional Tavily / Brave for Research, Red-team, and the innovation modes
+- **Web search** — optional Tavily / Brave (falls back to the other key, then keyless DuckDuckGo and Wikipedia when a provider fails or has no key) for Research, Red-team, the innovation modes, Discuss, and Blog post
 
 Keys can be stored via Windows DPAPI in Settings, or supplied as environment variables (`TAVILY_API_KEY`, `BRAVE_API_KEY`, and your provider keys as configured in-app).
 

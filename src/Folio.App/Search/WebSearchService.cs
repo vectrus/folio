@@ -26,13 +26,74 @@ public sealed class WebSearchService
             .ToList();
     }
 
+    /// <summary>
+    /// Searches with the chosen keyed provider(s). When a query gets no hits (key missing,
+    /// rate limit, outage, empty result), falls back to the other keyed provider and then
+    /// to keyless providers (DuckDuckGo, Wikipedia) so a search still happens.
+    /// </summary>
     public async Task<WebSearchResult> SearchAsync(
         WebSearchProviderKind provider,
         IReadOnlyList<string> queries,
         int maxResultsPerQuery = 5,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool allowFallback = true)
     {
         var warnings = new List<string>();
+        IReadOnlyList<IWebSearchProvider> primary = CreateProviders(provider, warnings);
+
+        var fallbacks = new List<IWebSearchProvider>();
+        if (allowFallback)
+        {
+            // The keyed provider that was not chosen is the first fallback.
+            WebSearchProviderKind other = provider switch
+            {
+                WebSearchProviderKind.Tavily => WebSearchProviderKind.Brave,
+                WebSearchProviderKind.Brave => WebSearchProviderKind.Tavily,
+                _ => WebSearchProviderKind.Both,
+            };
+
+            if (other != WebSearchProviderKind.Both)
+            {
+                fallbacks.AddRange(CreateProviders(other, new List<string>()));
+            }
+
+            fallbacks.Add(new DuckDuckGoSearchClient());
+            fallbacks.Add(new WikipediaSearchClient());
+        }
+
+        try
+        {
+            return await SearchWithProvidersAsync(
+                primary,
+                fallbacks,
+                queries,
+                maxResultsPerQuery,
+                warnings,
+                cancellationToken);
+        }
+        finally
+        {
+            foreach (IDisposable d in primary.Concat(fallbacks).OfType<IDisposable>())
+            {
+                d.Dispose();
+            }
+        }
+    }
+
+    /// <summary>
+    /// Core search loop, separated so it can be tested with fake providers.
+    /// Every primary provider is queried for each query; fallbacks run in order only
+    /// when the primaries produced nothing, stopping at the first fallback with hits.
+    /// </summary>
+    public static async Task<WebSearchResult> SearchWithProvidersAsync(
+        IReadOnlyList<IWebSearchProvider> primary,
+        IReadOnlyList<IWebSearchProvider> fallbacks,
+        IReadOnlyList<string> queries,
+        int maxResultsPerQuery,
+        List<string>? warnings = null,
+        CancellationToken cancellationToken = default)
+    {
+        warnings ??= new List<string>();
         var hits = new List<WebSearchHit>();
 
         if (queries.Count == 0)
@@ -44,34 +105,37 @@ public sealed class WebSearchService
                 warnings);
         }
 
-        IReadOnlyList<IWebSearchProvider> providers = CreateProviders(provider, warnings);
-        if (providers.Count == 0)
+        if (primary.Count == 0 && fallbacks.Count == 0)
         {
             return new WebSearchResult(
                 Array.Empty<WebSearchHit>(),
                 string.Empty,
-                "Web search skipped (no usable API keys).",
+                "Web search skipped (no usable providers).",
                 warnings);
         }
 
+        var used = new List<string>();
         foreach (string query in queries)
         {
-            foreach (IWebSearchProvider p in providers)
+            int before = hits.Count;
+            foreach (IWebSearchProvider p in primary)
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                try
+                await TryProviderAsync(p, query, maxResultsPerQuery, hits, used, warnings, cancellationToken);
+            }
+
+            if (hits.Count > before)
+            {
+                continue;
+            }
+
+            foreach (IWebSearchProvider p in fallbacks)
+            {
+                int beforeFallback = hits.Count;
+                await TryProviderAsync(p, query, maxResultsPerQuery, hits, used, warnings, cancellationToken);
+                if (hits.Count > beforeFallback)
                 {
-                    IReadOnlyList<WebSearchHit> batch =
-                        await p.SearchAsync(query, maxResultsPerQuery, cancellationToken);
-                    hits.AddRange(batch);
-                }
-                catch (OperationCanceledException)
-                {
-                    throw;
-                }
-                catch (Exception ex)
-                {
-                    warnings.Add($"{p.Name}: {ex.Message}");
+                    warnings.Add($"Fell back to {p.Name} for \"{Shorten(query)}\".");
+                    break;
                 }
             }
         }
@@ -80,15 +144,47 @@ public sealed class WebSearchService
         string markdown = FormatMarkdown(queries, merged);
         string status = merged.Count == 0
             ? "Web search returned no results."
-            : $"Web search: {merged.Count} result(s) from {string.Join("+", providers.Select(p => p.Name))}.";
+            : $"Web search: {merged.Count} result(s) from {string.Join("+", used.Distinct())}.";
 
         if (warnings.Count > 0)
         {
-            status += " Some providers reported errors.";
+            status += " Some providers reported errors or were replaced by a fallback.";
         }
 
         return new WebSearchResult(merged, markdown, status, warnings);
     }
+
+    private static async Task TryProviderAsync(
+        IWebSearchProvider provider,
+        string query,
+        int maxResults,
+        List<WebSearchHit> hits,
+        List<string> used,
+        List<string> warnings,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        try
+        {
+            IReadOnlyList<WebSearchHit> batch = await provider.SearchAsync(query, maxResults, cancellationToken);
+            if (batch.Count > 0)
+            {
+                hits.AddRange(batch);
+                used.Add(provider.Name);
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            warnings.Add($"{provider.Name}: {ex.Message}");
+        }
+    }
+
+    private static string Shorten(string text) =>
+        text.Length <= 50 ? text : text[..50] + "…";
 
     public static string FormatMarkdown(IReadOnlyList<string> queries, IReadOnlyList<WebSearchHit> hits)
     {

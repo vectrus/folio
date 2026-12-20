@@ -118,10 +118,8 @@ public partial class DiscussWindow : Window
             WebProviderCombo.Items.Add(WebSearchProviderKind.Brave);
         }
 
-        if (settings.HasTavilyKey() && settings.HasBraveKey())
-        {
-            WebProviderCombo.Items.Add(WebSearchProviderKind.Both);
-        }
+        // Both = keyed providers first, then DuckDuckGo/Wikipedia; always available.
+        WebProviderCombo.Items.Add(WebSearchProviderKind.Both);
 
         if (WebProviderCombo.Items.Count > 0)
         {

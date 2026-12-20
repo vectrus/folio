@@ -26,7 +26,29 @@
                  BorderThickness="0"
                  Background="{StaticResource PaperElevatedBrush}"
                  VerticalContentAlignment="Top"
-                 TextChanged="Editor_TextChanged" />
+                 TextChanged="Editor_TextChanged"
+                 ContextMenuOpening="Editor_ContextMenuOpening">
+            <TextBox.ContextMenu>
+                <ContextMenu>
+                    <MenuItem Command="ApplicationCommands.Cut" />
+                    <MenuItem Command="ApplicationCommands.Copy" />
+                    <MenuItem Command="ApplicationCommands.Paste" />
+                    <Separator />
+                    <MenuItem x:Name="AiEditMenuItem"
+                              Header="Edit selection with AI…"
+                              InputGestureText="Ctrl+Shift+E"
+                              Click="AiEditMenuItem_Click" />
+                    <MenuItem x:Name="AiResearchMenuItem"
+                              Header="Research selection…"
+                              InputGestureText="Ctrl+Shift+R"
+                              Click="AiResearchMenuItem_Click" />
+                    <MenuItem x:Name="AiRedTeamMenuItem"
+                              Header="Red-team selection…"
+                              InputGestureText="Ctrl+Shift+T"
+                              Click="AiRedTeamMenuItem_Click" />
+                </ContextMenu>
+            </TextBox.ContextMenu>
+        </TextBox>
 
         <GridSplitter Grid.Column="1"
                       Width="6"

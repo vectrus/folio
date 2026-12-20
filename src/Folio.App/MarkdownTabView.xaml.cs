@@ -43,8 +43,17 @@ public partial class MarkdownTabView : UserControl
 
     public string SelectedMarkdown => Editor?.SelectedText ?? string.Empty;
 
+    public int SelectionStart => Editor?.SelectionStart ?? 0;
+
+    public int SelectionLength => Editor?.SelectionLength ?? 0;
+
+    public bool HasSelection => SelectionLength > 0 && !string.IsNullOrWhiteSpace(SelectedMarkdown);
+
     public event EventHandler? TitleChanged;
     public event EventHandler<string>? OpenMarkdownPathRequested;
+
+    /// <summary>Raised from the editor context menu to edit, research, or red-team the selection.</summary>
+    public event EventHandler<Ai.SelectionAssistAction>? SelectionAssistRequested;
 
     private readonly string _renderDir;
     private string? _sourceDir;
@@ -146,6 +155,46 @@ public partial class MarkdownTabView : UserControl
         Editor.CaretIndex = index + insert.Length;
         FocusEditor();
     }
+
+    /// <summary>
+    /// Replaces [start, start+length) with <paramref name="replacement"/> only if the text there
+    /// still equals <paramref name="expectedOriginal"/>. Goes through the TextBox so Ctrl+Z undoes it.
+    /// </summary>
+    public bool ReplaceRange(int start, int length, string expectedOriginal, string replacement)
+    {
+        if (Editor is null || start < 0 || length < 0 || start + length > Editor.Text.Length)
+        {
+            return false;
+        }
+
+        if (!string.Equals(Editor.Text.Substring(start, length), expectedOriginal, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        Editor.Select(start, length);
+        Editor.SelectedText = replacement ?? string.Empty;
+        Editor.Select(start, (replacement ?? string.Empty).Length);
+        FocusEditor();
+        return true;
+    }
+
+    private void Editor_ContextMenuOpening(object sender, ContextMenuEventArgs e)
+    {
+        bool enabled = HasSelection;
+        AiEditMenuItem.IsEnabled = enabled;
+        AiResearchMenuItem.IsEnabled = enabled;
+        AiRedTeamMenuItem.IsEnabled = enabled;
+    }
+
+    private void AiEditMenuItem_Click(object sender, RoutedEventArgs e) =>
+        SelectionAssistRequested?.Invoke(this, Ai.SelectionAssistAction.Edit);
+
+    private void AiResearchMenuItem_Click(object sender, RoutedEventArgs e) =>
+        SelectionAssistRequested?.Invoke(this, Ai.SelectionAssistAction.Research);
+
+    private void AiRedTeamMenuItem_Click(object sender, RoutedEventArgs e) =>
+        SelectionAssistRequested?.Invoke(this, Ai.SelectionAssistAction.RedTeam);
 
     public bool Save()
     {

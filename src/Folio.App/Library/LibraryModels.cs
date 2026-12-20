@@ -9,6 +9,7 @@ public enum LibraryItemKind
     RedTeam,
     Summarize,
     Discuss,
+    Blog,
     Other,
 }
 

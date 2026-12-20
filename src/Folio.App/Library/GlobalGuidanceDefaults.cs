@@ -87,7 +87,7 @@ public static class GlobalGuidanceDefaults
 
         ## Drie lagen / Three layers
 
-        - **Zekering / Fuse:** hard stops outside the model. Folio's own fuses include capability gates, no OCR path, no silent empty research, and a person who accepts or rejects notes.
+        - **Zekering / Fuse:** hard stops outside the model. Folio's own fuses include capability gates, OCR only through an installed OCRmyPDF and only on import, no silent empty research, and a person who accepts or rejects notes.
         - **Membraan / Membrane:** what may enter or leave. Library copies, optional web snippets, and this guidance. Do not pull in secrets or personal dossiers the task does not need.
         - **Kompas / Compass:** these files. Write the why, so the model can generalize to cases no rule listed.
 

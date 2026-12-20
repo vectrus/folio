@@ -180,6 +180,7 @@ public partial class MainWindow : Window
 
         view.TitleChanged += (_, _) => UpdateHeaderText(tabItem, view.TitleForUi);
         view.OpenMarkdownPathRequested += (_, requestedPath) => OpenFileInNewTab(requestedPath);
+        view.SelectionAssistRequested += (_, action) => OpenSelectionAssist(view, action);
 
         _views[tabItem] = view;
         Tabs.Items.Add(tabItem);
@@ -625,12 +626,106 @@ public partial class MainWindow : Window
                || text.Contains("Prior art", StringComparison.OrdinalIgnoreCase)
                || text.Contains("Contradiction", StringComparison.OrdinalIgnoreCase)
                || text.Contains("transfer notes", StringComparison.OrdinalIgnoreCase)
-               || text.Contains("Red-team notes", StringComparison.OrdinalIgnoreCase);
+               || text.Contains("Red-team notes", StringComparison.OrdinalIgnoreCase)
+               || text.Contains("Blog draft", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private void AiEditSelectionMenuItem_Click(object sender, RoutedEventArgs e) =>
+        OpenSelectionAssistForCurrentTab(Ai.SelectionAssistAction.Edit);
+
+    private void AiResearchSelectionMenuItem_Click(object sender, RoutedEventArgs e) =>
+        OpenSelectionAssistForCurrentTab(Ai.SelectionAssistAction.Research);
+
+    private void AiRedTeamSelectionMenuItem_Click(object sender, RoutedEventArgs e) =>
+        OpenSelectionAssistForCurrentTab(Ai.SelectionAssistAction.RedTeam);
+
+    private void OpenSelectionAssistForCurrentTab(Ai.SelectionAssistAction action)
+    {
+        var view = GetSelectedView();
+        if (view is null)
+        {
+            MessageBox.Show(
+                this,
+                "Open a document and select some text first.",
+                "Folio",
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
+            return;
+        }
+
+        OpenSelectionAssist(view, action);
+    }
+
+    private void OpenSelectionAssist(MarkdownTabView view, Ai.SelectionAssistAction action)
+    {
+        if (!view.HasSelection)
+        {
+            MessageBox.Show(
+                this,
+                "Select some text in the editor first, then right-click it or use Edit → Edit selection with AI.",
+                "Folio",
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
+            return;
+        }
+
+        // Capture the exact range now so the replacement lands on the same text.
+        int start = view.SelectionStart;
+        int length = view.SelectionLength;
+        string markdown = view.MarkdownText;
+        string original = markdown.Substring(start, length);
+
+        SelectionAssistWindow dialog;
+        try
+        {
+            dialog = new SelectionAssistWindow(view.DisplayName, markdown, start, length, action)
+            {
+                Owner = this,
+            };
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, ex.Message, "Folio", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        if (dialog.ShowDialog() != true || dialog.ResultText is null)
+        {
+            view.FocusEditor();
+            return;
+        }
+
+        if (!view.ReplaceRange(start, length, original, dialog.ResultText))
+        {
+            MessageBox.Show(
+                this,
+                "The document changed while the assistant was open, so the draft was not applied. " +
+                "Copy it from the dialog next time, or run the edit again.",
+                "Folio",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+        }
     }
 
     private void DiscussMenuItem_Click(object sender, RoutedEventArgs e)
     {
         OpenDiscuss(libraryPin: null, followCurrentTab: true);
+    }
+
+    private void BlogMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        var view = GetSelectedView();
+        string title = view?.DisplayName ?? "Untitled";
+        string markdown = view?.MarkdownText ?? string.Empty;
+
+        var dialog = new BlogWindow(
+            title,
+            markdown,
+            notesMarkdown => OpenUntitledWithText(notesMarkdown, "Blog draft"))
+        {
+            Owner = this,
+        };
+        dialog.ShowDialog();
     }
 
     private void OpenDiscussFromLibrary(string markdown, string title, string projectId, string itemId)
@@ -824,6 +919,21 @@ public partial class MainWindow : Window
         else if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.W)
         {
             CloseCurrentTab();
+            e.Handled = true;
+        }
+        else if (Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && e.Key == Key.E)
+        {
+            OpenSelectionAssistForCurrentTab(Ai.SelectionAssistAction.Edit);
+            e.Handled = true;
+        }
+        else if (Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && e.Key == Key.R)
+        {
+            OpenSelectionAssistForCurrentTab(Ai.SelectionAssistAction.Research);
+            e.Handled = true;
+        }
+        else if (Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && e.Key == Key.T)
+        {
+            OpenSelectionAssistForCurrentTab(Ai.SelectionAssistAction.RedTeam);
             e.Handled = true;
         }
     }
