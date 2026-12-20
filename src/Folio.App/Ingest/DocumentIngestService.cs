@@ -38,7 +38,7 @@ public static class DocumentIngestService
                 if (kind == SourceKind.Pdf &&
                     string.Equals(gate.Message, DocumentCapabilityGate.PdfNoTextLayerMessage, StringComparison.Ordinal))
                 {
-                    (IPdfOcrEngine engine, string? planSummary) = ResolveEngine(path, ocr);
+                    (IPdfOcrEngine engine, string? planSummary) = await Task.Run(() => ResolveEngine(path, ocr), cancellationToken);
                     if (!engine.IsAvailable)
                     {
                         return DocumentIngestResult.Fail(gate.SourceKind, gate.Message, fileName);
@@ -162,7 +162,9 @@ public static class DocumentIngestService
             PdfProfile profile = PdfProfiler.Analyze(path);
             bool markerAvailable = MarkerEngine.FromSettings(settings).IsAvailable;
             bool gpu = markerAvailable && OcrPlanner.DetectGpu();
-            OcrPlan plan = OcrPlanner.Plan(profile, settings.OcrEngine, markerAvailable, gpu);
+            bool ollama = OcrEngineFactory.Normalize(settings.OcrEngine) != OcrEngineFactory.OcrMyPdf &&
+                          OllamaVisionEngine.FromSettings(settings).IsAvailable;
+            OcrPlan plan = OcrPlanner.Plan(profile, settings.OcrEngine, markerAvailable, gpu, ollama);
             return (OcrEngineFactory.Create(settings, plan), plan.Summary);
         }
         catch

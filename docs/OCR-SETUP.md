@@ -106,7 +106,8 @@ Keys in `%AppData%\Folio\settings.json` are **case-sensitive**:
 |---|---|---|
 | `OcrLanguages` | Tesseract codes joined with `+` | `nld+eng` |
 | `OcrmypdfPath` | Full path to `ocrmypdf.exe` if it is not found automatically (remember to double the backslashes in JSON: `"C:\\Users\\you\\...\\ocrmypdf.exe"`) | empty |
-| `OcrEngine` | `auto`, `ocrmypdf` or `marker` (see Automatic settings per PDF) | `auto` |
+| `OcrEngine` | `auto`, `ocrmypdf`, `marker` or `ollama` (see Automatic settings per PDF) | `auto` |
+| `OllamaUrl` / `OllamaVisionModel` | Ollama server and the vision model used for OCR | `http://localhost:11434` / `qwen2.5vl:7b` |
 | `MarkerPath` | Full path to `marker_single.exe` if not found automatically | empty |
 | `OcrTessdataPath` | Folder with `tessdata_best` files (must include `osd.traineddata`); sets `TESSDATA_PREFIX` for OCR runs only | empty (set by the script) |
 
@@ -150,4 +151,18 @@ py -3.12 -m pip install --user marker-pdf
 
 Then check that `marker_single` runs (`%APPDATA%\Python\Python312\Scripts\marker_single.exe`). Folio finds it automatically, or set `MarkerPath` / `FOLIO_MARKER`. The first run downloads the models. If Marker is missing or fails, Folio falls back to OCRmyPDF.
 
-`OcrEngine` values: `auto` (default: Marker when installed and the document is short, or you have an NVIDIA GPU; OCRmyPDF otherwise), `ocrmypdf` (always Tesseract), `marker` (always try Marker first).
+## Optional: local vision model through Ollama
+
+If you already run [Ollama](https://ollama.com) on a GPU, Folio can read scanned pages with a vision model. Nothing leaves your machine, and there is no Python install.
+
+```powershell
+ollama pull qwen2.5vl:7b
+```
+
+Folio renders each page with Ghostscript (150 dpi), sends it to the model, and joins the answers into Markdown. It needs Ghostscript (see above) and Ollama running. On an 8 GB GPU `qwen2.5vl:7b` (about 6 GB) fits in memory; expect tens of seconds per page. Settings: `OllamaUrl` (default `http://localhost:11434`) and `OllamaVisionModel` (default `qwen2.5vl:7b`).
+
+A vision model can invent or silently "correct" text, so treat the result as a draft: check names, numbers and tables against the original. The import is labelled with the model name. If Ollama is off, the model is not pulled, or a page fails, Folio falls back to OCRmyPDF.
+
+`OcrEngine` values: `auto` (default; see below), `ocrmypdf` (always Tesseract), `marker` (Marker first), `ollama` (vision model first, any length).
+
+In `auto`, Folio picks the Ollama vision model for PDFs of up to 30 pages when it is available; then Marker (when installed and the document is short, or you have an NVIDIA GPU); otherwise OCRmyPDF.

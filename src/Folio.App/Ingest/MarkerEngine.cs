@@ -224,21 +224,25 @@ public static class OcrEngineFactory
 {
     public const string OcrMyPdf = "ocrmypdf";
     public const string Marker = "marker";
+    public const string Ollama = "ollama";
     public const string Auto = "auto";
 
     /// <summary>Unknown values mean "auto": Folio judges the engine per PDF.</summary>
     public static string Normalize(string? value)
     {
         string v = (value ?? string.Empty).Trim().ToLowerInvariant();
-        return v is OcrMyPdf or Marker ? v : Auto;
+        return v is OcrMyPdf or Marker or Ollama ? v : Auto;
     }
 
     /// <summary>Builds the engine for one PDF from its plan. Marker plans fall back to OCRmyPDF if Marker fails.</summary>
     public static IPdfOcrEngine Create(AppSettings settings, OcrPlan plan)
     {
         var ocrmypdf = OcrmypdfEngine.FromSettings(settings, plan.Ocrmypdf);
-        return plan.PreferredEngine == Marker
-            ? new FallbackOcrEngine(MarkerEngine.FromSettings(settings), ocrmypdf)
-            : ocrmypdf;
+        return plan.PreferredEngine switch
+        {
+            Marker => new FallbackOcrEngine(MarkerEngine.FromSettings(settings), ocrmypdf),
+            Ollama => new FallbackOcrEngine(OllamaVisionEngine.FromSettings(settings), ocrmypdf),
+            _ => ocrmypdf,
+        };
     }
 }

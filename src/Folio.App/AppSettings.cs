@@ -73,13 +73,17 @@ public sealed class AppSettings
     /// <summary>Optional full path to ocrmypdf(.exe). Empty = look on PATH and in Python Scripts folders.</summary>
     public string OcrmypdfPath { get; set; } = string.Empty;
 
-    /// <summary>"auto" (default: Folio judges the engine and settings per PDF), "ocrmypdf" (Tesseract), or "marker" (Marker/Surya, falling back to OCRmyPDF).</summary>
+    /// <summary>"auto" (default: Folio judges the engine and settings per PDF), "ocrmypdf" (Tesseract), "marker" (Marker/Surya), or "ollama" (local vision model); the last two fall back to OCRmyPDF.</summary>
     public string OcrEngine { get; set; } = "auto";
 
     /// <summary>Optional full path to marker_single(.exe). Empty = look on PATH and in Python Scripts folders.</summary>
     public string MarkerPath { get; set; } = string.Empty;
 
     /// <summary>Tesseract language codes joined with '+', e.g. "nld+eng".</summary>
+    /// <summary>Ollama server used for vision-model OCR.</summary>
+    public string OllamaUrl { get; set; } = "http://localhost:11434";
+    /// <summary>Vision model (must be pulled in Ollama) used for OCR, for example qwen2.5vl:7b.</summary>
+    public string OllamaVisionModel { get; set; } = "qwen2.5vl:7b";
     public string OcrLanguages { get; set; } = "nld+eng";
 
     /// <summary>Optional folder with tessdata_best language files (sets TESSDATA_PREFIX for OCR runs).</summary>

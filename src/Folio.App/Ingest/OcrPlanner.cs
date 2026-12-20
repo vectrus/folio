@@ -109,13 +109,17 @@ public static class OcrPlanner
     /// <summary>Marker on CPU is slow; above this many pages it is only chosen when a GPU is present.</summary>
     internal const int MarkerCpuPageLimit = 40;
 
+    /// <summary>A vision model needs tens of seconds per page; longer documents go to a faster engine in auto mode.</summary>
+    internal const int OllamaPageLimit = 30;
+
     internal const double LowDpi = 200;
 
     public static OcrPlan Plan(
         PdfProfile profile,
         string enginePreference,
         bool markerAvailable,
-        bool gpuAvailable)
+        bool gpuAvailable,
+        bool ollamaAvailable = false)
     {
         var reasons = new List<string>();
         string preference = OcrEngineFactory.Normalize(enginePreference);
@@ -163,8 +167,22 @@ public static class OcrPlanner
         {
             reasons.Add("Engine: OCRmyPDF/Tesseract (your setting).");
         }
+        else if (ollamaAvailable &&
+                 (preference == OcrEngineFactory.Ollama ||
+                  (preference == OcrEngineFactory.Auto && profile.PageCount <= OllamaPageLimit)))
+        {
+            engine = "ollama";
+            reasons.Add(preference == OcrEngineFactory.Ollama
+                ? "Engine: local Ollama vision model (your setting), falling back to OCRmyPDF if it fails."
+                : "Engine: local Ollama vision model on your GPU (reads layout and tables); falling back to OCRmyPDF if it fails.");
+        }
         else if (!markerAvailable)
         {
+            if (preference == OcrEngineFactory.Ollama)
+            {
+                reasons.Add("The Ollama vision model is not available (is Ollama running and the model pulled?).");
+            }
+
             reasons.Add("Engine: OCRmyPDF/Tesseract (Marker is not installed).");
         }
         else if (preference == OcrEngineFactory.Marker)
