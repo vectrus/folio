@@ -45,6 +45,7 @@ public static class DocumentIngestService
         string? workDirToCleanUp = null;
         string textPath = path;
         string? ocrMarkdown = null;
+        ImportedAssets? assets = null;
 
         try
         {
@@ -80,8 +81,23 @@ public static class DocumentIngestService
 
                     if (outcome.OutputMarkdownPath is not null)
                     {
-                        ocrMarkdown = MarkerEngine.CleanMarkdown(
-                            await File.ReadAllTextAsync(outcome.OutputMarkdownPath, cancellationToken));
+                        string raw = await File.ReadAllTextAsync(outcome.OutputMarkdownPath, cancellationToken);
+                        if (outcome.ImagesDirectory is not null)
+                        {
+                            // Figures cropped from the scan: keep their links, and move the files out of the
+                            // temp folder (cleaned below) to a folder that lives until the text is saved.
+                            assets = MoveAssets(outcome.ImagesDirectory, path);
+                            ocrMarkdown = assets is null
+                                ? MarkerEngine.CleanMarkdown(raw)
+                                : raw.Replace(
+                                    $"]({OllamaVisionEngine.ImagesFolder}/",
+                                    $"]({assets.FolderName}/",
+                                    StringComparison.Ordinal);
+                        }
+                        else
+                        {
+                            ocrMarkdown = MarkerEngine.CleanMarkdown(raw);
+                        }
                     }
                     else if (outcome.OutputPdfPath is not null)
                     {
@@ -135,7 +151,7 @@ public static class DocumentIngestService
                 markdown = ocrNote + "\n\n" + markdown;
             }
 
-            return DocumentIngestResult.Ok(markdown, fileName, kind);
+            return DocumentIngestResult.Ok(markdown, fileName, kind) with { Assets = assets };
         }
         catch (MarkdownFileReader.NotMarkdownFileException ex)
         {
@@ -152,6 +168,24 @@ public static class DocumentIngestService
         finally
         {
             CleanupDirectory(workDirToCleanUp);
+        }
+    }
+
+    /// <summary>Moves cropped figures to their own import folder. Returns null if that fails (text still imports).</summary>
+    private static ImportedAssets? MoveAssets(string imagesDirectory, string sourcePath)
+    {
+        try
+        {
+            ImportedAssets.CleanOld();
+            string root = ImportedAssets.NewImportRoot();
+            string folder = ImportedAssets.SafeFolderName(Path.GetFileNameWithoutExtension(sourcePath));
+            var assets = new ImportedAssets(root, folder);
+            assets.CopyFrom(imagesDirectory);
+            return assets;
+        }
+        catch
+        {
+            return null;
         }
     }
 

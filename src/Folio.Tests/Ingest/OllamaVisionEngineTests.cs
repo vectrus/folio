@@ -223,6 +223,21 @@ public class OllamaVisionEngineTests
         File.WriteAllText(
             Path.Combine(Path.GetTempPath(), "folio-live-ollama.md"),
             File.ReadAllText(outcome.OutputMarkdownPath!));
+        if (outcome.ImagesDirectory is not null)
+        {
+            string target = Path.Combine(Path.GetTempPath(), "folio-live-images");
+            if (Directory.Exists(target))
+            {
+                Directory.Delete(target, recursive: true);
+            }
+
+            Directory.CreateDirectory(target);
+            foreach (string file in Directory.GetFiles(outcome.ImagesDirectory))
+            {
+                File.Copy(file, Path.Combine(target, Path.GetFileName(file)));
+            }
+        }
+
         Directory.Delete(outcome.WorkDirectory!, recursive: true);
     }
 }

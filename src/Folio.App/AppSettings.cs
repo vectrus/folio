@@ -84,6 +84,8 @@ public sealed class AppSettings
     public string OllamaUrl { get; set; } = "http://localhost:11434";
     /// <summary>Vision model (must be pulled in Ollama) used for OCR, for example qwen2.5vl:7b.</summary>
     public string OllamaVisionModel { get; set; } = "qwen2.5vl:7b";
+    /// <summary>With the Ollama vision engine, crop figures out of scanned pages and link them in the Markdown.</summary>
+    public bool OcrExtractFigures { get; set; } = true;
     public string OcrLanguages { get; set; } = "nld+eng";
 
     /// <summary>Optional folder with tessdata_best language files (sets TESSDATA_PREFIX for OCR runs).</summary>

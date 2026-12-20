@@ -210,7 +210,8 @@ public sealed class LibraryStore
         LibraryItemKind kind,
         string? sourceHint = null,
         IReadOnlyList<string>? derivedFromItemIds = null,
-        string? createdBy = null)
+        string? createdBy = null,
+        Folio.App.Ingest.ImportedAssets? assets = null)
     {
         var project = GetProject(projectId) ?? throw new InvalidOperationException("Project not found.");
         string body = markdown ?? string.Empty;
@@ -230,6 +231,21 @@ public sealed class LibraryStore
 
         string path = ItemFilePath(projectId, item.Id);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        if (assets is not null)
+        {
+            // Figures from an imported scan live beside the item file so its links keep working.
+            try
+            {
+                string folder = item.Id + "_images";
+                assets.CopyTo(Path.Combine(Path.GetDirectoryName(path)!, folder));
+                body = assets.Rewrite(body, folder);
+            }
+            catch
+            {
+                // The text is still stored; only the images are missing.
+            }
+        }
+
         File.WriteAllText(path, body);
         project.Items.Add(item);
         project.UpdatedUtc = DateTimeOffset.UtcNow;

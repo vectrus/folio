@@ -34,6 +34,7 @@ Before ingest or AI work, **CapabilityGate** checks the source. If it cannot be 
 - OCR output is marked with a comment at the top of the imported text. Check names, numbers, and tables against the original.
 - Settings (resolution, deskew, engine) are chosen per PDF by simple heuristic rules; override with `OcrEngine` in `settings.json`. The optional Marker engine is heavy, slow without a GPU, and licensed for non-commercial use.
 - The optional Ollama vision engine can invent or "correct" text and takes tens of seconds per page; it needs Ghostscript and a pulled vision model, and `auto` only uses it for PDFs of up to 30 pages.
+- Figures from scanned pages are kept only with the Ollama vision engine (cropped from the page and linked in the text). Boxes can be slightly off; OCRmyPDF and Marker imports are text only.
 - OCR never runs in the background and never modifies the original PDF.
 
 ## Explicit exclusions (v1)

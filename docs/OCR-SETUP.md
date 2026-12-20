@@ -107,6 +107,7 @@ Keys in `%AppData%\Folio\settings.json` are **case-sensitive**:
 | `OcrLanguages` | Tesseract codes joined with `+` | `nld+eng` |
 | `OcrmypdfPath` | Full path to `ocrmypdf.exe` if it is not found automatically (remember to double the backslashes in JSON: `"C:\\Users\\you\\...\\ocrmypdf.exe"`) | empty |
 | `OcrEngine` | `auto`, `ocrmypdf`, `marker` or `ollama` (see Automatic settings per PDF) | `auto` |
+| `OcrExtractFigures` | Crop and link figures when using the Ollama engine | `true` |
 | `OllamaUrl` / `OllamaVisionModel` | Ollama server and the vision model used for OCR | `http://localhost:11434` / `qwen2.5vl:7b` |
 | `MarkerPath` | Full path to `marker_single.exe` if not found automatically | empty |
 | `OcrTessdataPath` | Folder with `tessdata_best` files (must include `osd.traineddata`); sets `TESSDATA_PREFIX` for OCR runs only | empty (set by the script) |
@@ -162,6 +163,15 @@ ollama pull qwen2.5vl:7b
 Folio renders each page with Ghostscript (150 dpi), sends it to the model, and joins the answers into Markdown. It needs Ghostscript (see above) and Ollama running. On an 8 GB GPU `qwen2.5vl:7b` (about 6 GB) fits in memory; expect tens of seconds per page. Settings: `OllamaUrl` (default `http://localhost:11434`) and `OllamaVisionModel` (default `qwen2.5vl:7b`).
 
 A vision model can invent or silently "correct" text, so treat the result as a draft: check names, numbers and tables against the original. The import is labelled with the model name. If Ollama is off, the model is not pulled, or a page fails, Folio falls back to OCRmyPDF.
+
+### Figures and photos from scanned books
+
+With the Ollama engine, Folio also keeps the pictures. For each page the model reports where the illustrations are; Folio crops them from a 200 dpi render of the page and links them in the text where they appear, as `![caption](Book_images/p012-fig1.png)`. If the model sees a figure but gives no usable box, Folio saves the whole page image instead, so a picture is not lost silently.
+
+- While the text is unsaved, the images live in `%LocalAppData%\Folio\imports\...` and the preview shows them. Folio removes import folders older than 14 days.
+- **Save As** (or saving to a library project) copies them into an `<name>_images` folder next to the `.md` file and fixes the links. Move the `.md` file and that folder together.
+- Crops are only as good as the model's boxes: an edge can be a little tight or include a sliver of the caption. Turn the feature off with `"OcrExtractFigures": false`.
+- OCRmyPDF and Marker do not extract figures in Folio (OCRmyPDF output is text only; Marker's image links are removed).
 
 `OcrEngine` values: `auto` (default; see below), `ocrmypdf` (always Tesseract), `marker` (Marker first), `ollama` (vision model first, any length).
 

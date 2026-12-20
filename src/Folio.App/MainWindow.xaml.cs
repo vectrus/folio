@@ -43,9 +43,13 @@ public partial class MainWindow : Window
         AttachTab(new MarkdownTabView(null));
     }
 
-    public void OpenUntitledWithText(string markdown, string? displayNameOverride = null)
+    public void OpenUntitledWithText(
+        string markdown,
+        string? displayNameOverride = null,
+        Folio.App.Ingest.ImportedAssets? assets = null)
     {
         var view = new MarkdownTabView(null);
+        view.SetImportedAssets(assets);
         AttachTab(view);
         view.LoadText(markdown, markDirty: true, displayNameOverride: displayNameOverride);
     }
@@ -177,7 +181,7 @@ public partial class MainWindow : Window
             ? "Imported"
             : $"{result.SourceFileName} (imported)";
 
-        OpenUntitledWithText(result.Markdown!, displayName);
+        OpenUntitledWithText(result.Markdown!, displayName, result.Assets);
     }
 
     private void AttachTab(MarkdownTabView view)
@@ -398,7 +402,7 @@ public partial class MainWindow : Window
             ? (string.IsNullOrWhiteSpace(view.DisplayNameOverride) ? "Untitled.md" : view.DisplayNameOverride + ".md")
             : (view.FilePath is not null ? Path.GetFileName(view.FilePath) : "Untitled.md");
 
-        var dialog = new SaveWithLibraryDialog(suggested, view.MarkdownText, LibraryItemKind.Source)
+        var dialog = new SaveWithLibraryDialog(suggested, view.MarkdownText, LibraryItemKind.Source, assets: view.PendingAssets)
         {
             Owner = this,
         };
@@ -408,7 +412,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        view.BindSavedPath(dialog.SavedFilePath!);
+        view.BindSavedPath(dialog.SavedFilePath!, dialog.SavedMarkdown);
 
         if (dialog.SavedLibraryItem is not null)
         {

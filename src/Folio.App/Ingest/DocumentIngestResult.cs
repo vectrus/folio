@@ -7,6 +7,9 @@ public sealed record DocumentIngestResult(
     SourceKind SourceKind,
     string? ErrorMessage)
 {
+    /// <summary>Images cropped from a scanned document; the Markdown links to them by relative path.</summary>
+    public ImportedAssets? Assets { get; init; }
+
     public static DocumentIngestResult Ok(string markdown, string sourceFileName, SourceKind kind) =>
         new(true, markdown, sourceFileName, kind, null);
 

@@ -258,11 +258,18 @@ public partial class MarkdownTabView : UserControl
     /// <summary>
     /// Binds the tab to a path already written by SaveWithLibraryDialog (marks clean).
     /// </summary>
-    public void BindSavedPath(string path)
+    public void BindSavedPath(string path, string? savedMarkdown = null)
     {
         if (string.IsNullOrWhiteSpace(path))
         {
             return;
+        }
+
+        if (PendingAssets is not null && savedMarkdown is not null)
+        {
+            // The save dialog already copied the figures and rewrote the links in the file it wrote.
+            PendingAssets = null;
+            Editor.Text = savedMarkdown;
         }
 
         SetFilePath(path);
@@ -294,12 +301,43 @@ public partial class MarkdownTabView : UserControl
         };
     }
 
+    /// <summary>Images that came with an imported scan and are not saved next to a .md file yet.</summary>
+    public Folio.App.Ingest.ImportedAssets? PendingAssets { get; private set; }
+
+    /// <summary>
+    /// Attaches figures from an import. Until the text is saved, the preview reads them from the import folder.
+    /// </summary>
+    public void SetImportedAssets(Folio.App.Ingest.ImportedAssets? assets)
+    {
+        PendingAssets = assets;
+        if (assets is null || !IsUntitled)
+        {
+            return;
+        }
+
+        _sourceDir = assets.Root;
+        _sourceMappingError = null;
+        if (_initialized && PreviewView.CoreWebView2 is not null && Directory.Exists(assets.Root))
+        {
+            TryMapSourceHost(PreviewView.CoreWebView2, assets.Root);
+        }
+    }
+
     private bool WriteToPath(string path)
     {
         try
         {
             _ignoreDiskChanges = true;
-            File.WriteAllText(path, Editor.Text ?? string.Empty, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            string text = Editor.Text ?? string.Empty;
+            if (PendingAssets is not null)
+            {
+                // Copy the figures next to the saved file and point the links at the copy.
+                text = PendingAssets.CopyForSave(text, path);
+                PendingAssets = null;
+                Editor.Text = text;
+            }
+
+            File.WriteAllText(path, text, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
             SetDirty(false);
             return true;
         }

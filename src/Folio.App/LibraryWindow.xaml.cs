@@ -253,7 +253,8 @@ public partial class LibraryWindow : Window
                     result.Markdown!,
                     LibraryItemKind.Source,
                     sourceHint: path,
-                    createdBy: LibraryCreatedBy.Ingest);
+                    createdBy: LibraryCreatedBy.Ingest,
+                    assets: result.Assets);
                 added++;
             }
             catch (OperationCanceledException)

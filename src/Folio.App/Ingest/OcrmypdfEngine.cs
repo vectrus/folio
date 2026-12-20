@@ -10,7 +10,8 @@ public sealed record OcrOutcome(
     string? Error,
     string? OutputMarkdownPath = null,
     string? WorkDirectory = null,
-    string? EngineName = null);
+    string? EngineName = null,
+    string? ImagesDirectory = null);
 
 /// <summary>Adds a text layer to an image-only PDF. Implementations must never run without being asked to import.</summary>
 public interface IPdfOcrEngine

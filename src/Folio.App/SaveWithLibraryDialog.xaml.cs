@@ -16,7 +16,12 @@ public partial class SaveWithLibraryDialog : Window
     private readonly string _markdown;
     private readonly LibraryItemKind _kind;
 
+    private readonly Folio.App.Ingest.ImportedAssets? _assets;
+
     public string? SavedFilePath { get; private set; }
+
+    /// <summary>The text as written to the file (figure links point at the copied images folder).</summary>
+    public string? SavedMarkdown { get; private set; }
     public LibraryItem? SavedLibraryItem { get; private set; }
     public string? SavedProjectName { get; private set; }
 
@@ -24,9 +29,11 @@ public partial class SaveWithLibraryDialog : Window
         string suggestedFileName,
         string markdown,
         LibraryItemKind kind = LibraryItemKind.Source,
-        string? preferredProjectId = null)
+        string? preferredProjectId = null,
+        Folio.App.Ingest.ImportedAssets? assets = null)
     {
         InitializeComponent();
+        _assets = assets;
         _store = LibraryStore.FromSettings();
         _markdown = markdown ?? string.Empty;
         _kind = kind;
@@ -218,7 +225,9 @@ public partial class SaveWithLibraryDialog : Window
 
         try
         {
-            File.WriteAllText(fullPath, _markdown);
+            string text = _assets?.CopyForSave(_markdown, fullPath) ?? _markdown;
+            File.WriteAllText(fullPath, text);
+            SavedMarkdown = text;
         }
         catch (Exception ex)
         {
@@ -250,7 +259,8 @@ public partial class SaveWithLibraryDialog : Window
                     _markdown,
                     _kind,
                     sourceHint: fullPath,
-                    createdBy: LibraryCreatedBy.User);
+                    createdBy: LibraryCreatedBy.User,
+                    assets: _assets);
                 SavedProjectName = project.Name;
             }
             catch (Exception ex)

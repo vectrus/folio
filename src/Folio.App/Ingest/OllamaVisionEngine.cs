@@ -29,6 +29,12 @@ public sealed class OllamaVisionEngine : IPdfOcrEngine, IOcrProgressSource
         "and dates character for character. If a word cannot be read, write [illegible]. Do not add " +
         "commentary and do not invent text. If the page is blank, reply with nothing.";
 
+    internal const string FigureInstruction =
+        " Where a photograph, drawing, diagram, chart or map appears, write the single line [FIGURE] at that " +
+        "position instead of describing it; keep any printed caption as normal text.";
+
+    internal const string ImagesFolder = "images";
+
     private static readonly TimeSpan PerPageTimeout = TimeSpan.FromMinutes(15);
 
     private static readonly Regex Fence = new(
@@ -41,14 +47,17 @@ public sealed class OllamaVisionEngine : IPdfOcrEngine, IOcrProgressSource
     private readonly HttpClient _http;
     private readonly PageRenderer? _renderer;
     private readonly Lazy<bool> _available;
+    private readonly bool _extractFigures;
 
     public OllamaVisionEngine(
         string? baseUrl = null,
         string? model = null,
         string? ghostscriptPath = null,
         HttpMessageHandler? handler = null,
-        PageRenderer? renderer = null)
+        PageRenderer? renderer = null,
+        bool extractFigures = true)
     {
+        _extractFigures = extractFigures;
         _baseUrl = (string.IsNullOrWhiteSpace(baseUrl) ? DefaultUrl : baseUrl.Trim()).TrimEnd('/');
         _model = string.IsNullOrWhiteSpace(model) ? DefaultModel : model.Trim();
         _ghostscript = FindGhostscript(ghostscriptPath);
@@ -59,7 +68,7 @@ public sealed class OllamaVisionEngine : IPdfOcrEngine, IOcrProgressSource
     }
 
     public static OllamaVisionEngine FromSettings(AppSettings settings) =>
-        new(settings.OllamaUrl, settings.OllamaVisionModel);
+        new(settings.OllamaUrl, settings.OllamaVisionModel, extractFigures: settings.OcrExtractFigures);
 
     public string Name => $"Ollama vision ({_model})";
 
@@ -141,7 +150,7 @@ public sealed class OllamaVisionEngine : IPdfOcrEngine, IOcrProgressSource
         return false;
     }
 
-    internal static string BuildChatBody(string model, string imageBase64) =>
+    internal static string BuildChatBody(string model, string imageBase64, string? prompt = null) =>
         JsonSerializer.Serialize(new
         {
             model,
@@ -150,7 +159,7 @@ public sealed class OllamaVisionEngine : IPdfOcrEngine, IOcrProgressSource
             options = new { temperature = 0, num_ctx = 8192 },
             messages = new[]
             {
-                new { role = "user", content = Prompt, images = new[] { imageBase64 } },
+                new { role = "user", content = prompt ?? Prompt, images = new[] { imageBase64 } },
             },
         });
 
@@ -228,6 +237,7 @@ public sealed class OllamaVisionEngine : IPdfOcrEngine, IOcrProgressSource
                 return new OcrOutcome(false, null, "Could not render any page of the PDF to an image.", EngineName: Name);
             }
 
+            string imagesDir = Path.Combine(workDir, ImagesFolder);
             var markdown = new StringBuilder();
             var clock = Stopwatch.StartNew();
             for (int i = 0; i < pages.Count; i++)
@@ -240,6 +250,13 @@ public sealed class OllamaVisionEngine : IPdfOcrEngine, IOcrProgressSource
                 try
                 {
                     text = await RecogniseAsync(pages[i], cancellationToken);
+                    if (_extractFigures)
+                    {
+                        text = MarkerEngine.CleanMarkdown(text);
+                        List<string> links = await ExtractFiguresAsync(
+                            pages[i], i + 1, text, imagesDir, cancellationToken);
+                        text = FigureExtraction.Insert(text, links);
+                    }
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {
@@ -269,7 +286,8 @@ public sealed class OllamaVisionEngine : IPdfOcrEngine, IOcrProgressSource
             Progress?.Report(new ImportProgress("All pages read. Finishing…", 1.0));
             string mdPath = Path.Combine(workDir, "ocr.md");
             await File.WriteAllTextAsync(mdPath, markdown.ToString(), Encoding.UTF8, cancellationToken);
-            return new OcrOutcome(true, null, null, mdPath, workDir, Name);
+            bool hasImages = Directory.Exists(imagesDir) && Directory.EnumerateFiles(imagesDir).Any();
+            return new OcrOutcome(true, null, null, mdPath, workDir, Name, hasImages ? imagesDir : null);
         }
         catch (OperationCanceledException)
         {
@@ -283,12 +301,97 @@ public sealed class OllamaVisionEngine : IPdfOcrEngine, IOcrProgressSource
         }
     }
 
+    /// <summary>Transcribes one page. The page image is scaled to about 150 dpi (the master render is 200 dpi).</summary>
     private async Task<string> RecogniseAsync(string imagePath, CancellationToken cancellationToken)
     {
-        string base64 = Convert.ToBase64String(await File.ReadAllBytesAsync(imagePath, cancellationToken));
+        byte[] bytes = await Task.Run(
+                () => PageImages.Scale(imagePath, 1700)?.Png ?? File.ReadAllBytes(imagePath),
+                cancellationToken);
+        return StripFence(await AskAsync(_extractFigures ? Prompt + FigureInstruction : Prompt, bytes, cancellationToken));
+    }
+
+    /// <summary>
+    /// Finds figures on a page, crops them from the master render into <paramref name="imagesDir"/>, and returns
+    /// the Markdown image lines in top-to-bottom order. When the model sees a figure but gives no usable box,
+    /// the whole page is saved instead so the picture is never silently lost. Never throws except on cancel.
+    /// </summary>
+    private async Task<List<string>> ExtractFiguresAsync(
+        string masterPath,
+        int pageNumber,
+        string pageText,
+        string imagesDir,
+        CancellationToken cancellationToken)
+    {
+        var links = new List<string>();
+        var detection = await Task.Run(() => PageImages.Scale(masterPath, 1008, 28), cancellationToken);
+        var master = await Task.Run(() => PageImages.Size(masterPath), cancellationToken);
+        if (detection is null || master is null)
+        {
+            return links;
+        }
+
+        IReadOnlyList<FigureBox>? boxes;
+        int rejected = 0;
+        try
+        {
+            string answer = await AskAsync(FigureExtraction.DetectionPrompt, detection.Value.Png, cancellationToken);
+            boxes = FigureExtraction.ParseBoxes(answer, detection.Value.Width, detection.Value.Height, out rejected);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch
+        {
+            boxes = null;
+        }
+
+        int index = 0;
+        foreach (FigureBox box in boxes ?? Array.Empty<FigureBox>())
+        {
+            var rect = FigureExtraction.ToMasterRect(
+                box, detection.Value.Width, detection.Value.Height, master.Value.Width, master.Value.Height);
+            byte[]? png = await Task.Run(
+                () => PageImages.Crop(masterPath, rect.X, rect.Y, rect.W, rect.H),
+                cancellationToken);
+            if (png is null)
+            {
+                rejected++;
+                continue;
+            }
+
+            string name = $"p{pageNumber:D3}-fig{++index}.png";
+            Directory.CreateDirectory(imagesDir);
+            await File.WriteAllBytesAsync(Path.Combine(imagesDir, name), png, cancellationToken);
+            string alt = FigureExtraction.SafeAlt(box.Caption, $"Figure on page {pageNumber}");
+            links.Add($"![{alt}]({ImagesFolder}/{name})");
+        }
+
+        bool figureSeenButUnusable =
+            (boxes is null && FigureExtraction.CountMarkers(pageText) > 0) ||
+            rejected > 0 ||
+            (boxes is { Count: > 0 } && links.Count == 0);
+        if (links.Count == 0 && figureSeenButUnusable)
+        {
+            byte[]? page = await Task.Run(() => PageImages.Scale(masterPath, 1400)?.Png, cancellationToken);
+            if (page is not null)
+            {
+                string name = $"p{pageNumber:D3}-page.png";
+                Directory.CreateDirectory(imagesDir);
+                await File.WriteAllBytesAsync(Path.Combine(imagesDir, name), page, cancellationToken);
+                links.Add($"![Page {pageNumber} (scan, contains a figure)]({ImagesFolder}/{name})");
+            }
+        }
+
+        return links;
+    }
+
+    private async Task<string> AskAsync(string prompt, byte[] imageBytes, CancellationToken cancellationToken)
+    {
+        string base64 = Convert.ToBase64String(imageBytes);
         using var request = new HttpRequestMessage(HttpMethod.Post, _baseUrl + "/api/chat")
         {
-            Content = new StringContent(BuildChatBody(_model, base64), Encoding.UTF8, "application/json"),
+            Content = new StringContent(BuildChatBody(_model, base64, prompt), Encoding.UTF8, "application/json"),
         };
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -305,7 +408,7 @@ public sealed class OllamaVisionEngine : IPdfOcrEngine, IOcrProgressSource
                 throw new InvalidOperationException($"HTTP {(int)response.StatusCode}: {detail}");
             }
 
-            return StripFence(ParseChatContent(body));
+            return ParseChatContent(body);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
@@ -328,7 +431,7 @@ public sealed class OllamaVisionEngine : IPdfOcrEngine, IOcrProgressSource
         foreach (string arg in new[]
                  {
                      "-dBATCH", "-dNOPAUSE", "-dSAFER", "-dQUIET",
-                     "-sDEVICE=png16m", "-r150", "-dTextAlphaBits=4", "-dGraphicsAlphaBits=4",
+                     "-sDEVICE=png16m", "-r200", "-dTextAlphaBits=4", "-dGraphicsAlphaBits=4",
                      "-sOutputFile=" + Path.Combine(imageDir, "page-%04d.png"),
                      pdfPath,
                  })
