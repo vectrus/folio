@@ -4,11 +4,12 @@ namespace Folio.App.Ingest;
 
 /// <summary>
 /// Gates a path, extracts Markdown/plain text, and returns provenance for the UI.
-/// Image-only PDFs are OCR'd only when OCRmyPDF is installed; otherwise they are refused with a reason.
+/// Image-only PDFs are OCR'd only when an OCR engine is installed; otherwise they are refused with a reason.
+/// For each scanned PDF Folio profiles the file and picks the engine and settings (see OcrPlanner).
 /// </summary>
 public static class DocumentIngestService
 {
-    /// <summary>Test hook: replaces the settings-based OCR engine.</summary>
+    /// <summary>Test hook: replaces the settings-based, per-PDF engine choice.</summary>
     internal static IPdfOcrEngine? OcrEngineOverride { get; set; }
 
     public static Task<DocumentIngestResult> IngestAsync(
@@ -26,8 +27,9 @@ public static class DocumentIngestService
 
         CapabilityCheckResult gate = await DocumentCapabilityGate.CheckAsync(path, cancellationToken);
         string? ocrNote = null;
-        string? ocrPdfToCleanUp = null;
+        string? workDirToCleanUp = null;
         string textPath = path;
+        string? ocrMarkdown = null;
 
         try
         {
@@ -36,14 +38,16 @@ public static class DocumentIngestService
                 if (kind == SourceKind.Pdf &&
                     string.Equals(gate.Message, DocumentCapabilityGate.PdfNoTextLayerMessage, StringComparison.Ordinal))
                 {
-                    IPdfOcrEngine engine = ocr ?? ResolveDefaultEngine();
+                    (IPdfOcrEngine engine, string? planSummary) = ResolveEngine(path, ocr);
                     if (!engine.IsAvailable)
                     {
                         return DocumentIngestResult.Fail(gate.SourceKind, gate.Message, fileName);
                     }
 
                     OcrOutcome outcome = await engine.OcrAsync(path, cancellationToken);
-                    if (!outcome.Success || outcome.OutputPdfPath is null)
+                    workDirToCleanUp = outcome.WorkDirectory
+                                       ?? (outcome.OutputPdfPath is null ? null : Path.GetDirectoryName(outcome.OutputPdfPath));
+                    if (!outcome.Success)
                     {
                         return DocumentIngestResult.Fail(
                             SourceKind.Pdf,
@@ -51,9 +55,25 @@ public static class DocumentIngestService
                             fileName);
                     }
 
-                    ocrPdfToCleanUp = outcome.OutputPdfPath;
-                    textPath = outcome.OutputPdfPath;
-                    ocrNote = $"<!-- Text recognised with {engine.Name} (OCR). Check names, numbers, and tables against the original. -->";
+                    string used = outcome.EngineName ?? engine.Name;
+                    ocrNote = BuildNote(used, planSummary);
+
+                    if (outcome.OutputMarkdownPath is not null)
+                    {
+                        ocrMarkdown = MarkerEngine.CleanMarkdown(
+                            await File.ReadAllTextAsync(outcome.OutputMarkdownPath, cancellationToken));
+                    }
+                    else if (outcome.OutputPdfPath is not null)
+                    {
+                        textPath = outcome.OutputPdfPath;
+                    }
+                    else
+                    {
+                        return DocumentIngestResult.Fail(
+                            SourceKind.Pdf,
+                            "This PDF has no text layer and OCR produced no output.",
+                            fileName);
+                    }
                 }
                 else
                 {
@@ -61,7 +81,7 @@ public static class DocumentIngestService
                 }
             }
 
-            string markdown = kind switch
+            string markdown = ocrMarkdown ?? kind switch
             {
                 SourceKind.Markdown => await MarkdownFileReader.ReadAsync(path, cancellationToken),
                 SourceKind.Docx => await DocxTextExtractor.ExtractAsync(path, cancellationToken),
@@ -110,24 +130,59 @@ public static class DocumentIngestService
         }
         finally
         {
-            OcrmypdfEngine.CleanupOutput(ocrPdfToCleanUp);
+            CleanupDirectory(workDirToCleanUp);
         }
     }
 
-    private static IPdfOcrEngine ResolveDefaultEngine()
+    private static string BuildNote(string engineName, string? planSummary)
     {
+        string detail = string.IsNullOrWhiteSpace(planSummary)
+            ? string.Empty
+            : " Settings chosen for this PDF: " + planSummary.Replace("--", "-");
+        return $"<!-- Text recognised with {engineName} (OCR).{detail} " +
+               "Check names, numbers, and tables against the original. -->";
+    }
+
+    /// <summary>An explicit or test-supplied engine wins; otherwise profile the PDF and plan.</summary>
+    private static (IPdfOcrEngine Engine, string? PlanSummary) ResolveEngine(string path, IPdfOcrEngine? explicitEngine)
+    {
+        if (explicitEngine is not null)
+        {
+            return (explicitEngine, null);
+        }
+
         if (OcrEngineOverride is not null)
         {
-            return OcrEngineOverride;
+            return (OcrEngineOverride, null);
         }
 
         try
         {
-            return OcrmypdfEngine.FromSettings(AppSettings.Load());
+            AppSettings settings = AppSettings.Load();
+            PdfProfile profile = PdfProfiler.Analyze(path);
+            bool markerAvailable = MarkerEngine.FromSettings(settings).IsAvailable;
+            bool gpu = markerAvailable && OcrPlanner.DetectGpu();
+            OcrPlan plan = OcrPlanner.Plan(profile, settings.OcrEngine, markerAvailable, gpu);
+            return (OcrEngineFactory.Create(settings, plan), plan.Summary);
         }
         catch
         {
-            return new NoOcrEngine();
+            return (new NoOcrEngine(), null);
+        }
+    }
+
+    private static void CleanupDirectory(string? dir)
+    {
+        try
+        {
+            if (!string.IsNullOrWhiteSpace(dir) && Directory.Exists(dir))
+            {
+                Directory.Delete(dir, recursive: true);
+            }
+        }
+        catch
+        {
+            // Temp cleanup is best effort.
         }
     }
 

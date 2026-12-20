@@ -73,6 +73,12 @@ public sealed class AppSettings
     /// <summary>Optional full path to ocrmypdf(.exe). Empty = look on PATH and in Python Scripts folders.</summary>
     public string OcrmypdfPath { get; set; } = string.Empty;
 
+    /// <summary>"auto" (default: Folio judges the engine and settings per PDF), "ocrmypdf" (Tesseract), or "marker" (Marker/Surya, falling back to OCRmyPDF).</summary>
+    public string OcrEngine { get; set; } = "auto";
+
+    /// <summary>Optional full path to marker_single(.exe). Empty = look on PATH and in Python Scripts folders.</summary>
+    public string MarkerPath { get; set; } = string.Empty;
+
     /// <summary>Tesseract language codes joined with '+', e.g. "nld+eng".</summary>
     public string OcrLanguages { get; set; } = "nld+eng";
 

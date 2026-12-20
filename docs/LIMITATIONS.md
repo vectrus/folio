@@ -32,6 +32,7 @@ Before ingest or AI work, **CapabilityGate** checks the source. If it cannot be 
 - Only PDFs with a usable **text layer** can be imported.
 - Image-only or empty-text PDFs are OCR'd on import only when OCRmyPDF is installed; otherwise they are refused with a message that OCR is not available.
 - OCR output is marked with a comment at the top of the imported text. Check names, numbers, and tables against the original.
+- Settings (resolution, deskew, engine) are chosen per PDF by simple heuristic rules; override with `OcrEngine` in `settings.json`. The optional Marker engine is heavy, slow without a GPU, and licensed for non-commercial use.
 - OCR never runs in the background and never modifies the original PDF.
 
 ## Explicit exclusions (v1)

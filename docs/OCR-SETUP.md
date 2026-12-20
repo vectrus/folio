@@ -106,6 +106,8 @@ Keys in `%AppData%\Folio\settings.json` are **case-sensitive**:
 |---|---|---|
 | `OcrLanguages` | Tesseract codes joined with `+` | `nld+eng` |
 | `OcrmypdfPath` | Full path to `ocrmypdf.exe` if it is not found automatically (remember to double the backslashes in JSON: `"C:\\Users\\you\\...\\ocrmypdf.exe"`) | empty |
+| `OcrEngine` | `auto`, `ocrmypdf` or `marker` (see Automatic settings per PDF) | `auto` |
+| `MarkerPath` | Full path to `marker_single.exe` if not found automatically | empty |
 | `OcrTessdataPath` | Folder with `tessdata_best` files (must include `osd.traineddata`); sets `TESSDATA_PREFIX` for OCR runs only | empty (set by the script) |
 
 The environment variable `FOLIO_OCRMYPDF` can also point at `ocrmypdf.exe`.
@@ -125,4 +127,27 @@ The environment variable `FOLIO_OCRMYPDF` can also point at `ocrmypdf.exe`.
 
 ## When Tesseract is not good enough
 
-For difficult layouts (multi-column pages, tables, handwriting), use a stronger engine outside Folio (a cloud document-AI service, a vision model, or a local tool such as Surya or Marker), then import the resulting text-layer PDF or Markdown.
+For difficult layouts (multi-column pages, tables, handwriting), install Marker (below). Handwriting is still weak with every local engine; a cloud document-AI service or a vision model does better.
+
+## Automatic settings per PDF
+
+When you import a scanned PDF, Folio first profiles it (page count, how many pages have text or images, the resolution of the scans, rotated pages) and picks settings for that file:
+
+- **Resolution:** scans under 300 dpi (or of unknown dpi) are oversampled to 300 dpi; sharper scans are left alone.
+- **Deskew:** on for normal scans, skipped for very large clean scans (over 200 pages at 300 dpi or more), where it only costs time.
+- **Page rotation:** always on.
+- **Engine:** see `OcrEngine` below.
+
+The choice is written into the comment at the top of the imported text, for example `OCR by OCRmyPDF - 12 pages, ~200 dpi; oversampling to 300 dpi`. The planner is a set of simple rules, not a guarantee; if a result is poor, set `OcrEngine` yourself.
+
+## Optional: Marker (Surya) engine
+
+Marker reads layout, columns, tables and equations and produces Markdown directly. It is slower and heavy (PyTorch, a few GB of models on first use), and best with an NVIDIA GPU. Its licence limits commercial use; it is fine for hobby and personal use.
+
+```powershell
+py -3.12 -m pip install --user marker-pdf
+```
+
+Then check that `marker_single` runs (`%APPDATA%\Python\Python312\Scripts\marker_single.exe`). Folio finds it automatically, or set `MarkerPath` / `FOLIO_MARKER`. The first run downloads the models. If Marker is missing or fails, Folio falls back to OCRmyPDF.
+
+`OcrEngine` values: `auto` (default: Marker when installed and the document is short, or you have an NVIDIA GPU; OCRmyPDF otherwise), `ocrmypdf` (always Tesseract), `marker` (always try Marker first).

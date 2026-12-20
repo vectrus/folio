@@ -28,7 +28,7 @@ Open sources, edit with a live preview, import documents and URLs, then run dual
 | **Geometric memory** | Cross-project term-space index that grows as library items are added; nearby notes can assist Research, Red-team, and the innovation modes |
 | **Edit selection with AI** | Select text, then right-click (or Edit menu, Ctrl+Shift+E) to rewrite it with Model A or Model B from your instructions and context. You get an editable draft beside the original and must accept it; Ctrl+Z undoes it. The same dialog can **Research** (Ctrl+Shift+R) or **Red-team** (Ctrl+Shift+T) the selection or your draft, with web search, and feed those notes into the next rewrite. Opening it starts nothing |
 | **Web search** | On by default in Research, Red-team, the innovation modes, Discuss, Blog post, and Edit selection. Tavily and Brave when keyed; if a provider fails, returns nothing, or has no key, Folio falls back to the other key, then keyless DuckDuckGo and Wikipedia. Models may cite only URLs that were provided |
-| **OCR (optional)** | Image-only PDFs are OCR'd on import when OCRmyPDF and Tesseract are installed (best quality with `tessdata_best`). Output is marked as OCR; the original is never changed |
+| **OCR (optional)** | Image-only PDFs are OCR'd on import when OCRmyPDF and Tesseract are installed (best quality with `tessdata_best`). Folio profiles each PDF and chooses settings (and optionally the Marker/Surya engine for hard layouts). Output is marked as OCR; the original is never changed |
 | **Global guidance** | Shared `FOLIO.md`, `RULES.md`, and `MORAL.md` (compass, not a fuse). Moral stays on for Research, Red-team, innovation modes, Summarize, Discuss, and Blog post |
 | **Folio skills** | Subject method chosen or generated before a research round. Facts, open discussion, and a red-team angle. Skills cannot override `MORAL.md` |
 | **Convert / export** | Pandoc / Edge-based export when available |
@@ -167,7 +167,7 @@ Research-for-innovation orchestrator: [`docs/ORCHESTRATOR-RESEARCH-INNOVATION.md
 - **Max input characters** — budget for Research / Red-team / Combine AI (and Summarize chunking)
 - **Library root** — default `%AppData%\Folio\Library`, or a custom folder
 - **Web search** — on by default. Tavily / Brave when keyed; falls back to the other key, then keyless DuckDuckGo and Wikipedia when a provider fails or has no key. Used by Research, Red-team, the innovation modes, Discuss, Blog post, and Edit selection. Untick it per session if you do not want it
-- **OCR** — optional keys in `settings.json`: `OcrLanguages` (default `nld+eng`), `OcrmypdfPath`, `OcrTessdataPath`. See [docs/OCR-SETUP.md](docs/OCR-SETUP.md)
+- **OCR** — optional keys in `settings.json`: `OcrLanguages` (default `nld+eng`), `OcrEngine` (`auto`, `ocrmypdf`, `marker`), `OcrmypdfPath`, `MarkerPath`, `OcrTessdataPath`. Folio profiles each scanned PDF and picks the engine and settings itself. See [docs/OCR-SETUP.md](docs/OCR-SETUP.md)
 
 Keys can be stored via Windows DPAPI in Settings, or supplied as environment variables (`TAVILY_API_KEY`, `BRAVE_API_KEY`, and your provider keys as configured in-app).
 

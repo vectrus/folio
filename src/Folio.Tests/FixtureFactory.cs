@@ -80,6 +80,51 @@ internal static class FixtureFactory
         return Encoding.ASCII.GetBytes(builder.ToString());
     }
 
+    /// <summary>
+    /// Image-only PDF page (US Letter, 612 pt wide) holding one white gray image that is
+    /// <paramref name="widthPx"/> pixels wide, so its effective resolution is widthPx / 8.5 dpi.
+    /// </summary>
+    public static string CreateImagePdf(string directory, string fileName, int widthPx, int rotate = 0)
+    {
+        const int heightPx = 2;
+        string hex = new string('F', widthPx * heightPx * 2) + ">";
+        string content = "q 612 0 0 792 0 0 cm /Im0 Do Q\n";
+
+        var objects = new List<string>
+        {
+            "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n",
+            "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n",
+            "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] " +
+            (rotate == 0 ? string.Empty : $"/Rotate {rotate} ") +
+            "/Contents 4 0 R /Resources << /XObject << /Im0 5 0 R >> >> >>\nendobj\n",
+            $"4 0 obj\n<< /Length {content.Length} >>\nstream\n{content}endstream\nendobj\n",
+            $"5 0 obj\n<< /Type /XObject /Subtype /Image /Width {widthPx} /Height {heightPx} " +
+            "/ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /ASCIIHexDecode " +
+            $"/Length {hex.Length} >>\nstream\n{hex}\nendstream\nendobj\n",
+        };
+
+        var builder = new StringBuilder("%PDF-1.4\n");
+        var offsets = new List<int>();
+        foreach (string obj in objects)
+        {
+            offsets.Add(builder.Length);
+            builder.Append(obj);
+        }
+
+        int xref = builder.Length;
+        builder.Append($"xref\n0 {objects.Count + 1}\n0000000000 65535 f \n");
+        foreach (int offset in offsets)
+        {
+            builder.Append($"{offset:D10} 00000 n \n");
+        }
+
+        builder.Append($"trailer\n<< /Size {objects.Count + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n");
+
+        string path = Path.Combine(directory, fileName);
+        File.WriteAllBytes(path, Encoding.ASCII.GetBytes(builder.ToString()));
+        return path;
+    }
+
     private static string EscapePdfString(string text)
     {
         return text

@@ -4,7 +4,13 @@ using System.Text;
 
 namespace Folio.App.Ingest;
 
-public sealed record OcrOutcome(bool Success, string? OutputPdfPath, string? Error);
+public sealed record OcrOutcome(
+    bool Success,
+    string? OutputPdfPath,
+    string? Error,
+    string? OutputMarkdownPath = null,
+    string? WorkDirectory = null,
+    string? EngineName = null);
 
 /// <summary>Adds a text layer to an image-only PDF. Implementations must never run without being asked to import.</summary>
 public interface IPdfOcrEngine
@@ -41,16 +47,22 @@ public sealed class OcrmypdfEngine : IPdfOcrEngine
     private readonly string? _exePath;
     private readonly string _languages;
     private readonly string? _tessdataPath;
+    private readonly OcrmypdfOptions _options;
 
-    public OcrmypdfEngine(string? configuredExePath = null, string? languages = null, string? tessdataPath = null)
+    public OcrmypdfEngine(
+        string? configuredExePath = null,
+        string? languages = null,
+        string? tessdataPath = null,
+        OcrmypdfOptions? options = null)
     {
+        _options = options ?? new OcrmypdfOptions();
         _exePath = FindExecutable(configuredExePath);
         _languages = SanitizeLanguages(languages);
         _tessdataPath = string.IsNullOrWhiteSpace(tessdataPath) ? null : tessdataPath.Trim();
     }
 
-    public static OcrmypdfEngine FromSettings(AppSettings settings) =>
-        new(settings.OcrmypdfPath, settings.OcrLanguages, settings.OcrTessdataPath);
+    public static OcrmypdfEngine FromSettings(AppSettings settings, OcrmypdfOptions? options = null) =>
+        new(settings.OcrmypdfPath, settings.OcrLanguages, settings.OcrTessdataPath, options);
 
     public bool IsAvailable => _exePath is not null;
 
@@ -78,97 +90,38 @@ public sealed class OcrmypdfEngine : IPdfOcrEngine
         return value;
     }
 
-    internal static IReadOnlyList<string> BuildArguments(string languages, string input, string output) => new[]
+    internal static IReadOnlyList<string> BuildArguments(string languages, string input, string output) =>
+        BuildArguments(languages, input, output, new OcrmypdfOptions());
+
+    internal static IReadOnlyList<string> BuildArguments(
+        string languages,
+        string input,
+        string output,
+        OcrmypdfOptions options)
     {
-        "-l", languages,
-        "--skip-text",
-        "--deskew",
-        "--rotate-pages",
-        "--oversample", "300",
-        "--output-type", "pdf",
-        "--optimize", "0",
-        input,
-        output,
-    };
-
-    public static string? FindExecutable(string? configured)
-    {
-        if (!string.IsNullOrWhiteSpace(configured) && File.Exists(configured.Trim()))
+        var args = new List<string> { "-l", languages, "--skip-text" };
+        if (options.Deskew)
         {
-            return configured.Trim();
+            args.Add("--deskew");
         }
 
-        string? fromEnv = Environment.GetEnvironmentVariable("FOLIO_OCRMYPDF");
-        if (!string.IsNullOrWhiteSpace(fromEnv) && File.Exists(fromEnv.Trim()))
+        if (options.RotatePages)
         {
-            return fromEnv.Trim();
+            args.Add("--rotate-pages");
         }
 
-        var dirs = new List<string>();
-        dirs.AddRange((Environment.GetEnvironmentVariable("PATH") ?? string.Empty)
-            .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries));
-
-        foreach (string root in new[]
-                 {
-                     Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "Python"),
-                     Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Python"),
-                 })
+        if (options.Oversample > 0)
         {
-            try
-            {
-                if (Directory.Exists(root))
-                {
-                    foreach (string versionDir in Directory.GetDirectories(root))
-                    {
-                        dirs.Add(Path.Combine(versionDir, "Scripts"));
-                    }
-                }
-            }
-            catch
-            {
-                // Best effort lookup.
-            }
+            args.Add("--oversample");
+            args.Add(options.Oversample.ToString(System.Globalization.CultureInfo.InvariantCulture));
         }
 
-        // System-wide Python installs (e.g. C:\Python314) keep scripts in <python dir>\Scripts.
-        foreach (string dir in dirs.ToList())
-        {
-            try
-            {
-                string trimmed = dir.Trim().Trim('"');
-                if (trimmed.Length > 0 && File.Exists(Path.Combine(trimmed, "python.exe")))
-                {
-                    dirs.Add(Path.Combine(trimmed, "Scripts"));
-                }
-            }
-            catch
-            {
-                // Ignore malformed PATH entries.
-            }
-        }
-
-        foreach (string dir in dirs)
-        {
-            try
-            {
-                foreach (string name in new[] { "ocrmypdf.exe", "ocrmypdf.cmd", "ocrmypdf.bat" })
-                {
-                    string candidate = Path.Combine(dir.Trim().Trim('"'), name);
-                    if (File.Exists(candidate))
-                    {
-                        return candidate;
-                    }
-                }
-            }
-            catch
-            {
-                // Ignore malformed PATH entries.
-            }
-        }
-
-        return null;
+        args.AddRange(new[] { "--output-type", "pdf", "--optimize", "0", input, output });
+        return args;
     }
 
+    public static string? FindExecutable(string? configured) =>
+        ToolLocator.Find(configured, "FOLIO_OCRMYPDF", "ocrmypdf");
     public async Task<OcrOutcome> OcrAsync(string pdfPath, CancellationToken cancellationToken = default)
     {
         if (_exePath is null)
@@ -189,7 +142,7 @@ public sealed class OcrmypdfEngine : IPdfOcrEngine
             StandardErrorEncoding = Encoding.UTF8,
             StandardOutputEncoding = Encoding.UTF8,
         };
-        foreach (string arg in BuildArguments(_languages, pdfPath, output))
+        foreach (string arg in BuildArguments(_languages, pdfPath, output, _options))
         {
             psi.ArgumentList.Add(arg);
         }
@@ -244,7 +197,7 @@ public sealed class OcrmypdfEngine : IPdfOcrEngine
                     $"OCRmyPDF failed (exit {process.ExitCode}). {Hint(detail)}".Trim());
             }
 
-            return new OcrOutcome(true, output, null);
+            return new OcrOutcome(true, output, null, EngineName: Name);
         }
         catch (OperationCanceledException)
         {
