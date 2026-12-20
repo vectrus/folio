@@ -10,39 +10,45 @@ OCRmyPDF needs three other programs. All of them must be reachable from PATH:
 | **Tesseract** | The OCR engine | `C:\Program Files\Tesseract-OCR` |
 | **Ghostscript** | Renders PDF pages to images | `C:\Program Files\gs\gs10.xx\bin` (contains `gswin64c.exe`) |
 
-The Ghostscript installer does **not** add itself to PATH. That is the most common reason OCR fails on Windows ("Ghostscript was not found" / "gswin64c"). Step 3 fixes it.
+The Ghostscript installer does **not** add itself to PATH, and winget does not carry it. That is the most common reason OCR fails on Windows ("Ghostscript was not found" / "gswin64c"). Step 5 fixes it.
 
 ## Quick path (about 10 minutes, no admin needed for most steps)
 
 Open **PowerShell** (not as administrator) and run:
 
-1. **Install Python 3.12 or 3.13** (OCRmyPDF's dependencies do not always have builds for the newest Python yet):
+1. **Install Python 3.12 or newer** (skip if you already have it; OCRmyPDF worked on 3.14 in testing):
    ```powershell
    winget install -e --id Python.Python.3.12
    ```
-2. **Install Tesseract and Ghostscript:**
+2. **Install Tesseract:**
    ```powershell
    winget install -e --id UB-Mannheim.TesseractOCR
-   winget install -e --id ArtifexSoftware.GhostScript
    ```
-   Close PowerShell and open a new one afterwards, so it sees the new programs.
-3. **Install OCRmyPDF** (the `py -3.12` part picks the right Python even if you have several):
+   If it says Tesseract is already installed and starts an *upgrade* that sits on "Starting package install…", an "Installer Language" window is waiting behind your other windows. Find it with Alt+Tab and press OK, or close the install and carry on: an older Tesseract works fine.
+3. **Install Ghostscript.** It is **not in winget**, so download and install it directly. This installs for your user only (no admin) and needs no restart:
    ```powershell
-   py -3.12 -m pip install --user ocrmypdf
+   $exe = "$env:TEMP\gs10081w64.exe"
+   Invoke-WebRequest https://github.com/ArtifexSoftware/ghostpdl-downloads/releases/download/gs10081/gs10081w64.exe -OutFile $exe
+   Start-Process $exe -ArgumentList '/S', "/D=$env:LOCALAPPDATA\Programs\gs\gs10.08.1" -Wait
    ```
-4. **Check, fix PATH, and get the best-quality language data.** From the Folio repository folder (or after downloading `docs\check-ocr.ps1`):
+   (Newer versions are listed at github.com/ArtifexSoftware/ghostpdl-downloads/releases; pick the file ending in `w64.exe` and adjust the version in the path.) Alternatively run the downloaded installer normally and click through it.
+4. **Install OCRmyPDF:**
+   ```powershell
+   python -m pip install --user ocrmypdf
+   ```
+5. **Check, fix PATH, and get the best-quality language data.** From the Folio repository folder (or after downloading `docs\check-ocr.ps1`):
    ```powershell
    powershell -ExecutionPolicy Bypass -File docs\check-ocr.ps1 -FixPath -DownloadBestData
    ```
    This:
    - finds Tesseract and Ghostscript even when they are not on PATH, and adds their folders to your **user** PATH;
-   - downloads the `tessdata_best` files (`osd`, `nld`, `eng`) to `%LOCALAPPDATA%\Folio\tessdata`;
+   - downloads the `tessdata_best` files (`osd`, `nld`, `eng`) to `%LOCALAPPDATA%\Folio\tessdata` and copies Tesseract's `configs` next to them (Tesseract fails without those);
    - makes a backup of `%AppData%\Folio\settings.json` and sets `OcrTessdataPath` and `OcrLanguages` in it.
 
    Use `-Languages nld,eng,deu` to add more languages.
-5. **Close Folio completely and open it again.** Programs read PATH when they start, so a running Folio does not see the change.
-6. In Folio: **File → Import → Import document…** and pick a scanned PDF. It can take a minute or more per ten pages; Folio stays usable while it runs.
-7. The imported text starts with an HTML comment saying it came from OCR. Check names, numbers, and tables against the original.
+6. **Close Folio completely and open it again.** Programs read PATH when they start, so a running Folio does not see the change.
+7. In Folio: **File → Import → Import document…** and pick a scanned PDF. It can take a minute or more per ten pages; Folio stays usable while it runs.
+8. The imported text starts with an HTML comment saying it came from OCR. Check names, numbers, and tables against the original.
 
 Run the script without switches any time to see what is still missing. It changes nothing unless you pass `-FixPath` or `-DownloadBestData`.
 
@@ -88,7 +94,7 @@ Pages that already have text are left alone (`--skip-text`). The result goes to 
 
 Quality depends mostly on the language data and the scan:
 
-- Use **tessdata_best** (step 4). The default "fast" models that ship with Tesseract are noticeably less accurate, especially on small print and older fonts.
+- Use **tessdata_best** (step 5). The default "fast" models that ship with Tesseract are noticeably less accurate, especially on small print and older fonts.
 - Scan at **300 dpi or higher**, straight, in grayscale or colour. Folio rasterises at 300 dpi (`--oversample 300`) for low-resolution inputs.
 - Set the right languages: wrong or missing languages are the next biggest cause of bad text.
 
@@ -108,11 +114,12 @@ The environment variable `FOLIO_OCRMYPDF` can also point at `ocrmypdf.exe`.
 
 | Message | Likely cause and fix |
 |---|---|
-| "OCR is not available (OCRmyPDF is not installed…)" | Step 3 not done, or Folio was not restarted afterwards. Run the check script. |
-| "Ghostscript may be missing" | Ghostscript is not on PATH. Step 4 with `-FixPath`, or the manual PATH steps above. Restart Folio. |
-| "Tesseract may be missing" | Tesseract is not on PATH. Step 4 with `-FixPath`. Restart Folio. |
-| "A Tesseract language file … is missing" | A code in `OcrLanguages` is not installed in the folder Tesseract uses. Re-run step 4 with `-Languages`. |
-| `pip install` fails building `pikepdf`, `Pillow` or similar | Your Python is too new. Install 3.12 (step 1) and use `py -3.12 -m pip …`. |
+| "OCR is not available (OCRmyPDF is not installed…)" | Step 4 not done, or Folio was not restarted afterwards. Run the check script. |
+| "Ghostscript may be missing" | Ghostscript is not on PATH. Step 5 with `-FixPath`, or the manual PATH steps above. Restart Folio. |
+| "Tesseract may be missing" | Tesseract is not on PATH. Step 5 with `-FixPath`. Restart Folio. |
+| "Can't open hocr" / "TesseractConfigError" | The custom language-data folder lacks Tesseract's configs folder. Re-run step 5 with -DownloadBestData (it now copies them). |
+| "A Tesseract language file … is missing" | A code in `OcrLanguages` is not installed in the folder Tesseract uses. Re-run step 5 with `-Languages`. |
+| `pip install` fails building `pikepdf`, `Pillow` or similar | Your Python is too new. Install Python 3.12 (step 1) and use `py -3.12 -m pip install --user ocrmypdf`. |
 | "OCR ran but found almost no text" | Very faint scan, or the wrong language. Try a better scan or set `OcrLanguages`. |
 | Takes very long | Large scans. Folio stops OCR after 45 minutes. Split the PDF or lower its resolution. |
 

@@ -71,8 +71,7 @@ if (-not $tess) {
 # --- Ghostscript ---
 $gs = Find-Exe @('gswin64c', 'gswin32c') @('C:\Program Files\gs\gs*\bin\gswin64c.exe', 'C:\Program Files (x86)\gs\gs*\bin\gswin32c.exe', "$env:LOCALAPPDATA\Programs\gs\gs*\bin\gswin64c.exe")
 if (-not $gs) {
-    Say 'MISSING' 'Ghostscript. Install: winget install -e --id ArtifexSoftware.GhostScript'
-    Say 'INFO' 'Or download the 64-bit "AGPL release" installer from ghostscript.com/releases/gsdnld.html'
+    Say 'MISSING' 'Ghostscript (not in winget). See step 3 of docs\OCR-SETUP.md for a one-command install.'
     $ok = $false
 } elseif ($gs.OnPath) {
     Say 'OK' "Ghostscript: $($gs.Path)"
@@ -100,6 +99,24 @@ if ($DownloadBestData) {
         try { Invoke-WebRequest -Uri $url -OutFile $target -UseBasicParsing } catch {
             Say 'MISSING' "Could not download $lang ($($_.Exception.Message))"; $ok = $false
         }
+    }
+
+    # tessdata_best has only language files. Tesseract also needs its config files (hocr, pdf, ...)
+    # next to them, so copy those from the installed Tesseract.
+    if ($tess) {
+        $installedData = Join-Path (Split-Path $tess.Path) 'tessdata'
+        foreach ($item in @('configs', 'tessconfigs', 'pdf.ttf')) {
+            $src = Join-Path $installedData $item
+            if (Test-Path $src) {
+                Copy-Item $src $bestDir -Recurse -Force
+            } else {
+                Say 'WARN' "Could not find $src to copy; Tesseract may fail with 'Can't open hocr'."
+            }
+        }
+        Say 'OK' 'Copied Tesseract config files next to the language data.'
+    } else {
+        Say 'WARN' 'Tesseract not found, so its config files were not copied. Install Tesseract and run again.'
+        $ok = $false
     }
 
     # Point Folio at the folder (backup first). Keys are case-sensitive.
