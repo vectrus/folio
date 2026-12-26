@@ -285,9 +285,10 @@ public static class ProjectAgentSync
         int summarize = items.Count(i => i.Kind == LibraryItemKind.Summarize);
         int discuss = items.Count(i => i.Kind == LibraryItemKind.Discuss);
         int blog = items.Count(i => i.Kind == LibraryItemKind.Blog);
+        int notes = items.Count(i => i.Kind == LibraryItemKind.Note);
         string latest = items.FirstOrDefault()?.Title ?? "(empty)";
         string text =
-            $"Items: {items.Count} (src {sources}, research {research}, red-team {red}, summarize {summarize}, discuss {discuss}, blog {blog}). " +
+            $"Items: {items.Count} (src {sources}, research {research}, red-team {red}, summarize {summarize}, discuss {discuss}, blog {blog}, notes {notes}). " +
             $"Latest: {latest}." +
             (string.IsNullOrWhiteSpace(project.Description) ? string.Empty : $" {project.Description.Trim()}");
         return Truncate(text, MaxSummaryChars);
@@ -313,6 +314,15 @@ public static class ProjectAgentSync
         if (latestSource is not null && focus.Count < 2)
         {
             focus.Add(latestSource.Id);
+        }
+
+        if (focus.Count == 0)
+        {
+            var latestNote = items.FirstOrDefault(i => i.Kind == LibraryItemKind.Note);
+            if (latestNote is not null)
+            {
+                focus.Add(latestNote.Id);
+            }
         }
 
         return focus.Distinct(StringComparer.OrdinalIgnoreCase).Take(3).ToList();

@@ -64,6 +64,44 @@ public class ResearchWindowLoadTests
     }
 
     [Fact]
+    public void BlogWindow_OpensWithSavedNoteBriefWithoutCallingAModel()
+    {
+        RunSta(() =>
+        {
+            var window = new BlogWindow(
+                "Workbench lamp",
+                "The lamp goes on.",
+                _ => { },
+                "Workbench lamp\n\nThe lamp goes on.");
+            window.Close();
+        });
+    }
+
+    [Fact]
+    public void QuickNoteWindow_OpensWithoutCreatingAProject()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "Folio-notes-ui-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            RunSta(() =>
+            {
+                var store = new Folio.App.Library.LibraryStore(root);
+                var notes = new Folio.App.Library.QuickNoteStore(store);
+                var window = new QuickNoteWindow((_, _) => { }, notes: notes);
+                window.Close();
+                Assert.Empty(store.ListProjects());
+            });
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+            {
+                Directory.Delete(root, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
     public void RedTeamWindow_OpensWithoutNullReference_OnDefaultCheckedBoxes()
     {
         RunSta(() =>

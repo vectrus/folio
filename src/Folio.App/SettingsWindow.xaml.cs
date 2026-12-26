@@ -19,12 +19,18 @@ public partial class SettingsWindow : Window
         ModelAProviderCombo.Items.Add(AiProvider.OpenAi);
         ModelBProviderCombo.Items.Add(AiProvider.Anthropic);
         ModelBProviderCombo.Items.Add(AiProvider.OpenAi);
+        ModelCProviderCombo.Items.Add(AiProvider.Anthropic);
+        ModelCProviderCombo.Items.Add(AiProvider.OpenAi);
 
         _suppressProviderEvents = true;
         ModelAProviderCombo.SelectedItem = _settings.ModelAProvider;
         ModelBProviderCombo.SelectedItem = _settings.ModelBProvider;
+        ModelCProviderCombo.SelectedItem = _settings.ModelCProvider;
+        ModelCEnabledCheck.IsChecked = _settings.ModelCEnabled;
         SetComboText(ModelACombo, _settings.ResolveModelId(_settings.ModelAProvider, _settings.ModelAId));
         SetComboText(ModelBCombo, _settings.ResolveModelId(_settings.ModelBProvider, _settings.ModelBId));
+        SetComboText(ModelCCombo, _settings.ResolveModelId(_settings.ModelCProvider, _settings.ModelCId));
+        UpdateModelCEnabledUi();
         MaxInputBox.Text = _settings.ClampMaxInputCharacters().ToString();
         MaxOutputBox.Text = _settings.ClampMaxOutputTokens().ToString();
         ContinuationsBox.Text = _settings.ClampMaxOutputContinuations().ToString();
@@ -33,8 +39,10 @@ public partial class SettingsWindow : Window
 
         ModelACombo.SelectionChanged += LimitsOrModels_Changed;
         ModelBCombo.SelectionChanged += LimitsOrModels_Changed;
+        ModelCCombo.SelectionChanged += LimitsOrModels_Changed;
         ModelACombo.LostKeyboardFocus += (_, _) => UpdateOutputTokenCompatibilityWarning();
         ModelBCombo.LostKeyboardFocus += (_, _) => UpdateOutputTokenCompatibilityWarning();
+        ModelCCombo.LostKeyboardFocus += (_, _) => UpdateOutputTokenCompatibilityWarning();
 
         StatusText.Text =
             $"Anthropic: {_settings.DescribeKeySource(AiProvider.Anthropic)} · " +
@@ -54,6 +62,12 @@ public partial class SettingsWindow : Window
             if (_settings.HasApiKey(SelectedProvider(ModelBProviderCombo)))
             {
                 await RefreshSlotAsync(ModelBProviderCombo, ModelBCombo, silent: true);
+            }
+
+            if (ModelCEnabledCheck.IsChecked == true &&
+                _settings.HasApiKey(SelectedProvider(ModelCProviderCombo)))
+            {
+                await RefreshSlotAsync(ModelCProviderCombo, ModelCCombo, silent: true);
             }
 
             UpdateOutputTokenCompatibilityWarning();
@@ -126,6 +140,39 @@ public partial class SettingsWindow : Window
         _ = RefreshSlotAsync(ModelBProviderCombo, ModelBCombo, silent: true);
     }
 
+    private void ModelCProvider_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_suppressProviderEvents)
+        {
+            return;
+        }
+
+        string fallback = SelectedProvider(ModelCProviderCombo) == AiProvider.OpenAi
+            ? AppSettings.DefaultOpenAiModel
+            : AppSettings.DefaultAnthropicModel;
+        ModelCCombo.Items.Clear();
+        SetComboText(ModelCCombo, fallback);
+        UpdateOutputTokenCompatibilityWarning();
+        _ = RefreshSlotAsync(ModelCProviderCombo, ModelCCombo, silent: true);
+    }
+
+    private void ModelCEnabled_Changed(object sender, RoutedEventArgs e)
+    {
+        UpdateModelCEnabledUi();
+        UpdateOutputTokenCompatibilityWarning();
+    }
+
+    private void UpdateModelCEnabledUi()
+    {
+        bool enabled = ModelCEnabledCheck.IsChecked == true;
+        ModelCHeader.IsEnabled = enabled;
+        ModelCProviderLabel.IsEnabled = enabled;
+        ModelCProviderCombo.IsEnabled = enabled;
+        ModelCModelLabel.IsEnabled = enabled;
+        ModelCCombo.IsEnabled = enabled;
+        RefreshModelCButton.IsEnabled = enabled;
+    }
+
     private void LimitsOrModels_Changed(object sender, TextChangedEventArgs e) =>
         UpdateOutputTokenCompatibilityWarning();
 
@@ -145,7 +192,9 @@ public partial class SettingsWindow : Window
             ComboText(ModelACombo),
             SelectedProvider(ModelBProviderCombo),
             ComboText(ModelBCombo),
-            requested);
+            requested,
+            ModelCEnabledCheck.IsChecked == true ? SelectedProvider(ModelCProviderCombo) : null,
+            ModelCEnabledCheck.IsChecked == true ? ComboText(ModelCCombo) : null);
 
         if (string.IsNullOrWhiteSpace(warning))
         {
@@ -163,6 +212,9 @@ public partial class SettingsWindow : Window
 
     private async void RefreshModelB_Click(object sender, RoutedEventArgs e) =>
         await RefreshSlotAsync(ModelBProviderCombo, ModelBCombo, silent: false);
+
+    private async void RefreshModelC_Click(object sender, RoutedEventArgs e) =>
+        await RefreshSlotAsync(ModelCProviderCombo, ModelCCombo, silent: false);
 
     private async Task RefreshSlotAsync(ComboBox providerCombo, ComboBox modelCombo, bool silent)
     {
@@ -312,6 +364,9 @@ public partial class SettingsWindow : Window
             ModelAId = ComboText(ModelACombo),
             ModelBProvider = SelectedProvider(ModelBProviderCombo),
             ModelBId = ComboText(ModelBCombo),
+            ModelCEnabled = ModelCEnabledCheck.IsChecked == true,
+            ModelCProvider = SelectedProvider(ModelCProviderCombo),
+            ModelCId = ComboText(ModelCCombo),
             MaxInputCharacters = ParseIntOr(MaxInputBox.Text, _settings.ClampMaxInputCharacters()),
             MaxOutputTokens = ParseIntOr(MaxOutputBox.Text, _settings.ClampMaxOutputTokens()),
             MaxOutputContinuations = ParseIntOr(ContinuationsBox.Text, _settings.ClampMaxOutputContinuations()),
@@ -349,6 +404,25 @@ public partial class SettingsWindow : Window
         _settings.ModelAId = ComboText(ModelACombo);
         _settings.ModelBProvider = SelectedProvider(ModelBProviderCombo);
         _settings.ModelBId = ComboText(ModelBCombo);
+        _settings.ModelCEnabled = ModelCEnabledCheck.IsChecked == true;
+        _settings.ModelCProvider = SelectedProvider(ModelCProviderCombo);
+        _settings.ModelCId = ComboText(ModelCCombo);
+        if (!_settings.ModelCEnabled)
+        {
+            _settings.ResearchPrimarySlot = _settings.NormalizeSlot(_settings.ResearchPrimarySlot);
+            _settings.ResearchPartnerSlot = _settings.NormalizeSlot(_settings.ResearchPartnerSlot);
+            _settings.RedTeamPrimarySlot = _settings.NormalizeSlot(_settings.RedTeamPrimarySlot);
+            _settings.RedTeamPartnerSlot = _settings.NormalizeSlot(_settings.RedTeamPartnerSlot);
+            _settings.BlogPrimarySlot = _settings.NormalizeSlot(_settings.BlogPrimarySlot);
+            _settings.BlogPartnerSlot = _settings.NormalizeSlot(_settings.BlogPartnerSlot);
+            _settings.SummarizePrimarySlot = _settings.NormalizeSlot(_settings.SummarizePrimarySlot);
+            _settings.SummarizePartnerSlot = _settings.NormalizeSlot(_settings.SummarizePartnerSlot);
+            _settings.CombineSlot = _settings.NormalizeSlot(_settings.CombineSlot);
+            _settings.RememberResearchPair(_settings.ResearchPair());
+            _settings.RememberRedTeamPair(_settings.RedTeamPair());
+            _settings.RememberBlogPair(_settings.BlogPair());
+            _settings.RememberSummarizePair(_settings.SummarizePair());
+        }
         _settings.MaxInputCharacters = ParseIntOr(MaxInputBox.Text, _settings.ClampMaxInputCharacters());
         _settings.MaxOutputTokens = ParseIntOr(MaxOutputBox.Text, _settings.ClampMaxOutputTokens());
         _settings.MaxOutputContinuations = ParseIntOr(ContinuationsBox.Text, _settings.ClampMaxOutputContinuations());

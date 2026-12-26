@@ -28,7 +28,9 @@
                     <RadioButton x:Name="ModelARadio" GroupName="Model" IsChecked="True" Margin="0,0,16,0"
                                  VerticalAlignment="Center" Checked="Model_Changed" />
                     <RadioButton x:Name="ModelBRadio" GroupName="Model" VerticalAlignment="Center"
-                                 Checked="Model_Changed" />
+                                 Checked="Model_Changed" Margin="0,0,16,0" />
+                    <RadioButton x:Name="ModelCRadio" GroupName="Model" VerticalAlignment="Center"
+                                 Checked="Model_Changed" Visibility="Collapsed" />
                 </DockPanel>
 
                 <TextBlock Text="What should change? Give context, tone, audience, constraints:" Margin="0,0,0,4" />

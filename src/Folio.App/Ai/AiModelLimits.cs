@@ -42,7 +42,9 @@ public static class AiModelLimits
         string? modelA,
         AiProvider providerB,
         string? modelB,
-        int requestedMaxOutputTokens)
+        int requestedMaxOutputTokens,
+        AiProvider? providerC = null,
+        string? modelC = null)
     {
         int requested = requestedMaxOutputTokens <= 0
             ? DefaultRequestedMaxOutputTokens
@@ -52,6 +54,9 @@ public static class AiModelLimits
         string idB = string.IsNullOrWhiteSpace(modelB) ? "(unset)" : modelB.Trim();
         int capA = GetMaxOutputTokensCap(providerA, modelA);
         int capB = GetMaxOutputTokensCap(providerB, modelB);
+        bool includeC = providerC is not null;
+        string idC = string.IsNullOrWhiteSpace(modelC) ? "(unset)" : modelC.Trim();
+        int capC = includeC ? GetMaxOutputTokensCap(providerC!.Value, modelC) : capA;
 
         var parts = new List<string>();
 
@@ -69,13 +74,24 @@ public static class AiModelLimits
                 $"your setting ({FormatTokens(requested)}) will be clamped for B.");
         }
 
-        if (capA != capB && requested > Math.Min(capA, capB))
+        if (includeC && requested > capC)
         {
-            int lower = Math.Min(capA, capB);
-            string lowerSlot = capA < capB ? "A" : "B";
             parts.Add(
-                $"A/B output caps differ ({FormatTokens(capA)} vs {FormatTokens(capB)}). " +
-                $"For fair compare, set Max output tokens ≤ {FormatTokens(lower)} (Model {lowerSlot}), " +
+                $"Model C ({providerC} / {idC}) allows at most {FormatTokens(capC)} output tokens; " +
+                $"your setting ({FormatTokens(requested)}) will be clamped for C.");
+        }
+
+        int lowest = includeC ? Math.Min(capA, Math.Min(capB, capC)) : Math.Min(capA, capB);
+        int highest = includeC ? Math.Max(capA, Math.Max(capB, capC)) : Math.Max(capA, capB);
+        if (lowest != highest && requested > lowest)
+        {
+            string lowerSlot = capA == lowest ? "A" : capB == lowest ? "B" : "C";
+            string caps = includeC
+                ? $"{FormatTokens(capA)} / {FormatTokens(capB)} / {FormatTokens(capC)}"
+                : $"{FormatTokens(capA)} vs {FormatTokens(capB)}";
+            parts.Add(
+                $"Slot output caps differ ({caps}). " +
+                $"For fair compare, set Max output tokens ≤ {FormatTokens(lowest)} (Model {lowerSlot}), " +
                 "or rely on per-model auto-clamp.");
         }
 

@@ -34,14 +34,18 @@ public sealed class AiCoherenceService
         };
     }
 
-    /// <summary>Combine AI uses Model A.</summary>
+    /// <summary>Combine AI uses the selected slot, defaulting to Model A.</summary>
     public static IAiClient CreateClient(AppSettings settings) =>
-        CreateClient(settings, settings.ModelAProvider, settings.ModelAId);
+        CreateClient(settings, settings.NormalizeSlot(settings.CombineSlot));
+
+    public static IAiClient CreateClient(AppSettings settings, ModelSlot slot) =>
+        CreateClient(settings, settings.ProviderOf(slot), settings.ModelIdOf(slot));
 
     public async Task<string> MakeCoherentAsync(
         string combinedMarkdown,
         AppSettings settings,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        ModelSlot? slot = null)
     {
         if (string.IsNullOrWhiteSpace(combinedMarkdown))
         {
@@ -56,7 +60,7 @@ public sealed class AiCoherenceService
                 $"limit is {maxInput:N0}). Raise Max input characters in Settings, or combine without AI.");
         }
 
-        IAiClient client = CreateClient(settings);
+        IAiClient client = CreateClient(settings, slot ?? settings.NormalizeSlot(settings.CombineSlot));
         string userPrompt =
             "Rewrite the following combined Markdown into one coherent document. " +
             "Return the full document end-to-end:\n\n" +

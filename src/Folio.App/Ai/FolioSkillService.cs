@@ -40,7 +40,8 @@ public sealed class FolioSkillService
         string documentMarkdown,
         FolioSkill? userSelected = null,
         IReadOnlyList<string>? extraTerms = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        ModelSlot writer = ModelSlot.A)
     {
         if (userSelected is not null)
         {
@@ -53,14 +54,15 @@ public sealed class FolioSkillService
             return FolioSkillGuard.Apply(preview.MatchedSkill).Skill;
         }
 
-        return await GenerateAsync(documentTitle, documentMarkdown, extraTerms, cancellationToken);
+        return await GenerateAsync(documentTitle, documentMarkdown, extraTerms, cancellationToken, writer);
     }
 
     public async Task<FolioSkill> GenerateAsync(
         string documentTitle,
         string documentMarkdown,
         IReadOnlyList<string>? extraTerms = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        ModelSlot writer = ModelSlot.A)
     {
         _store.EnsureDefaults();
         string moral = LoadMoral();
@@ -106,7 +108,10 @@ public sealed class FolioSkillService
             $"## Document head\n\n{head}\n\n" +
             $"## Nearby memory terms\n\n{extra}\n";
 
-        IAiClient client = _factory(_settings.ModelAProvider, _settings.ModelAId);
+        ModelSlot slot = _settings.CanUseSlot(writer)
+            ? writer
+            : _settings.UsableSlots().FirstOrDefault();
+        IAiClient client = _factory(_settings.ProviderOf(slot), _settings.ModelIdOf(slot));
         string reply = await client.CompleteAsync(system, user, cancellationToken);
         FolioSkill parsed = FolioSkillStore.Parse(reply, FallbackIdFromTitle(documentTitle));
         parsed = parsed with { Origin = FolioSkillOrigin.Generated };

@@ -58,6 +58,8 @@ public partial class SelectionAssistWindow : Window
         OriginalBox.Text = _original;
         ModelARadio.Content = "Model " + _service.ModelLabel(RedTeamSpeaker.ModelA);
         ModelBRadio.Content = "Model " + _service.ModelLabel(RedTeamSpeaker.ModelB);
+        ModelCRadio.Content = "Model " + _service.ModelLabel(RedTeamSpeaker.ModelC);
+        ModelCRadio.Visibility = _settings.ModelCEnabled ? Visibility.Visible : Visibility.Collapsed;
 
         InitModelChoice();
         InitWebProviderCombo();
@@ -92,22 +94,32 @@ public partial class SelectionAssistWindow : Window
     }
 
     private RedTeamSpeaker SelectedModel =>
-        ModelBRadio.IsChecked == true ? RedTeamSpeaker.ModelB : RedTeamSpeaker.ModelA;
+        ModelCRadio.IsChecked == true
+            ? RedTeamSpeaker.ModelC
+            : ModelBRadio.IsChecked == true
+                ? RedTeamSpeaker.ModelB
+                : RedTeamSpeaker.ModelA;
 
     private void InitModelChoice()
     {
         bool a = _settings.CanUseModelA();
         bool b = _settings.CanUseModelB();
+        bool c = _settings.CanUseModelC();
         ModelARadio.IsEnabled = a;
         ModelBRadio.IsEnabled = b;
+        ModelCRadio.IsEnabled = c;
         if (!a && b)
         {
             ModelBRadio.IsChecked = true;
         }
-
-        if (!a && !b)
+        else if (!a && !b && c)
         {
-            StatusText.Text = "Add an API key for Model A or Model B under Edit → Settings…";
+            ModelCRadio.IsChecked = true;
+        }
+
+        if (!a && !b && !c)
+        {
+            StatusText.Text = "Add an API key for Model A, Model B, or Model C under Edit → Settings…";
         }
     }
 
@@ -165,9 +177,12 @@ public partial class SelectionAssistWindow : Window
             return;
         }
 
-        bool modelOk = SelectedModel == RedTeamSpeaker.ModelA
-            ? _settings.CanUseModelA()
-            : _settings.CanUseModelB();
+        bool modelOk = SelectedModel switch
+        {
+            RedTeamSpeaker.ModelB => _settings.CanUseModelB(),
+            RedTeamSpeaker.ModelC => _settings.CanUseModelC(),
+            _ => _settings.CanUseModelA(),
+        };
 
         RewriteButton.IsEnabled = !_busy && modelOk;
         ResearchButton.IsEnabled = !_busy && modelOk;
@@ -182,6 +197,7 @@ public partial class SelectionAssistWindow : Window
 
         ModelARadio.IsEnabled = !_busy && _settings.CanUseModelA();
         ModelBRadio.IsEnabled = !_busy && _settings.CanUseModelB();
+        ModelCRadio.IsEnabled = !_busy && _settings.CanUseModelC();
         InstructionBox.IsEnabled = !_busy;
         WebSearchCheck.IsEnabled = !_busy;
         WebProviderCombo.IsEnabled = !_busy && WebSearchCheck.IsChecked == true;

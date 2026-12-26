@@ -4,9 +4,9 @@ using Folio.App.Library;
 namespace Folio.App.Ai;
 
 /// <summary>
-/// Human-started discussion about a document. Model A or Model B answers
-/// only after a typed question. The document stays primary and may change
-/// between turns while the person edits.
+/// Human-started discussion about a document. Model A, Model B, or optional
+/// Model C answers only after a typed question. The document stays primary
+/// and may change between turns while the person edits.
 /// </summary>
 public sealed class DiscussService
 {
@@ -60,9 +60,18 @@ public sealed class DiscussService
 
     public string QuotedPassage => _quotedPassage;
 
-    public string ModelALabel => $"A ({_settings.ModelADisplay})";
+    public string ModelALabel => _settings.RoleDisplay(ModelSlot.A);
 
-    public string ModelBLabel => $"B ({_settings.ModelBDisplay})";
+    public string ModelBLabel => _settings.RoleDisplay(ModelSlot.B);
+
+    public string ModelCLabel => _settings.RoleDisplay(ModelSlot.C);
+
+    public string LabelFor(RedTeamSpeaker speaker) => speaker switch
+    {
+        RedTeamSpeaker.ModelB => ModelBLabel,
+        RedTeamSpeaker.ModelC => ModelCLabel,
+        _ => ModelALabel,
+    };
 
     public static bool IsQuestionEmpty(string? text) =>
         ResearchModeInfo.IsFollowUpEmpty(text);
@@ -112,9 +121,14 @@ public sealed class DiscussService
         string userMessage,
         CancellationToken cancellationToken = default)
     {
-        if (speaker is not (RedTeamSpeaker.ModelA or RedTeamSpeaker.ModelB))
+        if (!speaker.IsModelSpeaker())
         {
             throw new ArgumentOutOfRangeException(nameof(speaker));
+        }
+
+        if (speaker == RedTeamSpeaker.ModelC && !_settings.ModelCEnabled)
+        {
+            throw new InvalidOperationException("Enable Model C under Edit → Settings… to ask that slot.");
         }
 
         if (IsQuestionEmpty(userMessage))
@@ -136,11 +150,11 @@ public sealed class DiscussService
                 $"limit is {maxInput:N0}). Raise Max input characters in Settings.");
         }
 
-        bool isA = speaker == RedTeamSpeaker.ModelA;
-        AiProvider provider = isA ? _settings.ModelAProvider : _settings.ModelBProvider;
-        string modelId = isA ? _settings.ModelAId : _settings.ModelBId;
-        string label = isA ? ModelALabel : ModelBLabel;
-        string system = BuildSystem(isA ? "Model A" : "Model B");
+        ModelSlot slot = speaker.SlotOf();
+        AiProvider provider = _settings.ProviderOf(slot);
+        string modelId = _settings.ModelIdOf(slot);
+        string label = LabelFor(speaker);
+        string system = BuildSystem($"Model {slot.Letter()}");
         string user = BuildAskUserPrompt(userMessage);
 
         string reply = await CompleteAsync(provider, modelId, system, user, cancellationToken);
@@ -201,8 +215,12 @@ public sealed class DiscussService
         var sb = new StringBuilder();
         sb.AppendLine($"# Discussion notes: {_documentTitle}");
         sb.AppendLine();
-        sb.AppendLine($"- Model A: {_settings.ModelADisplay}");
-        sb.AppendLine($"- Model B: {_settings.ModelBDisplay}");
+        sb.AppendLine($"- Model A: {_settings.DisplayOf(ModelSlot.A)}");
+        sb.AppendLine($"- Model B: {_settings.DisplayOf(ModelSlot.B)}");
+        if (_settings.ModelCEnabled)
+        {
+            sb.AppendLine($"- Model C: {_settings.DisplayOf(ModelSlot.C)}");
+        }
         sb.AppendLine($"- Generated: {DateTimeOffset.Now:yyyy-MM-dd HH:mm}");
         sb.AppendLine("- Research mode: Discussion");
 

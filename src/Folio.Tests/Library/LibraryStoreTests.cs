@@ -30,6 +30,10 @@ public class LibraryStoreTests
             Assert.False(string.IsNullOrWhiteSpace(loaded.Items[0].Blurb));
             Assert.True(File.Exists(Path.Combine(store.GetProjectDirectory(project.Id), "agent.json")));
 
+            store.UpdateMarkdownItem(project.Id, item.Id, "Notes revised", "# Hello\n\nAgain");
+            Assert.Equal("# Hello\n\nAgain", store.ReadItemMarkdown(project.Id, item.Id));
+            Assert.Equal("Notes revised", store.GetProject(project.Id)!.Items[0].Title);
+
             var listed = store.ListProjects();
             Assert.Contains(listed, p => p.Id == project.Id);
         }

@@ -22,6 +22,7 @@
                 <Menu DockPanel.Dock="Top">
                     <MenuItem Header="_File">
                         <MenuItem Header="_New" Click="NewMenuItem_Click" InputGestureText="Ctrl+N" />
+                        <MenuItem Header="_Quick note..." Click="QuickNoteMenuItem_Click" InputGestureText="Ctrl+Shift+N" />
                         <MenuItem Header="_Open..." Click="OpenMenuItem_Click" InputGestureText="Ctrl+O" />
                         <MenuItem Header="_Import">
                             <MenuItem Header="Import _document..." Click="ImportMenuItem_Click" />
@@ -57,6 +58,7 @@
                         <Separator />
                         <MenuItem Header="_Discuss document..." Click="DiscussMenuItem_Click" />
                         <Separator />
+                        <MenuItem Header="_Quick note..." Click="QuickNoteMenuItem_Click" InputGestureText="Ctrl+Shift+N" />
                         <MenuItem Header="_Blog post..." Click="BlogMenuItem_Click" />
                     </MenuItem>
                     <MenuItem Header="_Library">
@@ -77,6 +79,12 @@
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Style="{StaticResource FolioToolbarIcon}" Text="&#xE710;" />
                                 <TextBlock Text="New" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Button Style="{StaticResource FolioToolbarButton}" Click="QuickNoteMenuItem_Click" ToolTip="Quick note for a later article (Ctrl+Shift+N)">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Style="{StaticResource FolioToolbarIcon}" Text="&#xE70B;" />
+                                <TextBlock Text="Note" VerticalAlignment="Center" />
                             </StackPanel>
                         </Button>
                         <Button Style="{StaticResource FolioToolbarButton}" Click="OpenMenuItem_Click" ToolTip="Open (Ctrl+O)">
@@ -219,7 +227,7 @@
                                HorizontalAlignment="Center" Margin="0,0,0,10" />
                     <TextBlock Style="{StaticResource HeroSubtitle}"
                                HorizontalAlignment="Center" Margin="0,0,0,28"
-                               Text="A Markdown workspace for research — import sources, run dual-model inquiry, and keep project provenance light enough for the next agent." />
+                               Text="A Markdown workspace for research — jot a quick note, import sources, run dual-model inquiry, and keep project provenance light enough for the next agent." />
 
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
                         <Button Content="New Markdown file"
@@ -227,6 +235,10 @@
                                 Click="NewMenuItem_Click"
                                 Margin="0,0,10,0"
                                 MinWidth="160" />
+                        <Button Content="Quick note…"
+                                Click="QuickNoteMenuItem_Click"
+                                Margin="0,0,10,0"
+                                MinWidth="140" />
                         <Button Content="Open a file…"
                                 Click="OpenMenuItem_Click"
                                 MinWidth="140" />
@@ -235,7 +247,7 @@
                     <TextBlock Style="{StaticResource MutedText}"
                                HorizontalAlignment="Center"
                                Margin="0,22,0,0"
-                               Text="Library · Memory · Guidance · Research · Red-team · Gap map · Summarize · Discuss · Blog" />
+                               Text="Library · Memory · Guidance · Research · Red-team · Gap map · Summarize · Discuss · Note · Blog" />
                 </StackPanel>
             </Grid>
         </Grid>

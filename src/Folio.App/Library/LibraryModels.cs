@@ -10,6 +10,7 @@ public enum LibraryItemKind
     Summarize,
     Discuss,
     Blog,
+    Note,
     Other,
 }
 
@@ -32,6 +33,12 @@ public sealed class LibraryProject
     public string Summary { get; set; } = string.Empty;
 
     public string Status { get; set; } = ProjectStatus.Active;
+
+    /// <summary>
+    /// Optional role marker. <c>article-ideas</c> is the inbox for quick notes.
+    /// </summary>
+    public string? Role { get; set; }
+
     public DateTimeOffset CreatedUtc { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset UpdatedUtc { get; set; } = DateTimeOffset.UtcNow;
 

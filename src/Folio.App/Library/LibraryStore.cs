@@ -88,7 +88,8 @@ public sealed class LibraryStore
     public LibraryProject CreateProject(
         string name,
         string? description = null,
-        string? workspaceRootPath = null)
+        string? workspaceRootPath = null,
+        string? role = null)
     {
         EnsureInitialized();
         string trimmed = string.IsNullOrWhiteSpace(name) ? "Untitled project" : name.Trim();
@@ -101,6 +102,7 @@ public sealed class LibraryStore
             CreatedUtc = now,
             UpdatedUtc = now,
             WorkspaceRootPath = NormalizeWorkspacePath(workspaceRootPath),
+            Role = string.IsNullOrWhiteSpace(role) ? null : role.Trim(),
         };
 
         if (!string.IsNullOrWhiteSpace(project.WorkspaceRootPath))
@@ -284,6 +286,52 @@ public sealed class LibraryStore
         SyncAgentManifest(project);
         TrySyncMemory(() => GeometricMemoryStore.ForLibrary(this).IndexItem(project, item, body));
         return item;
+    }
+
+    public LibraryItem UpdateMarkdownItem(
+        string projectId,
+        string itemId,
+        string title,
+        string markdown)
+    {
+        var project = GetProject(projectId) ?? throw new InvalidOperationException("Project not found.");
+        var item = project.Items.FirstOrDefault(i =>
+            string.Equals(i.Id, itemId, StringComparison.OrdinalIgnoreCase))
+            ?? throw new InvalidOperationException("Library item not found.");
+
+        string body = markdown ?? string.Empty;
+        item.Title = string.IsNullOrWhiteSpace(title) ? item.Title : SanitizeTitle(title.Trim());
+        item.Blurb = ProjectAgentSync.MakeBlurb(body);
+        item.CharCount = body.Length;
+        project.UpdatedUtc = DateTimeOffset.UtcNow;
+
+        string path = ItemFilePath(projectId, item.Id);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, body);
+        SaveProject(project);
+
+        AppendProvenance(project, new ProvenanceEvent
+        {
+            Utc = DateTimeOffset.UtcNow,
+            Op = "update",
+            ItemId = item.Id,
+            Title = item.Title,
+            Kind = item.Kind,
+            CreatedBy = item.CreatedBy,
+            Chars = item.CharCount,
+        });
+        SyncAgentManifest(project);
+        TrySyncMemory(() => GeometricMemoryStore.ForLibrary(this).IndexItem(project, item, body));
+        return item;
+    }
+
+    public void SetProjectRole(string projectId, string? role)
+    {
+        var project = GetProject(projectId) ?? throw new InvalidOperationException("Project not found.");
+        project.Role = string.IsNullOrWhiteSpace(role) ? null : role.Trim();
+        project.UpdatedUtc = DateTimeOffset.UtcNow;
+        SaveProject(project);
+        SyncAgentManifest(project);
     }
 
     /// <summary>

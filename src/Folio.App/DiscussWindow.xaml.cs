@@ -54,10 +54,11 @@ public partial class DiscussWindow : Window
         ResolveSkillPreview();
 
         var settings = AppSettings.Load();
-        if (!settings.CanUseModelA() && !settings.CanUseModelB())
+        AskCButton.Visibility = settings.ModelCEnabled ? Visibility.Visible : Visibility.Collapsed;
+        if (!settings.CanUseAnyModel())
         {
             StatusText.Text =
-                "Discussion needs an API key for Model A or Model B. Configure them under Edit → Settings…";
+                "Discussion needs an API key for Model A, Model B, or Model C. Configure them under Edit → Settings…";
             SetAskEnabled(false);
         }
         else
@@ -97,9 +98,15 @@ public partial class DiscussWindow : Window
 
     private void InitAgentCombo()
     {
+        var settings = AppSettings.Load();
         AgentCombo.Items.Clear();
         AgentCombo.Items.Add("Ask Model A");
         AgentCombo.Items.Add("Ask Model B");
+        if (settings.ModelCEnabled)
+        {
+            AgentCombo.Items.Add("Ask Model C");
+        }
+
         AgentCombo.Items.Add("Ask both");
         AgentCombo.SelectedIndex = 0;
     }
@@ -260,9 +267,11 @@ public partial class DiscussWindow : Window
     private void RefreshHeader()
     {
         var settings = AppSettings.Load();
-        HeaderText.Text =
-            $"Document: {_documentTitle}\n" +
-            $"Model A: {settings.ModelADisplay} · Model B: {settings.ModelBDisplay}";
+        HeaderText.Text = settings.ModelCEnabled
+            ? $"Document: {_documentTitle}\n" +
+              $"Model A: {settings.ModelADisplay} · Model B: {settings.ModelBDisplay} · Model C: {settings.ModelCDisplay}"
+            : $"Document: {_documentTitle}\n" +
+              $"Model A: {settings.ModelADisplay} · Model B: {settings.ModelBDisplay}";
     }
 
     private void WebSearch_Changed(object sender, RoutedEventArgs e)
@@ -498,6 +507,7 @@ public partial class DiscussWindow : Window
             {
                 RedTeamSpeaker.User => new SolidColorBrush(Color.FromRgb(0xEE, 0xF5, 0xFF)),
                 RedTeamSpeaker.ModelA => new SolidColorBrush(Color.FromRgb(0xFF, 0xF8, 0xE7)),
+                RedTeamSpeaker.ModelC => new SolidColorBrush(Color.FromRgb(0xF3, 0xEC, 0xFA)),
                 _ => new SolidColorBrush(Color.FromRgb(0xE8, 0xF4, 0xFC)),
             },
             CornerRadius = new CornerRadius(4),
@@ -526,25 +536,26 @@ public partial class DiscussWindow : Window
 
     private async void Send_Click(object sender, RoutedEventArgs e)
     {
-        (bool askA, bool askB) = AgentCombo.SelectedIndex switch
-        {
-            1 => (false, true),
-            2 => (true, true),
-            _ => (true, false),
-        };
-        await AskAsync(askA, askB);
+        string selected = AgentCombo.SelectedItem as string ?? "Ask Model A";
+        await AskAsync(
+            askA: selected is "Ask Model A" or "Ask both",
+            askB: selected is "Ask Model B" or "Ask both",
+            askC: selected is "Ask Model C");
     }
 
     private async void AskA_Click(object sender, RoutedEventArgs e) =>
-        await AskAsync(askA: true, askB: false);
+        await AskAsync(askA: true, askB: false, askC: false);
 
     private async void AskB_Click(object sender, RoutedEventArgs e) =>
-        await AskAsync(askA: false, askB: true);
+        await AskAsync(askA: false, askB: true, askC: false);
+
+    private async void AskC_Click(object sender, RoutedEventArgs e) =>
+        await AskAsync(askA: false, askB: false, askC: true);
 
     private async void AskBoth_Click(object sender, RoutedEventArgs e) =>
-        await AskAsync(askA: true, askB: true);
+        await AskAsync(askA: true, askB: true, askC: false);
 
-    private async Task AskAsync(bool askA, bool askB)
+    private async Task AskAsync(bool askA, bool askB, bool askC)
     {
         if (_busy)
         {
@@ -568,6 +579,12 @@ public partial class DiscussWindow : Window
         if (askB && !settings.CanUseModelB())
         {
             StatusText.Text = "Configure an API key for Model B under Edit → Settings…";
+            return;
+        }
+
+        if (askC && !settings.CanUseModelC())
+        {
+            StatusText.Text = "Enable Model C and configure its API key under Edit → Settings…";
             return;
         }
 
@@ -637,6 +654,14 @@ public partial class DiscussWindow : Window
             {
                 StatusText.Text = "Model B answering…";
                 var turn = await _session.AskModelAsync(RedTeamSpeaker.ModelB, message, _cts.Token);
+                AppendTurn(turn);
+                _lastAgentReply = turn.Text;
+            }
+
+            if (askC)
+            {
+                StatusText.Text = "Model C answering…";
+                var turn = await _session.AskModelAsync(RedTeamSpeaker.ModelC, message, _cts.Token);
                 AppendTurn(turn);
                 _lastAgentReply = turn.Text;
             }
@@ -760,10 +785,12 @@ public partial class DiscussWindow : Window
     private void SetAskEnabled(bool enabled)
     {
         var settings = AppSettings.Load();
-        SendButton.IsEnabled = enabled && (settings.CanUseModelA() || settings.CanUseModelB());
+        SendButton.IsEnabled = enabled && settings.CanUseAnyModel();
         AskAButton.IsEnabled = enabled && settings.CanUseModelA();
         AskBButton.IsEnabled = enabled && settings.CanUseModelB();
-        AskBothButton.IsEnabled = enabled && settings.CanRedTeam();
+        AskCButton.Visibility = settings.ModelCEnabled ? Visibility.Visible : Visibility.Collapsed;
+        AskCButton.IsEnabled = enabled && settings.CanUseModelC();
+        AskBothButton.IsEnabled = enabled && settings.CanUseModelA() && settings.CanUseModelB();
     }
 
     private enum SourceKind

@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Controls;
 using Folio.App.Ai;
 using Folio.App.Library;
 
@@ -11,6 +12,8 @@ public partial class SummarizeWindow : Window
     private readonly Action<string> _openNotesTab;
     private CancellationTokenSource? _cts;
     private bool _busy;
+    private bool _uiReady;
+    private bool _suppressPairEvents;
     private SummarizeResult? _result;
 
     public SummarizeWindow(string documentTitle, string documentMarkdown, Action<string> openNotesTab)
@@ -19,17 +22,15 @@ public partial class SummarizeWindow : Window
         _documentTitle = documentTitle;
         _documentMarkdown = documentMarkdown;
         _openNotesTab = openNotesTab;
+        _uiReady = true;
+
+        InitModelPairCombos();
+        RefreshHeader();
 
         var settings = AppSettings.Load();
-        HeaderText.Text =
-            $"Document: {documentTitle}\n" +
-            $"Model A summarizes · Model B fact-checks\n" +
-            $"A: {settings.ModelADisplay} · B: {settings.ModelBDisplay}";
-
         if (!settings.CanRedTeam())
         {
-            StatusText.Text =
-                "Summarize needs API keys for both Model A and Model B. Configure them under Edit → Settings…";
+            StatusText.Text = ModelPairUi.DualModelNeedKeysMessage("Summarize");
             StartButton.IsEnabled = false;
         }
         else if (string.IsNullOrWhiteSpace(documentMarkdown))
@@ -43,7 +44,56 @@ public partial class SummarizeWindow : Window
             StatusText.Text = documentMarkdown.Length > maxInput
                 ? $"Document is {documentMarkdown.Length:N0} characters (limit {maxInput:N0}) — will use chunked map-reduce."
                 : "Ready. Summarize produces a short Markdown notes tab you can Convert afterward.";
+            RefreshStartAvailability();
         }
+    }
+
+    private void InitModelPairCombos()
+    {
+        var settings = AppSettings.Load();
+        _suppressPairEvents = true;
+        ModelPairUi.FillPairCombos(PrimaryModelCombo, PartnerModelCombo, settings, settings.SummarizePair());
+        _suppressPairEvents = false;
+    }
+
+    private ModelPair SelectedPair() =>
+        ModelPairUi.SelectedPair(PrimaryModelCombo, PartnerModelCombo, AppSettings.Load());
+
+    private void ModelPair_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_uiReady || _suppressPairEvents)
+        {
+            return;
+        }
+
+        RefreshHeader();
+        RefreshStartAvailability();
+    }
+
+    private void RefreshStartAvailability()
+    {
+        if (string.IsNullOrWhiteSpace(_documentMarkdown))
+        {
+            return;
+        }
+
+        var settings = AppSettings.Load();
+        ModelPair pair = SelectedPair();
+        StartButton.IsEnabled = !_busy && settings.CanUsePair(pair);
+        if (!settings.CanUsePair(pair) && !_busy)
+        {
+            StatusText.Text = ModelPairUi.PairNeedKeysMessage(settings, pair);
+        }
+    }
+
+    private void RefreshHeader()
+    {
+        var settings = AppSettings.Load();
+        ModelPair pair = SelectedPair();
+        HeaderText.Text =
+            $"Document: {_documentTitle}\n" +
+            $"Role A summarizes · Role B fact-checks\n" +
+            ModelPairUi.HeaderLine(settings, pair);
     }
 
     private async void Start_Click(object sender, RoutedEventArgs e)
@@ -54,12 +104,16 @@ public partial class SummarizeWindow : Window
         }
 
         var settings = AppSettings.Load();
-        if (!settings.CanRedTeam())
+        ModelPair pair = SelectedPair();
+        if (!settings.CanUsePair(pair))
         {
-            MessageBox.Show(this, "Configure keys for both Model A and Model B in Settings.", "Folio",
+            MessageBox.Show(this, ModelPairUi.PairNeedKeysMessage(settings, pair), "Folio",
                 MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
+
+        settings.RememberSummarizePair(pair);
+        try { settings.Save(); } catch { /* best effort */ }
 
         _busy = true;
         SetBusyUi(true);
@@ -70,7 +124,7 @@ public partial class SummarizeWindow : Window
         try
         {
             var progress = new Progress<string>(msg => StatusText.Text = msg);
-            var service = new SummarizeService(settings);
+            var service = new SummarizeService(settings, pair: pair);
             _result = await service.SummarizeAsync(
                 _documentTitle,
                 _documentMarkdown,
@@ -152,7 +206,9 @@ public partial class SummarizeWindow : Window
 
     private void SetBusyUi(bool busy)
     {
-        StartButton.IsEnabled = !busy;
+        StartButton.IsEnabled = !busy && AppSettings.Load().CanUsePair(SelectedPair());
+        PrimaryModelCombo.IsEnabled = !busy;
+        PartnerModelCombo.IsEnabled = !busy;
         NotesButton.IsEnabled = !busy && _result is not null;
         SaveLibraryButton.IsEnabled = !busy && _result is not null;
         Cursor = busy ? System.Windows.Input.Cursors.Wait : null;

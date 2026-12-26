@@ -365,7 +365,7 @@ public partial class LibraryWindow : Window
             {
                 MessageBox.Show(
                     this,
-                    "Configure API keys for both Model A and Model B under Edit → Settings…",
+                    "Configure API keys for two different model slots under Edit → Settings…",
                     "Folio",
                     MessageBoxButton.OK,
                     MessageBoxImage.Warning);

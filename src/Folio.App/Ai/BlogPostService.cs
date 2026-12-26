@@ -23,6 +23,7 @@ public sealed class BlogPostService
     private readonly string _memoryContext;
     private readonly string _guidanceContext;
     private readonly AiClientFactory _factory;
+    private readonly ModelPair _pair;
     private readonly List<RedTeamTurn> _turns = new();
 
     public BlogPostService(
@@ -37,9 +38,11 @@ public sealed class BlogPostService
         string? webSearchContext = null,
         string? memoryContext = null,
         string? guidanceContext = null,
-        AiClientFactory? factory = null)
+        AiClientFactory? factory = null,
+        ModelPair? pair = null)
     {
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
+        _pair = pair ?? ModelPair.Default;
         _documentTitle = string.IsNullOrWhiteSpace(documentTitle) ? "Untitled" : documentTitle.Trim();
         _documentMarkdown = documentMarkdown ?? string.Empty;
         _brief = brief?.Trim() ?? string.Empty;
@@ -75,9 +78,11 @@ public sealed class BlogPostService
 
     public string Language => _language;
 
-    public string ModelALabel => $"A ({_settings.ModelADisplay})";
+    public ModelPair Pair => _pair;
 
-    public string ModelBLabel => $"B ({_settings.ModelBDisplay})";
+    public string ModelALabel => _settings.RoleDisplay(_pair.Primary);
+
+    public string ModelBLabel => _settings.RoleDisplay(_pair.Partner);
 
     public bool OpeningRoundComplete =>
         _turns.Any(t => t.Speaker == RedTeamSpeaker.ModelA)
@@ -101,8 +106,8 @@ public sealed class BlogPostService
     public async Task<RedTeamTurn> RunPrimaryDraftAsync(CancellationToken cancellationToken = default)
     {
         string reply = await CompleteAsync(
-            _settings.ModelAProvider,
-            _settings.ModelAId,
+            _settings.ProviderOf(_pair.Primary),
+            _settings.ModelIdOf(_pair.Primary),
             BuildSystem("Model A", verifier: false),
             BuildPrimaryUserPrompt(),
             cancellationToken);
@@ -115,8 +120,8 @@ public sealed class BlogPostService
     {
         string priorA = _turns.LastOrDefault(t => t.Speaker == RedTeamSpeaker.ModelA)?.Text ?? "(none yet)";
         string reply = await CompleteAsync(
-            _settings.ModelBProvider,
-            _settings.ModelBId,
+            _settings.ProviderOf(_pair.Partner),
+            _settings.ModelIdOf(_pair.Partner),
             BuildSystem("Model B", verifier: true),
             BuildVerificationUserPrompt(priorA),
             cancellationToken);
@@ -161,8 +166,8 @@ public sealed class BlogPostService
             FitOptionalDigest(_guidanceContext));
 
         string reply = await CompleteAsync(
-            isA ? _settings.ModelAProvider : _settings.ModelBProvider,
-            isA ? _settings.ModelAId : _settings.ModelBId,
+            isA ? _settings.ProviderOf(_pair.Primary) : _settings.ProviderOf(_pair.Partner),
+            isA ? _settings.ModelIdOf(_pair.Primary) : _settings.ModelIdOf(_pair.Partner),
             BuildSystem(isA ? "Model A" : "Model B", verifier: !isA),
             user,
             cancellationToken);
@@ -235,8 +240,8 @@ public sealed class BlogPostService
         var sb = new StringBuilder();
         sb.AppendLine($"# Blog draft: {_documentTitle}");
         sb.AppendLine();
-        sb.AppendLine($"- Model A: {_settings.ModelADisplay}");
-        sb.AppendLine($"- Model B: {_settings.ModelBDisplay}");
+        sb.AppendLine($"- Model A: {_settings.DisplayOf(_pair.Primary)}");
+        sb.AppendLine($"- Model B: {_settings.DisplayOf(_pair.Partner)}");
         sb.AppendLine($"- Generated: {DateTimeOffset.Now:yyyy-MM-dd HH:mm}");
         sb.AppendLine("- Mode: Blog draft");
         sb.AppendLine($"- Language: {(BlogVoice.IsDutch(_language) ? "Dutch" : "English")}");

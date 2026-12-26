@@ -723,16 +723,49 @@ public partial class MainWindow : Window
         OpenDiscuss(libraryPin: null, followCurrentTab: true);
     }
 
+    private void QuickNoteMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        var view = GetSelectedView();
+        string? seed = null;
+        if (view is not null && view.SelectionLength > 0)
+        {
+            string markdown = view.MarkdownText;
+            int start = view.SelectionStart;
+            int length = view.SelectionLength;
+            if (start >= 0 && length > 0 && start + length <= markdown.Length)
+            {
+                seed = markdown.Substring(start, length);
+            }
+        }
+
+        var dialog = new QuickNoteWindow(
+            (markdown, title) => OpenUntitledWithText(markdown, title),
+            seedBody: seed)
+        {
+            Owner = this,
+        };
+
+        if (dialog.ShowDialog() == true && dialog.ArticleIdea is { } idea)
+        {
+            OpenBlogDraft(idea.Title, idea.Body, idea.Body);
+        }
+    }
+
     private void BlogMenuItem_Click(object sender, RoutedEventArgs e)
     {
         var view = GetSelectedView();
         string title = view?.DisplayName ?? "Untitled";
         string markdown = view?.MarkdownText ?? string.Empty;
+        OpenBlogDraft(title, markdown, initialBrief: null);
+    }
 
+    private void OpenBlogDraft(string title, string markdown, string? initialBrief)
+    {
         var dialog = new BlogWindow(
             title,
             markdown,
-            notesMarkdown => OpenUntitledWithText(notesMarkdown, "Blog draft"))
+            notesMarkdown => OpenUntitledWithText(notesMarkdown, "Blog draft"),
+            initialBrief)
         {
             Owner = this,
         };
@@ -925,6 +958,11 @@ public partial class MainWindow : Window
         else if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.S)
         {
             SaveMenuItem_Click(sender, e);
+            e.Handled = true;
+        }
+        else if (Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && e.Key == Key.N)
+        {
+            QuickNoteMenuItem_Click(sender, e);
             e.Handled = true;
         }
         else if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.W)

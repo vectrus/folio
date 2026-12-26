@@ -33,21 +33,31 @@ public partial class CombineDialog : Window
         Loaded += (_, _) => RefreshAiAvailability();
     }
 
-    private void RefreshAiAvailability()
+    private void CombineModel_Changed(object sender, SelectionChangedEventArgs e) =>
+        RefreshAiAvailability(keepCombo: true);
+
+    private void RefreshAiAvailability(bool keepCombo = false)
     {
         var settings = AppSettings.Load();
-        bool hasKey = settings.CanUseModelA();
+        if (!keepCombo)
+        {
+            ModelPairUi.FillSlotCombo(CombineModelCombo, settings, settings.NormalizeSlot(settings.CombineSlot));
+        }
+
+        ModelSlot slot = ModelPairUi.SelectedSlot(CombineModelCombo, settings.NormalizeSlot(settings.CombineSlot));
+        bool hasKey = settings.CanUseSlot(slot);
         AiCheck.IsEnabled = hasKey;
+        CombineModelCombo.IsEnabled = true;
         if (!hasKey)
         {
             AiCheck.IsChecked = false;
             AiHint.Text =
-                $"No key for Model A ({settings.ModelAProvider}). Set env key or Edit → Settings…";
+                $"No key for Model {slot.Letter()} ({settings.ProviderOf(slot)}). Set env key or Edit → Settings…";
         }
         else
         {
             AiHint.Text =
-                $"Using Model A: {settings.ModelADisplay} via {settings.DescribeKeySource(settings.ModelAProvider)}";
+                $"Using {settings.RoleDisplay(slot)} via {settings.DescribeKeySource(settings.ProviderOf(slot))}";
         }
     }
 
@@ -191,8 +201,12 @@ public partial class CombineDialog : Window
                 StatusText.Text = "AI rewriting…";
                 try
                 {
+                    var settings = AppSettings.Load();
+                    ModelSlot slot = ModelPairUi.SelectedSlot(CombineModelCombo, settings.NormalizeSlot(settings.CombineSlot));
+                    settings.CombineSlot = slot;
+                    try { settings.Save(); } catch { /* best effort */ }
                     var ai = new AiCoherenceService();
-                    combined = await ai.MakeCoherentAsync(combined, AppSettings.Load(), _cts.Token);
+                    combined = await ai.MakeCoherentAsync(combined, settings, _cts.Token, slot);
                 }
                 catch (OperationCanceledException)
                 {

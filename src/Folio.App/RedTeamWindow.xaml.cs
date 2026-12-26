@@ -23,6 +23,7 @@ public partial class RedTeamWindow : Window
     private FolioSkill? _skill;
     private bool _skillReady;
     private bool _uiReady;
+    private bool _suppressPairEvents;
 
     public RedTeamWindow(string documentTitle, string documentMarkdown, Action<string> openNotesTab)
     {
@@ -34,22 +35,20 @@ public partial class RedTeamWindow : Window
 
         SearchQueriesBox.Text = documentTitle;
         InitWebProviderCombo();
+        InitModelPairCombos();
+        RefreshHeader();
         ResolveSkillPreview();
 
         var settings = AppSettings.Load();
-        HeaderText.Text =
-            $"Document: {documentTitle}\n" +
-            $"Model A: {settings.ModelADisplay} · Model B: {settings.ModelBDisplay}";
-
         if (!settings.CanRedTeam())
         {
-            StatusText.Text =
-                "Red-team needs API keys for both Model A and Model B providers. Configure them under Edit → Settings…";
+            StatusText.Text = ModelPairUi.DualModelNeedKeysMessage("Red-team");
             StartButton.IsEnabled = false;
         }
         else
         {
             StatusText.Text = "Click Start opening round: A critiques the doc, then B pressure-tests A.";
+            RefreshStartAvailability();
         }
 
         WebSearch_Changed(this, new RoutedEventArgs());
@@ -73,6 +72,53 @@ public partial class RedTeamWindow : Window
         _derivedFromItemIds = itemIds is null
             ? Array.Empty<string>()
             : itemIds.Where(id => !string.IsNullOrWhiteSpace(id)).ToList();
+    }
+
+    private void InitModelPairCombos()
+    {
+        var settings = AppSettings.Load();
+        _suppressPairEvents = true;
+        ModelPairUi.FillPairCombos(PrimaryModelCombo, PartnerModelCombo, settings, settings.RedTeamPair());
+        _suppressPairEvents = false;
+        RefreshStartAvailability();
+    }
+
+    private ModelPair SelectedPair() =>
+        ModelPairUi.SelectedPair(PrimaryModelCombo, PartnerModelCombo, AppSettings.Load());
+
+    private void ModelPair_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_uiReady || _suppressPairEvents || _session is not null)
+        {
+            return;
+        }
+
+        RefreshHeader();
+        RefreshStartAvailability();
+    }
+
+    private void RefreshStartAvailability()
+    {
+        if (_session is not null)
+        {
+            return;
+        }
+
+        var settings = AppSettings.Load();
+        ModelPair pair = SelectedPair();
+        StartButton.IsEnabled = !_busy && settings.CanUsePair(pair);
+        if (!settings.CanUsePair(pair) && !_busy)
+        {
+            StatusText.Text = ModelPairUi.PairNeedKeysMessage(settings, pair);
+        }
+    }
+
+    private void RefreshHeader()
+    {
+        var settings = AppSettings.Load();
+        HeaderText.Text =
+            $"Document: {_documentTitle}\n" +
+            ModelPairUi.HeaderLine(settings, SelectedPair());
     }
 
     private void InitWebProviderCombo()
@@ -284,7 +330,8 @@ public partial class RedTeamWindow : Window
             _documentTitle,
             _documentMarkdown,
             extraTerms: MemoryTerms(),
-            cancellationToken: cancellationToken);
+            cancellationToken: cancellationToken,
+            writer: SelectedPair().Primary);
         _skillReady = true;
         SkillText.Text = $"Folio skill: {_skill.DisplayLabel}";
         StatusText.Text = "Review or edit the Folio skill, then Start opening round again.";
@@ -341,12 +388,16 @@ public partial class RedTeamWindow : Window
         }
 
         var settings = AppSettings.Load();
-        if (!settings.CanRedTeam())
+        ModelPair pair = SelectedPair();
+        if (!settings.CanUsePair(pair))
         {
-            MessageBox.Show(this, "Configure keys for both Model A and Model B in Settings.", "Folio",
+            MessageBox.Show(this, ModelPairUi.PairNeedKeysMessage(settings, pair), "Folio",
                 MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
+
+        settings.RememberRedTeamPair(pair);
+        try { settings.Save(); } catch { /* best effort */ }
 
         _busy = true;
         SetBusyUi(true);
@@ -384,7 +435,8 @@ public partial class RedTeamWindow : Window
                 packed.WebSearchMarkdown,
                 packed.MemoryMarkdown,
                 packed.GuidanceMarkdown,
-                _skill);
+                _skill,
+                pair);
 
             StatusText.Text = packed.StatusSummary + " Model A critiquing…";
             AppendTurn(await _session.RunOpeningCritiqueAAsync(_cts.Token));
@@ -536,7 +588,9 @@ public partial class RedTeamWindow : Window
 
     private void SetBusyUi(bool busy)
     {
-        StartButton.IsEnabled = !busy;
+        StartButton.IsEnabled = !busy && (_session is not null || AppSettings.Load().CanUsePair(SelectedPair()));
+        PrimaryModelCombo.IsEnabled = !busy && _session is null;
+        PartnerModelCombo.IsEnabled = !busy && _session is null;
         LibraryButton.IsEnabled = !busy && _session is null;
         SkillButton.IsEnabled = !busy && _session is null;
         GuidanceCheck.IsEnabled = !busy && _session is null;

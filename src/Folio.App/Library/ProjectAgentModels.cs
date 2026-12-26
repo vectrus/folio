@@ -72,4 +72,5 @@ public static class LibraryCreatedBy
     public const string Summarize = "summarize";
     public const string Discuss = "discuss";
     public const string Blog = "blog";
+    public const string QuickNote = "quick-note";
 }

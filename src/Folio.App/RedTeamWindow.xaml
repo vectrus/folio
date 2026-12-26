@@ -31,6 +31,22 @@
                     <TextBlock x:Name="SkillText" VerticalAlignment="Center" TextWrapping="Wrap"
                                Text="Folio skill: resolving…" />
                 </DockPanel>
+                <Grid Margin="0,0,0,8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="70" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="70" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="Primary:" VerticalAlignment="Center" />
+                    <ComboBox x:Name="PrimaryModelCombo" Grid.Column="1" Height="28" Margin="0,0,12,0"
+                              SelectionChanged="ModelPair_Changed"
+                              ToolTip="Model slot that critiques first. Ask A uses this slot." />
+                    <TextBlock Grid.Column="2" Text="Partner:" VerticalAlignment="Center" />
+                    <ComboBox x:Name="PartnerModelCombo" Grid.Column="3" Height="28"
+                              SelectionChanged="ModelPair_Changed"
+                              ToolTip="Model slot that pressure-tests the first critique. Ask B uses this slot." />
+                </Grid>
                 <CheckBox x:Name="GuidanceCheck" Content="Include global instruction and rules"
                           Margin="0,0,0,4" IsChecked="True"
                           Checked="Assist_Changed" Unchecked="Assist_Changed"

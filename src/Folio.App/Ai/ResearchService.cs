@@ -27,6 +27,7 @@ public sealed class ResearchService
     private readonly bool _memoryWasEmpty;
     private readonly IReadOnlyList<string> _sourceItemIds;
     private readonly AiClientFactory _factory;
+    private readonly ModelPair _pair;
     private readonly List<RedTeamTurn> _turns = new();
 
     public ResearchService(
@@ -43,9 +44,11 @@ public sealed class ResearchService
         string? attachedNotes = null,
         bool memoryWasEmpty = false,
         IReadOnlyList<string>? sourceItemIds = null,
-        AiClientFactory? factory = null)
+        AiClientFactory? factory = null,
+        ModelPair? pair = null)
     {
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
+        _pair = pair ?? ModelPair.Default;
         _documentTitle = string.IsNullOrWhiteSpace(documentTitle) ? "Untitled" : documentTitle;
         _documentMarkdown = documentMarkdown ?? string.Empty;
         _libraryContext = libraryContext?.Trim() ?? string.Empty;
@@ -83,8 +86,10 @@ public sealed class ResearchService
 
     public ResearchMode Mode => _mode;
 
-    public string ModelALabel => $"A ({_settings.ModelADisplay})";
-    public string ModelBLabel => $"B ({_settings.ModelBDisplay})";
+    public ModelPair Pair => _pair;
+
+    public string ModelALabel => _settings.RoleDisplay(_pair.Primary);
+    public string ModelBLabel => _settings.RoleDisplay(_pair.Partner);
 
     public bool OpeningRoundComplete =>
         _turns.Any(t => t.Speaker == RedTeamSpeaker.ModelA)
@@ -113,7 +118,7 @@ public sealed class ResearchService
         string system = BuildResearchSystem("Model A", verifier: false);
         string user = BuildPrimaryUserPrompt();
 
-        string reply = await CompleteAsync(_settings.ModelAProvider, _settings.ModelAId, system, user, cancellationToken);
+        string reply = await CompleteAsync(_settings.ProviderOf(_pair.Primary), _settings.ModelIdOf(_pair.Primary), system, user, cancellationToken);
         var turn = new RedTeamTurn(RedTeamSpeaker.ModelA, ModelALabel, reply, DateTimeOffset.Now);
         _turns.Add(turn);
         return turn;
@@ -125,7 +130,7 @@ public sealed class ResearchService
         string system = BuildResearchSystem("Model B", verifier: true);
         string user = BuildVerificationUserPrompt(priorA);
 
-        string reply = await CompleteAsync(_settings.ModelBProvider, _settings.ModelBId, system, user, cancellationToken);
+        string reply = await CompleteAsync(_settings.ProviderOf(_pair.Partner), _settings.ModelIdOf(_pair.Partner), system, user, cancellationToken);
         var turn = new RedTeamTurn(RedTeamSpeaker.ModelB, ModelBLabel, reply, DateTimeOffset.Now);
         _turns.Add(turn);
         return turn;
@@ -139,8 +144,9 @@ public sealed class ResearchService
         }
 
         bool isA = speaker == RedTeamSpeaker.ModelA;
-        AiProvider provider = isA ? _settings.ModelAProvider : _settings.ModelBProvider;
-        string modelId = isA ? _settings.ModelAId : _settings.ModelBId;
+        ModelSlot slot = isA ? _pair.Primary : _pair.Partner;
+        AiProvider provider = _settings.ProviderOf(slot);
+        string modelId = _settings.ModelIdOf(slot);
         string label = isA ? ModelALabel : ModelBLabel;
         string system = BuildResearchSystem(isA ? "Model A" : "Model B", verifier: !isA);
 
@@ -192,8 +198,8 @@ public sealed class ResearchService
         var sb = new StringBuilder();
         sb.AppendLine(ResearchModeInfo.NotesHeading(_mode, _documentTitle));
         sb.AppendLine();
-        sb.AppendLine($"- Model A: {_settings.ModelADisplay}");
-        sb.AppendLine($"- Model B: {_settings.ModelBDisplay}");
+        sb.AppendLine($"- Model A: {_settings.DisplayOf(_pair.Primary)}");
+        sb.AppendLine($"- Model B: {_settings.DisplayOf(_pair.Partner)}");
         sb.AppendLine($"- Generated: {DateTimeOffset.Now:yyyy-MM-dd HH:mm}");
         if (_mode != ResearchMode.Research)
         {

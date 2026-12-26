@@ -16,15 +16,19 @@ public sealed class SummarizeService
     private readonly AppSettings _settings;
     private readonly AiClientFactory _factory;
     private readonly bool _requireApiKeys;
+    private readonly ModelPair _pair;
     private int _callCount;
     private string _moralMarkdown = string.Empty;
 
-    public SummarizeService(AppSettings settings, AiClientFactory? factory = null)
+    public SummarizeService(AppSettings settings, AiClientFactory? factory = null, ModelPair? pair = null)
     {
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
         _requireApiKeys = factory is null;
         _factory = factory ?? ((provider, modelId) => AiCoherenceService.CreateClient(_settings, provider, modelId));
+        _pair = pair ?? ModelPair.Default;
     }
+
+    public ModelPair Pair => _pair;
 
     public int ModelCallCount => _callCount;
 
@@ -41,10 +45,10 @@ public sealed class SummarizeService
             ? FolioSkillService.LoadMoralPrompt(_settings)
             : moralMarkdown.Trim();
 
-        if (_requireApiKeys && !_settings.CanRedTeam())
+        if (_requireApiKeys && !_settings.CanUsePair(_pair))
         {
             throw new InvalidOperationException(
-                "Summarize needs API keys for both Model A and Model B. Configure them under Edit → Settings…");
+                "Summarize needs API keys for two different model slots. Configure them under Edit → Settings…");
         }
 
         string title = string.IsNullOrWhiteSpace(documentTitle) ? "Untitled" : documentTitle.Trim();
@@ -107,7 +111,7 @@ public sealed class SummarizeService
             source;
 
         user = FitKeepingMoral(user, maxInput);
-        return await CompleteAsync(_settings.ModelAProvider, _settings.ModelAId, system, user, cancellationToken);
+        return await CompleteAsync(_settings.ProviderOf(_pair.Primary), _settings.ModelIdOf(_pair.Primary), system, user, cancellationToken);
     }
 
     private async Task<(string Summary, int ChunkCount)> SummarizeChunkedAsync(
@@ -147,7 +151,7 @@ public sealed class SummarizeService
 
             user = FitKeepingMoral(user, maxInput);
 
-            partials.Add(await CompleteAsync(_settings.ModelAProvider, _settings.ModelAId, mapSystem, user, cancellationToken));
+            partials.Add(await CompleteAsync(_settings.ProviderOf(_pair.Primary), _settings.ModelIdOf(_pair.Primary), mapSystem, user, cancellationToken));
         }
 
         progress?.Report("Model A reducing chunk summaries…");
@@ -163,8 +167,8 @@ public sealed class SummarizeService
         reduceUser = FitKeepingMoral(reduceUser, maxInput);
 
         string finalSummary = await CompleteAsync(
-            _settings.ModelAProvider,
-            _settings.ModelAId,
+            _settings.ProviderOf(_pair.Primary),
+            _settings.ModelIdOf(_pair.Primary),
             reduceSystem,
             reduceUser,
             cancellationToken);
@@ -209,7 +213,7 @@ public sealed class SummarizeService
 
         string user = FitKeepingMoral(sb.ToString(), maxInput);
 
-        return await CompleteAsync(_settings.ModelBProvider, _settings.ModelBId, system, user, cancellationToken);
+        return await CompleteAsync(_settings.ProviderOf(_pair.Partner), _settings.ModelIdOf(_pair.Partner), system, user, cancellationToken);
     }
 
     private string BuildNotesMarkdown(
@@ -222,8 +226,8 @@ public sealed class SummarizeService
         var sb = new StringBuilder();
         sb.AppendLine($"# Summary: {title}");
         sb.AppendLine();
-        sb.AppendLine($"- Model A: {_settings.ModelADisplay}");
-        sb.AppendLine($"- Model B: {_settings.ModelBDisplay}");
+        sb.AppendLine($"- Model A: {_settings.DisplayOf(_pair.Primary)}");
+        sb.AppendLine($"- Model B: {_settings.DisplayOf(_pair.Partner)}");
         sb.AppendLine(usedChunking
             ? $"- Mode: chunked map-reduce ({chunkCount} chunks)"
             : "- Mode: single-pass");

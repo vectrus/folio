@@ -95,7 +95,7 @@
                          Height="56"
                          VerticalScrollBarVisibility="Auto" />
                 <TextBlock x:Name="ContextStatusText" Margin="0,8,0,0" Foreground="#666" TextWrapping="Wrap"
-                           Text="Opening this window starts nothing. Type a question, then ask Model A, Model B, or both." />
+                           Text="Opening this window starts nothing. Type a question, then ask Model A, Model B, Model C, or both." />
             </StackPanel>
         </Border>
 
@@ -107,6 +107,8 @@
                         Margin="0,0,8,0" Click="AskA_Click" />
                 <Button x:Name="AskBButton" Content="Ask B" Width="80" Height="30"
                         Margin="0,0,8,0" Click="AskB_Click" />
+                <Button x:Name="AskCButton" Content="Ask C" Width="80" Height="30"
+                        Margin="0,0,8,0" Click="AskC_Click" Visibility="Collapsed" />
                 <Button x:Name="AskBothButton" Content="Ask both" Width="100" Height="30"
                         Margin="0,0,8,0" Click="AskBoth_Click" />
                 <Button x:Name="InsertButton" Content="Insert last reply" Width="120" Height="30"

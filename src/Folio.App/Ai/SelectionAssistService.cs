@@ -13,8 +13,8 @@ public enum SelectionAssistAction
 
 /// <summary>
 /// Works on a selected passage of a document: rewrite it (draft for the human to accept),
-/// research it (optionally with web results), or red-team it. Model A or Model B is chosen
-/// per call. Nothing is applied to the document here; the caller decides.
+/// research it (optionally with web results), or red-team it. Model A, Model B, or optional
+/// Model C is chosen per call. Nothing is applied to the document here; the caller decides.
 /// </summary>
 public sealed class SelectionAssistService
 {
@@ -82,9 +82,7 @@ public sealed class SelectionAssistService
             : null;
 
     public string ModelLabel(RedTeamSpeaker speaker) =>
-        speaker == RedTeamSpeaker.ModelB
-            ? $"B ({_settings.ModelBDisplay})"
-            : $"A ({_settings.ModelADisplay})";
+        _settings.RoleDisplay(speaker.IsModelSpeaker() ? speaker.SlotOf() : ModelSlot.A);
 
     // ---- Rewrite ----
 
@@ -444,10 +442,18 @@ public sealed class SelectionAssistService
         string user,
         CancellationToken cancellationToken)
     {
-        bool isB = model == RedTeamSpeaker.ModelB;
-        IAiClient client = _factory(
-            isB ? _settings.ModelBProvider : _settings.ModelAProvider,
-            isB ? _settings.ModelBId : _settings.ModelAId);
+        if (!model.IsModelSpeaker())
+        {
+            throw new ArgumentOutOfRangeException(nameof(model));
+        }
+
+        if (model == RedTeamSpeaker.ModelC && !_settings.ModelCEnabled)
+        {
+            throw new InvalidOperationException("Enable Model C under Edit → Settings… to use that slot.");
+        }
+
+        ModelSlot slot = model.SlotOf();
+        IAiClient client = _factory(_settings.ProviderOf(slot), _settings.ModelIdOf(slot));
         return client.CompleteAsync(system, user, cancellationToken);
     }
 }

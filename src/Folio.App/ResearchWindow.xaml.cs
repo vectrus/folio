@@ -26,6 +26,7 @@ public partial class ResearchWindow : Window
     private readonly ResearchMode _mode;
     private readonly List<string> _sourceItemIds = new();
     private bool _uiReady;
+    private bool _suppressPairEvents;
 
     public ResearchWindow(string documentTitle, string documentMarkdown, Action<string> openNotesTab)
         : this(documentTitle, documentMarkdown, openNotesTab, ResearchMode.Research)
@@ -56,19 +57,20 @@ public partial class ResearchWindow : Window
 
         SearchQueriesBox.Text = documentTitle;
         InitWebProviderCombo();
+        InitModelPairCombos();
         RefreshHeader();
         ResolveSkillPreview();
 
         var settings = AppSettings.Load();
         if (!settings.CanRedTeam())
         {
-            StatusText.Text =
-                $"{ResearchModeInfo.DisplayName(_mode)} needs API keys for both Model A and Model B. Configure them under Edit → Settings…";
+            StatusText.Text = ModelPairUi.DualModelNeedKeysMessage(ResearchModeInfo.DisplayName(_mode));
             StartButton.IsEnabled = false;
         }
         else
         {
             StatusText.Text = OpeningStatusText();
+            RefreshStartAvailability();
         }
 
         WebSearch_Changed(this, new RoutedEventArgs());
@@ -153,12 +155,55 @@ public partial class ResearchWindow : Window
         }
     }
 
+    private void InitModelPairCombos()
+    {
+        var settings = AppSettings.Load();
+        _suppressPairEvents = true;
+        ModelPairUi.FillPairCombos(PrimaryModelCombo, PartnerModelCombo, settings, settings.ResearchPair());
+        _suppressPairEvents = false;
+        RefreshStartAvailability();
+    }
+
+    private ModelPair SelectedPair() =>
+        ModelPairUi.SelectedPair(PrimaryModelCombo, PartnerModelCombo, AppSettings.Load());
+
+    private void ModelPair_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_uiReady || _suppressPairEvents || _session is not null)
+        {
+            return;
+        }
+
+        RefreshHeader();
+        RefreshStartAvailability();
+    }
+
+    private void RefreshStartAvailability()
+    {
+        if (_session is not null)
+        {
+            return;
+        }
+
+        var settings = AppSettings.Load();
+        ModelPair pair = SelectedPair();
+        StartButton.IsEnabled = !_busy && settings.CanUsePair(pair);
+        if (!settings.CanUsePair(pair) && !_busy)
+        {
+            StatusText.Text = ModelPairUi.PairNeedKeysMessage(settings, pair);
+        }
+        else if (!_busy && _session is null && string.IsNullOrWhiteSpace(StatusText.Text) == false)
+        {
+            // Keep existing opening guidance unless the pair itself is blocked.
+        }
+    }
+
     private void RefreshHeader()
     {
         var settings = AppSettings.Load();
         HeaderText.Text =
             $"Document: {_documentTitle}\n" +
-            $"Model A: {settings.ModelADisplay} · Model B: {settings.ModelBDisplay}";
+            ModelPairUi.HeaderLine(settings, SelectedPair());
     }
 
     private void WebSearch_Changed(object sender, RoutedEventArgs e)
@@ -395,7 +440,8 @@ public partial class ResearchWindow : Window
             _documentTitle,
             _documentMarkdown,
             extraTerms: MemoryTerms(),
-            cancellationToken: cancellationToken);
+            cancellationToken: cancellationToken,
+            writer: SelectedPair().Primary);
         _skillReady = true;
         SkillText.Text = $"Folio skill: {_skill.DisplayLabel}";
         StatusText.Text = "Review or edit the Folio skill, then Start research round again.";
@@ -452,12 +498,16 @@ public partial class ResearchWindow : Window
         }
 
         var settings = AppSettings.Load();
-        if (!settings.CanRedTeam())
+        ModelPair pair = SelectedPair();
+        if (!settings.CanUsePair(pair))
         {
-            MessageBox.Show(this, "Configure keys for both Model A and Model B in Settings.", "Folio",
+            MessageBox.Show(this, ModelPairUi.PairNeedKeysMessage(settings, pair), "Folio",
                 MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
+
+        settings.RememberResearchPair(pair);
+        try { settings.Save(); } catch { /* best effort */ }
 
         _busy = true;
         SetBusyUi(true);
@@ -511,7 +561,8 @@ public partial class ResearchWindow : Window
                 brief,
                 attached,
                 memoryEmpty,
-                CombinedSourceIds());
+                CombinedSourceIds(),
+                pair: pair);
 
             StatusText.Text = packed.StatusSummary + " Model A researching…";
             AppendTurn(await _session.RunPrimaryResearchAsync(_cts.Token));
@@ -748,7 +799,9 @@ public partial class ResearchWindow : Window
 
     private void SetBusyUi(bool busy)
     {
-        StartButton.IsEnabled = !busy;
+        StartButton.IsEnabled = !busy && (_session is not null || AppSettings.Load().CanUsePair(SelectedPair()));
+        PrimaryModelCombo.IsEnabled = !busy && _session is null;
+        PartnerModelCombo.IsEnabled = !busy && _session is null;
         LibraryButton.IsEnabled = !busy && _session is null;
         AddUrlButton.IsEnabled = !busy && _session is null;
         SkillButton.IsEnabled = !busy && _session is null;

@@ -43,9 +43,9 @@ public partial class FolioSkillWindow : Window
         }
 
         var settings = AppSettings.Load();
-        if (!settings.CanUseModelA())
+        if (!settings.CanUseAnyModel())
         {
-            MessageBox.Show(this, "Configure an API key for Model A in Settings.", "Folio",
+            MessageBox.Show(this, "Configure an API key for Model A, Model B, or Model C in Settings.", "Folio",
                 MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }

@@ -8,6 +8,7 @@ public enum RedTeamSpeaker
     User,
     ModelA,
     ModelB,
+    ModelC,
 }
 
 public sealed record RedTeamTurn(RedTeamSpeaker Speaker, string Label, string Text, DateTimeOffset At);
@@ -22,6 +23,7 @@ public sealed class RedTeamService
     private readonly string _memoryContext;
     private readonly string _guidanceContext;
     private readonly FolioSkill? _skill;
+    private readonly ModelPair _pair;
     private readonly List<RedTeamTurn> _turns = new();
 
     public RedTeamService(
@@ -32,7 +34,8 @@ public sealed class RedTeamService
         string? webSearchContext = null,
         string? memoryContext = null,
         string? guidanceContext = null,
-        FolioSkill? skill = null)
+        FolioSkill? skill = null,
+        ModelPair? pair = null)
     {
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
         _documentTitle = string.IsNullOrWhiteSpace(documentTitle) ? "Untitled" : documentTitle;
@@ -42,6 +45,7 @@ public sealed class RedTeamService
         _memoryContext = memoryContext?.Trim() ?? string.Empty;
         _guidanceContext = guidanceContext?.Trim() ?? string.Empty;
         _skill = skill;
+        _pair = pair ?? ModelPair.Default;
 
         int maxInput = _settings.ClampMaxInputCharacters();
         if (_documentMarkdown.Length > maxInput)
@@ -54,8 +58,10 @@ public sealed class RedTeamService
 
     public IReadOnlyList<RedTeamTurn> Turns => _turns;
 
-    public string ModelALabel => $"A ({_settings.ModelADisplay})";
-    public string ModelBLabel => $"B ({_settings.ModelBDisplay})";
+    public ModelPair Pair => _pair;
+
+    public string ModelALabel => _settings.RoleDisplay(_pair.Primary);
+    public string ModelBLabel => _settings.RoleDisplay(_pair.Partner);
 
     public void AddUserTurn(string text)
     {
@@ -67,7 +73,7 @@ public sealed class RedTeamService
         string system = BuildAdvocateSystem("Model A", primary: true);
         string user = BuildOpeningUserPromptA();
 
-        string reply = await CompleteAsync(_settings.ModelAProvider, _settings.ModelAId, system, user, cancellationToken);
+        string reply = await CompleteAsync(_settings.ProviderOf(_pair.Primary), _settings.ModelIdOf(_pair.Primary), system, user, cancellationToken);
         var turn = new RedTeamTurn(RedTeamSpeaker.ModelA, ModelALabel, reply, DateTimeOffset.Now);
         _turns.Add(turn);
         return turn;
@@ -79,7 +85,7 @@ public sealed class RedTeamService
         string system = BuildAdvocateSystem("Model B", primary: false);
         string user = BuildOpeningUserPromptB(priorA);
 
-        string reply = await CompleteAsync(_settings.ModelBProvider, _settings.ModelBId, system, user, cancellationToken);
+        string reply = await CompleteAsync(_settings.ProviderOf(_pair.Partner), _settings.ModelIdOf(_pair.Partner), system, user, cancellationToken);
         var turn = new RedTeamTurn(RedTeamSpeaker.ModelB, ModelBLabel, reply, DateTimeOffset.Now);
         _turns.Add(turn);
         return turn;
@@ -93,8 +99,9 @@ public sealed class RedTeamService
         }
 
         bool isA = speaker == RedTeamSpeaker.ModelA;
-        AiProvider provider = isA ? _settings.ModelAProvider : _settings.ModelBProvider;
-        string modelId = isA ? _settings.ModelAId : _settings.ModelBId;
+        ModelSlot slot = isA ? _pair.Primary : _pair.Partner;
+        AiProvider provider = _settings.ProviderOf(slot);
+        string modelId = _settings.ModelIdOf(slot);
         string label = isA ? ModelALabel : ModelBLabel;
         string system = BuildAdvocateSystem(isA ? "Model A" : "Model B", primary: isA);
 
@@ -131,8 +138,8 @@ public sealed class RedTeamService
         var sb = new StringBuilder();
         sb.AppendLine($"# Red-team notes: {_documentTitle}");
         sb.AppendLine();
-        sb.AppendLine($"- Model A: {_settings.ModelADisplay}");
-        sb.AppendLine($"- Model B: {_settings.ModelBDisplay}");
+        sb.AppendLine($"- Model A: {_settings.DisplayOf(_pair.Primary)}");
+        sb.AppendLine($"- Model B: {_settings.DisplayOf(_pair.Partner)}");
         sb.AppendLine($"- Generated: {DateTimeOffset.Now:yyyy-MM-dd HH:mm}");
         if (_skill is not null)
         {

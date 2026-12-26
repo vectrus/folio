@@ -35,7 +35,7 @@ Mark each row Pass / Fail. Stop on unexpected crash.
 
 | # | Step | Expected | Pass? |
 |---|---|---|---|
-| 11 | Summarize current tab (MD or imported doc) | Notes tab with summary (and verification if Model B runs) | |
+| 11 | Summarize current tab (MD or imported doc) | Notes tab with summary (and verification if the Partner slot runs) | |
 | 12 | Summarize oversized input (lower **Max input chars** in Settings, or use a long doc) | Progress/status shows **chunked map-reduce**; final summary still produced | |
 | 13 | Convert the summary notes tab (e.g. to DOCX/PDF) | Existing Convert still works | |
 
@@ -50,7 +50,7 @@ Mark each row Pass / Fail. Stop on unexpected crash.
 | 18 | Library → Guidance, rules, and moral… | FOLIO.md / RULES.md / MORAL.md / Folio skills open; Save keeps edits | |
 | 19 | Add related items in two projects, then Library → Geometric memory… | Both items appear as nodes; neighbours can cross projects. Rebuild and Open item labels are fully visible | |
 | 20 | Research / Red-team with default Guidance + Memory checks | Status mentions guidance and memory; notes record that they were included |
-| 21 | Research a philosophy text, then a warehouse/logistics text | Philosophy reuses the seed skill. Unknown subject asks Model A to generate a skill; review it, then Start again. Moral stays visible | |
+| 21 | Research a philosophy text, then a warehouse/logistics text | Philosophy reuses the seed skill. Unknown subject asks the Primary slot to generate a skill; review it, then Start again. Moral stays visible | |
 | 22 | Research a marketing text, a programming text, and a physics text | Each reuses its seed skill (`marketing-research`, `programming-technology`, `physics`) | |
 | 23 | Research a history text, a law/policy text, and a mathematics text | Each reuses its new seed skill (`history`, `law-policy`, `mathematics`). A warehouse/logistics text still needs skill generation | |
 
@@ -65,12 +65,14 @@ Mark each row Pass / Fail. Stop on unexpected crash.
 | 28 | Research → Cross-project transfer… with memory on, then with an empty library | Neighbours are named when present and marked nearby, not proven. Empty memory still runs on the document | |
 | 29 | Research → Hypothesis sheet… | Every item is labelled as a hypothesis and has a next check. Notes stay locked until B finishes | |
 | 30 | Research → Synthesis draft… with a document or brief; Save only if you choose | Draft has provenance and open questions. B verification runs. Library is unchanged until Save | |
-| 31 | Research → Research document… and Red-team… and Summarize… | Existing Research, Red-team, and Summarize still work. Moral stays on | |
+| 31 | Research → Research document… and Red-team… and Summarize… | Existing Research, Red-team, and Summarize still work. Moral stays on. Primary/Partner default to A/B | |
+| 31b | Settings → Add a third model, then Research with C+A and Red-team with B+C | Each window can switch slots. Opening a window still starts nothing | |
 | 32 | Check the main toolbar and top menus | File stays short. Research, Library, and Tools hold grouped commands. Toolbar icons and labels are visible | |
 | 33 | Open research notes, then Discuss. Do not type a question | Discuss opens. No model call. The notes tab stays editable | |
 | 34 | Select a passage in the notes, Quote selection, Ask A or Ask B | The agent answers that part. Empty Send says `Type a research question or instruction first.` | |
 | 35 | Library → Discuss on a stored item, or Discuss an imported tab | The chosen document is the source. Open as tab keeps it editable | |
-| 36 | Research → Blog post… without pressing Start | Window opens. Voice profile is visible. No model call | |
+| 36 | File → Quick note…, type a thought, Save. Reopen Quick note and Use as article idea | Note is stored in library project Article ideas. Blog post opens with that note as the brief. No model call until Start | |
+| 36b | Research → Blog post… without pressing Start | Window opens. Voice profile is visible. Saved note… can fill the brief. No model call | |
 | 37 | Blog post with an empty tab and an empty brief, then Start | Folio says `Open a document or type a blog brief first.` No model call | |
 | 38 | Blog post Start with a brief, leave author examples empty, then empty Ask both | A writes, B checks. Draft asks the author for examples. Empty follow-up says `Type a research question or instruction first.` Notes stay unpublished | |
 

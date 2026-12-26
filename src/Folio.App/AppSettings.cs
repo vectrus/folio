@@ -14,7 +14,8 @@ public enum AiProvider
 /// <summary>
 /// User settings persisted under %AppData%\Folio\settings.json.
 /// Both Anthropic and OpenAI keys can be configured at once.
-/// Model A / Model B are independent slots (same or different providers).
+/// Model A / Model B / optional Model C are independent slots (same or different providers).
+/// Dual-model rounds pick which two slots fill the A/B roles.
 /// </summary>
 public sealed class AppSettings
 {
@@ -46,6 +47,22 @@ public sealed class AppSettings
 
     public AiProvider ModelBProvider { get; set; } = AiProvider.OpenAi;
     public string ModelBId { get; set; } = DefaultOpenAiModel;
+
+    /// <summary>When true, Model C is available as a third slot for switching and Discuss.</summary>
+    public bool ModelCEnabled { get; set; }
+
+    public AiProvider ModelCProvider { get; set; } = AiProvider.Anthropic;
+    public string ModelCId { get; set; } = DefaultAnthropicModel;
+
+    public ModelSlot ResearchPrimarySlot { get; set; } = ModelSlot.A;
+    public ModelSlot ResearchPartnerSlot { get; set; } = ModelSlot.B;
+    public ModelSlot RedTeamPrimarySlot { get; set; } = ModelSlot.A;
+    public ModelSlot RedTeamPartnerSlot { get; set; } = ModelSlot.B;
+    public ModelSlot BlogPrimarySlot { get; set; } = ModelSlot.A;
+    public ModelSlot BlogPartnerSlot { get; set; } = ModelSlot.B;
+    public ModelSlot SummarizePrimarySlot { get; set; } = ModelSlot.A;
+    public ModelSlot SummarizePartnerSlot { get; set; } = ModelSlot.B;
+    public ModelSlot CombineSlot { get; set; } = ModelSlot.A;
 
     /// <summary>Max characters of document/prompt body accepted for AI features.</summary>
     public int MaxInputCharacters { get; set; } = 200_000;
@@ -120,6 +137,9 @@ public sealed class AppSettings
     [JsonIgnore]
     public string ModelBDisplay => $"{ModelBProvider} / {ResolveModelId(ModelBProvider, ModelBId)}";
 
+    [JsonIgnore]
+    public string ModelCDisplay => $"{ModelCProvider} / {ResolveModelId(ModelCProvider, ModelCId)}";
+
     public string ResolveModelId(AiProvider provider, string? configured)
     {
         if (!string.IsNullOrWhiteSpace(configured))
@@ -185,11 +205,113 @@ public sealed class AppSettings
 
     public bool HasKeyForSlot(AiProvider provider) => HasApiKey(provider);
 
-    public bool CanUseModelA() => HasApiKey(ModelAProvider);
+    public bool CanUseModelA() => CanUseSlot(ModelSlot.A);
 
-    public bool CanUseModelB() => HasApiKey(ModelBProvider);
+    public bool CanUseModelB() => CanUseSlot(ModelSlot.B);
 
-    public bool CanRedTeam() => CanUseModelA() && CanUseModelB();
+    public bool CanUseModelC() => ModelCEnabled && CanUseSlot(ModelSlot.C);
+
+    public bool CanUseAnyModel() => CanUseModelA() || CanUseModelB() || CanUseModelC();
+
+    /// <summary>True when at least two configured slots have API keys, so a dual-model round can start.</summary>
+    public bool CanRedTeam() => UsableSlots().Count >= 2;
+
+    public bool CanUseSlot(ModelSlot slot) =>
+        IsSlotConfigured(slot) && HasApiKey(ProviderOf(slot));
+
+    public bool CanUsePair(ModelPair pair) =>
+        pair.IsDistinct && CanUseSlot(pair.Primary) && CanUseSlot(pair.Partner);
+
+    public bool IsSlotConfigured(ModelSlot slot) =>
+        slot != ModelSlot.C || ModelCEnabled;
+
+    public IReadOnlyList<ModelSlot> ConfiguredSlots()
+    {
+        var slots = new List<ModelSlot> { ModelSlot.A, ModelSlot.B };
+        if (ModelCEnabled)
+        {
+            slots.Add(ModelSlot.C);
+        }
+
+        return slots;
+    }
+
+    public IReadOnlyList<ModelSlot> UsableSlots() =>
+        ConfiguredSlots().Where(CanUseSlot).ToList();
+
+    public ModelSlot NormalizeSlot(ModelSlot slot) =>
+        IsSlotConfigured(slot) ? slot : ModelSlot.A;
+
+    public AiProvider ProviderOf(ModelSlot slot) => NormalizeSlot(slot) switch
+    {
+        ModelSlot.B => ModelBProvider,
+        ModelSlot.C => ModelCProvider,
+        _ => ModelAProvider,
+    };
+
+    public string ModelIdOf(ModelSlot slot) => NormalizeSlot(slot) switch
+    {
+        ModelSlot.B => ModelBId,
+        ModelSlot.C => ModelCId,
+        _ => ModelAId,
+    };
+
+    public string DisplayOf(ModelSlot slot)
+    {
+        ModelSlot resolved = NormalizeSlot(slot);
+        return $"{resolved.Letter()} / {ProviderOf(resolved)} / {ResolveModelId(ProviderOf(resolved), ModelIdOf(resolved))}";
+    }
+
+    public string RoleDisplay(ModelSlot slot) =>
+        $"{NormalizeSlot(slot).Letter()} ({ProviderOf(slot)} / {ResolveModelId(ProviderOf(slot), ModelIdOf(slot))})";
+
+    public ModelPair ClampPair(ModelSlot primary, ModelSlot partner)
+    {
+        ModelSlot a = NormalizeSlot(primary);
+        ModelSlot b = NormalizeSlot(partner);
+        if (a == b)
+        {
+            b = ConfiguredSlots().FirstOrDefault(slot => slot != a);
+            if (b == a)
+            {
+                b = a == ModelSlot.A ? ModelSlot.B : ModelSlot.A;
+            }
+        }
+
+        return new ModelPair(a, b);
+    }
+
+    public ModelPair ResearchPair() => ClampPair(ResearchPrimarySlot, ResearchPartnerSlot);
+
+    public ModelPair RedTeamPair() => ClampPair(RedTeamPrimarySlot, RedTeamPartnerSlot);
+
+    public ModelPair BlogPair() => ClampPair(BlogPrimarySlot, BlogPartnerSlot);
+
+    public ModelPair SummarizePair() => ClampPair(SummarizePrimarySlot, SummarizePartnerSlot);
+
+    public void RememberResearchPair(ModelPair pair)
+    {
+        ResearchPrimarySlot = pair.Primary;
+        ResearchPartnerSlot = pair.Partner;
+    }
+
+    public void RememberRedTeamPair(ModelPair pair)
+    {
+        RedTeamPrimarySlot = pair.Primary;
+        RedTeamPartnerSlot = pair.Partner;
+    }
+
+    public void RememberBlogPair(ModelPair pair)
+    {
+        BlogPrimarySlot = pair.Primary;
+        BlogPartnerSlot = pair.Partner;
+    }
+
+    public void RememberSummarizePair(ModelPair pair)
+    {
+        SummarizePrimarySlot = pair.Primary;
+        SummarizePartnerSlot = pair.Partner;
+    }
 
     public string GetTavilyApiKey()
     {
@@ -334,6 +456,42 @@ public sealed class AppSettings
             changed = true;
         }
 
+        if (string.IsNullOrWhiteSpace(ModelCId))
+        {
+            ModelCId = ModelCProvider == AiProvider.OpenAi ? DefaultOpenAiModel : DefaultAnthropicModel;
+            changed = true;
+        }
+
+        ModelPair research = ClampPair(ResearchPrimarySlot, ResearchPartnerSlot);
+        if (research.Primary != ResearchPrimarySlot || research.Partner != ResearchPartnerSlot)
+        {
+            RememberResearchPair(research);
+            changed = true;
+        }
+
+        ModelPair redTeam = ClampPair(RedTeamPrimarySlot, RedTeamPartnerSlot);
+        if (redTeam.Primary != RedTeamPrimarySlot || redTeam.Partner != RedTeamPartnerSlot)
+        {
+            RememberRedTeamPair(redTeam);
+            changed = true;
+        }
+
+        ModelPair blog = ClampPair(BlogPrimarySlot, BlogPartnerSlot);
+        if (blog.Primary != BlogPrimarySlot || blog.Partner != BlogPartnerSlot)
+        {
+            RememberBlogPair(blog);
+            changed = true;
+        }
+
+        ModelPair summarize = ClampPair(SummarizePrimarySlot, SummarizePartnerSlot);
+        if (summarize.Primary != SummarizePrimarySlot || summarize.Partner != SummarizePartnerSlot)
+        {
+            RememberSummarizePair(summarize);
+            changed = true;
+        }
+
+        CombineSlot = NormalizeSlot(CombineSlot);
+
         if (RetiredAnthropicModels.Contains(ModelAId.Trim()) && ModelAProvider == AiProvider.Anthropic)
         {
             ModelAId = DefaultAnthropicModel;
@@ -343,6 +501,12 @@ public sealed class AppSettings
         if (RetiredAnthropicModels.Contains(ModelBId.Trim()) && ModelBProvider == AiProvider.Anthropic)
         {
             ModelBId = DefaultAnthropicModel;
+            changed = true;
+        }
+
+        if (RetiredAnthropicModels.Contains((ModelCId ?? string.Empty).Trim()) && ModelCProvider == AiProvider.Anthropic)
+        {
+            ModelCId = DefaultAnthropicModel;
             changed = true;
         }
 
@@ -378,6 +542,15 @@ public sealed class AppSettings
         else if (ModelBProvider == AiProvider.OpenAi && ModelAProvider != AiProvider.OpenAi)
         {
             OpenAiModel = ModelBId;
+        }
+
+        if (ModelCEnabled && ModelCProvider == AiProvider.Anthropic && ModelAProvider != AiProvider.Anthropic && ModelBProvider != AiProvider.Anthropic)
+        {
+            AnthropicModel = string.IsNullOrWhiteSpace(AnthropicModel) ? ModelCId : AnthropicModel;
+        }
+        else if (ModelCEnabled && ModelCProvider == AiProvider.OpenAi && ModelAProvider != AiProvider.OpenAi && ModelBProvider != AiProvider.OpenAi)
+        {
+            OpenAiModel = ModelCId;
         }
 
         Directory.CreateDirectory(SettingsDirectory);

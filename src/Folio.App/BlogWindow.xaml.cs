@@ -19,8 +19,13 @@ public partial class BlogWindow : Window
     private bool _attachLibrary;
     private string? _attachProjectId;
     private IReadOnlyList<string> _attachItemIds = Array.Empty<string>();
+    private bool _suppressPairEvents;
 
-    public BlogWindow(string documentTitle, string documentMarkdown, Action<string> openNotesTab)
+    public BlogWindow(
+        string documentTitle,
+        string documentMarkdown,
+        Action<string> openNotesTab,
+        string? initialBrief = null)
     {
         InitializeComponent();
         _uiReady = true;
@@ -32,21 +37,28 @@ public partial class BlogWindow : Window
         LanguageCombo.Items.Add("English");
         LanguageCombo.SelectedIndex = 0;
         VoiceBox.Text = BlogVoice.DefaultProfile("nl");
+        if (!string.IsNullOrWhiteSpace(initialBrief))
+        {
+            BriefBox.Text = initialBrief.Trim();
+        }
+
         SearchQueriesBox.Text = _documentTitle;
         InitWebProviderCombo();
+        InitModelPairCombos();
         RefreshHeader();
 
         var settings = AppSettings.Load();
         if (!settings.CanRedTeam())
         {
-            StatusText.Text =
-                "A blog draft needs API keys for both Model A and Model B. Configure them under Edit → Settings…";
+            StatusText.Text = ModelPairUi.DualModelNeedKeysMessage("A blog draft");
             StartButton.IsEnabled = false;
         }
         else
         {
-            StatusText.Text =
-                "Optional brief and examples from you, then Start. A writes the draft; B checks sources, introductions, and tone. Nothing is published.";
+            StatusText.Text = string.IsNullOrWhiteSpace(initialBrief)
+                ? "Optional brief and examples from you, then Start. A writes the draft; B checks sources, introductions, and tone. Nothing is published."
+                : "Saved note loaded as the article idea. Add examples if you have them, then Start. Nothing is published.";
+            RefreshStartAvailability();
         }
 
         WebSearch_Changed(this, new RoutedEventArgs());
@@ -55,12 +67,51 @@ public partial class BlogWindow : Window
     private string SelectedLanguage =>
         LanguageCombo.SelectedIndex == 1 ? "en" : "nl";
 
+    private void InitModelPairCombos()
+    {
+        var settings = AppSettings.Load();
+        _suppressPairEvents = true;
+        ModelPairUi.FillPairCombos(PrimaryModelCombo, PartnerModelCombo, settings, settings.BlogPair());
+        _suppressPairEvents = false;
+        RefreshStartAvailability();
+    }
+
+    private ModelPair SelectedPair() =>
+        ModelPairUi.SelectedPair(PrimaryModelCombo, PartnerModelCombo, AppSettings.Load());
+
+    private void ModelPair_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_uiReady || _suppressPairEvents || _session is not null)
+        {
+            return;
+        }
+
+        RefreshHeader();
+        RefreshStartAvailability();
+    }
+
+    private void RefreshStartAvailability()
+    {
+        if (_session is not null)
+        {
+            return;
+        }
+
+        var settings = AppSettings.Load();
+        ModelPair pair = SelectedPair();
+        StartButton.IsEnabled = !_busy && settings.CanUsePair(pair);
+        if (!settings.CanUsePair(pair) && !_busy)
+        {
+            StatusText.Text = ModelPairUi.PairNeedKeysMessage(settings, pair);
+        }
+    }
+
     private void RefreshHeader()
     {
         var settings = AppSettings.Load();
         HeaderText.Text =
             $"Document: {_documentTitle}\n" +
-            $"Model A: {settings.ModelADisplay} · Model B: {settings.ModelBDisplay}";
+            ModelPairUi.HeaderLine(settings, SelectedPair());
     }
 
     private void InitWebProviderCombo()
@@ -129,6 +180,37 @@ public partial class BlogWindow : Window
 
         WebProviderCombo.IsEnabled = want && WebProviderCombo.Items.Count > 0 && !_busy;
         SearchQueriesBox.IsEnabled = want && !_busy;
+    }
+
+    private void SavedNote_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy || _session is not null)
+        {
+            MessageBox.Show(this, "A saved note can only be chosen before a blog draft starts.",
+                "Folio", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        var dialog = new QuickNotePickDialog { Owner = this };
+        if (dialog.ShowDialog() != true || dialog.SelectedNote is null)
+        {
+            return;
+        }
+
+        var note = dialog.SelectedNote;
+        BriefBox.Text = string.IsNullOrWhiteSpace(note.Title)
+            ? note.Body
+            : note.Title.Trim() + "\n\n" + note.Body.Trim();
+
+        if (string.IsNullOrWhiteSpace(_documentMarkdown))
+        {
+            _documentTitle = note.Title;
+            _documentMarkdown = note.Body;
+            RefreshHeader();
+        }
+
+        ContextStatusText.Text = $"Using saved note \"{note.Title}\" as the article idea. Start still waits for you.";
+        StatusText.Text = "Saved note loaded into the brief. Press Start when you want a draft.";
     }
 
     private void Library_Click(object sender, RoutedEventArgs e)
@@ -203,12 +285,16 @@ public partial class BlogWindow : Window
         }
 
         var settings = AppSettings.Load();
-        if (!settings.CanRedTeam())
+        ModelPair pair = SelectedPair();
+        if (!settings.CanUsePair(pair))
         {
-            MessageBox.Show(this, "Configure keys for both Model A and Model B in Settings.", "Folio",
+            MessageBox.Show(this, ModelPairUi.PairNeedKeysMessage(settings, pair), "Folio",
                 MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
+
+        settings.RememberBlogPair(pair);
+        try { settings.Save(); } catch { /* best effort */ }
 
         string brief = (BriefBox.Text ?? string.Empty).Trim();
         string? refuse = BlogPostService.RefuseIfCannotStart(_documentMarkdown, brief);
@@ -257,7 +343,8 @@ public partial class BlogWindow : Window
                 packed.LibraryMarkdown,
                 packed.WebSearchMarkdown,
                 packed.MemoryMarkdown,
-                packed.GuidanceMarkdown);
+                packed.GuidanceMarkdown,
+                pair: pair);
 
             StatusText.Text = packed.StatusSummary + " Model A writing the draft…";
             AppendTurn(await _session.RunPrimaryDraftAsync(_cts.Token));
@@ -410,8 +497,11 @@ public partial class BlogWindow : Window
 
     private void SetBusyUi(bool busy)
     {
-        StartButton.IsEnabled = !busy;
+        StartButton.IsEnabled = !busy && (_session is not null || AppSettings.Load().CanUsePair(SelectedPair()));
+        PrimaryModelCombo.IsEnabled = !busy && _session is null;
+        PartnerModelCombo.IsEnabled = !busy && _session is null;
         LibraryButton.IsEnabled = !busy && _session is null;
+        SavedNoteButton.IsEnabled = !busy && _session is null;
         LanguageCombo.IsEnabled = !busy && _session is null;
         BriefBox.IsEnabled = !busy && _session is null;
         ExamplesBox.IsEnabled = !busy && _session is null;
