@@ -353,6 +353,33 @@ public class InnovationResearchTests
         Assert.Contains("Prior findings.", service.Turns[0].Text);
     }
 
+    [Fact]
+    public async Task HumanEditedResults_ReplaceNotesAndFollowUpPrompt()
+    {
+        var fake = new ScriptedClient("Opening A notes", "Opening B notes", "Follow-up A");
+        var service = NewService(ResearchMode.Research, factory: fake);
+
+        await service.RunPrimaryResearchAsync();
+        await service.RunVerificationPassAsync();
+        Assert.Equal("Opening A notes", service.WorkingResultText(RedTeamSpeaker.ModelA));
+        Assert.Equal("Opening B notes", service.WorkingResultText(RedTeamSpeaker.ModelB));
+
+        service.ApplyHumanResultEdits("Edited A finding about Tegen technocratie.", "Edited B check.");
+        string notes = service.BuildNotesMarkdown();
+        Assert.Contains("Edited A finding about Tegen technocratie.", notes);
+        Assert.Contains("Edited B check.", notes);
+        Assert.DoesNotContain("Opening A notes", notes);
+        Assert.DoesNotContain("Opening B notes", notes);
+
+        service.AddUserTurn("Use the edited finding.");
+        await service.AskModelAsync(RedTeamSpeaker.ModelA, "Use the edited finding.");
+        Assert.Contains("Edited A finding about Tegen technocratie.", fake.LastUserPrompt);
+        Assert.Contains("Edited B check.", fake.LastUserPrompt);
+        Assert.Contains("Edited A finding about Tegen technocratie.", service.WorkingResultText(RedTeamSpeaker.ModelA));
+        Assert.Contains("Follow-up A", service.WorkingResultText(RedTeamSpeaker.ModelA));
+        Assert.Contains("Follow-up A", service.BuildNotesMarkdown());
+    }
+
     private static ResearchService NewService(
         ResearchMode mode,
         FolioSkill? skill = null,
@@ -393,6 +420,7 @@ public class InnovationResearchTests
     {
         private readonly Queue<string> _replies;
         public int CompleteCallCount { get; private set; }
+        public string LastUserPrompt { get; private set; } = string.Empty;
 
         public ScriptedClient(params string[] replies)
         {
@@ -410,6 +438,7 @@ public class InnovationResearchTests
             public Task<string> CompleteAsync(string systemPrompt, string userPrompt, CancellationToken cancellationToken = default)
             {
                 _owner.CompleteCallCount++;
+                _owner.LastUserPrompt = userPrompt;
                 string reply = _owner._replies.Count > 0 ? _owner._replies.Dequeue() : "ok";
                 return Task.FromResult(reply);
             }

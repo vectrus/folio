@@ -16,6 +16,7 @@ dist/
 .idea/
 *.swp
 *~
+*.code-workspace
 
 ## OS
 Thumbs.db

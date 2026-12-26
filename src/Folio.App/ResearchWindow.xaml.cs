@@ -30,6 +30,7 @@ public partial class ResearchWindow : Window
     private string? _continueNotesItemId;
     private bool _uiReady;
     private bool _suppressPairEvents;
+    private bool _suppressResultEvents;
 
     public ResearchWindow(string documentTitle, string documentMarkdown, Action<string> openNotesTab)
         : this(documentTitle, documentMarkdown, openNotesTab, ResearchMode.Research)
@@ -365,6 +366,8 @@ public partial class ResearchWindow : Window
                 AppendTurn(turn);
             }
 
+            RefreshResultPanes();
+
             UserInput.IsEnabled = true;
             AskBothButton.IsEnabled = true;
             AskAButton.IsEnabled = true;
@@ -600,6 +603,100 @@ public partial class ResearchWindow : Window
         TranscriptHost.Visibility = showPaste ? Visibility.Collapsed : Visibility.Visible;
         PasteContextBox.IsEnabled = showPaste && !_busy;
         AddPasteContextButton.IsEnabled = showPaste && !_busy;
+        RefreshResultUi();
+    }
+
+    private void RefreshResultUi()
+    {
+        bool canEdit = !_busy && _session is not null;
+        ModelAResultBox.IsReadOnly = !canEdit;
+        ModelBResultBox.IsReadOnly = !canEdit;
+        AddModelASelectionButton.IsEnabled = canEdit;
+        AddModelBSelectionButton.IsEnabled = canEdit;
+        if (_session is null)
+        {
+            ModelAResultHeader.Text = "Model A result";
+            ModelBResultHeader.Text = "Model B result";
+            if (!_suppressResultEvents)
+            {
+                ClearResultPanes();
+            }
+        }
+        else
+        {
+            ModelAResultHeader.Text = "Model A · " + _session.ModelALabel;
+            ModelBResultHeader.Text = "Model B · " + _session.ModelBLabel;
+        }
+    }
+
+    private void ClearResultPanes()
+    {
+        _suppressResultEvents = true;
+        ModelAResultBox.Text = string.Empty;
+        ModelBResultBox.Text = string.Empty;
+        _suppressResultEvents = false;
+    }
+
+    private void RefreshResultPanes()
+    {
+        if (_session is null)
+        {
+            ClearResultPanes();
+            RefreshResultUi();
+            return;
+        }
+
+        _suppressResultEvents = true;
+        ModelAResultBox.Text = _session.WorkingResultText(RedTeamSpeaker.ModelA);
+        ModelBResultBox.Text = _session.WorkingResultText(RedTeamSpeaker.ModelB);
+        _suppressResultEvents = false;
+        RefreshResultUi();
+    }
+
+    private void FlushResultEdits()
+    {
+        if (_session is null || _suppressResultEvents)
+        {
+            return;
+        }
+
+        _session.ApplyHumanResultEdits(ModelAResultBox.Text, ModelBResultBox.Text);
+    }
+
+    private void AddModelASelection_Click(object sender, RoutedEventArgs e) =>
+        AddResultSelectionToChat(ModelAResultBox, "Model A");
+
+    private void AddModelBSelection_Click(object sender, RoutedEventArgs e) =>
+        AddResultSelectionToChat(ModelBResultBox, "Model B");
+
+    private void AddResultSelectionToChat(TextBox source, string which)
+    {
+        string selected = source.SelectedText ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(selected))
+        {
+            StatusText.Text = $"Select part of the {which} result first.";
+            return;
+        }
+
+        if (_session is null || !UserInput.IsEnabled)
+        {
+            StatusText.Text = "Start a research round before adding a selection to the chat.";
+            return;
+        }
+
+        string snippet = selected.Trim();
+        if (string.IsNullOrWhiteSpace(UserInput.Text))
+        {
+            UserInput.Text = snippet;
+        }
+        else
+        {
+            UserInput.Text = UserInput.Text.TrimEnd() + Environment.NewLine + Environment.NewLine + snippet;
+        }
+
+        UserInput.CaretIndex = UserInput.Text.Length;
+        UserInput.Focus();
+        StatusText.Text = $"Added the selected {which} passage to the chat.";
     }
 
     private void SearchMemory_Click(object sender, RoutedEventArgs e)
@@ -891,6 +988,7 @@ public partial class ResearchWindow : Window
 
     private void AppendTurn(RedTeamTurn turn)
     {
+        bool modelTurn = turn.Speaker is RedTeamSpeaker.ModelA or RedTeamSpeaker.ModelB;
         var block = new Border
         {
             Margin = new Thickness(0, 0, 0, 12),
@@ -909,20 +1007,40 @@ public partial class ResearchWindow : Window
         {
             Text = $"{turn.Label} · {turn.At:HH:mm:ss}",
             FontWeight = FontWeights.SemiBold,
-            Margin = new Thickness(0, 0, 0, 6),
+            Margin = new Thickness(0, 0, 0, modelTurn ? 0 : 6),
         });
-        stack.Children.Add(new TextBox
+        if (modelTurn)
         {
-            Text = turn.Text,
-            TextWrapping = TextWrapping.Wrap,
-            IsReadOnly = true,
-            BorderThickness = new Thickness(0),
-            Background = Brushes.Transparent,
-            Padding = new Thickness(0),
-        });
+            stack.Children.Add(new TextBlock
+            {
+                Text = turn.Speaker == RedTeamSpeaker.ModelA
+                    ? "Result is in the Model A pane on the right."
+                    : "Result is in the Model B pane on the right.",
+                Foreground = new SolidColorBrush(Color.FromRgb(0x55, 0x55, 0x55)),
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 6, 0, 0),
+            });
+        }
+        else
+        {
+            stack.Children.Add(new TextBox
+            {
+                Text = turn.Text,
+                TextWrapping = TextWrapping.Wrap,
+                IsReadOnly = true,
+                BorderThickness = new Thickness(0),
+                Background = Brushes.Transparent,
+                Padding = new Thickness(0),
+            });
+        }
+
         block.Child = stack;
         TranscriptPanel.Children.Add(block);
         TranscriptScroll.ScrollToEnd();
+        if (modelTurn)
+        {
+            RefreshResultPanes();
+        }
     }
 
     private async void Start_Click(object sender, RoutedEventArgs e)
@@ -948,6 +1066,7 @@ public partial class ResearchWindow : Window
         SetBusyUi(true);
         _cts = new CancellationTokenSource();
         TranscriptPanel.Children.Clear();
+        ClearResultPanes();
 
         try
         {
@@ -1024,8 +1143,9 @@ public partial class ResearchWindow : Window
             StatusText.Text = "Model B verifying…";
             AppendTurn(await _session.RunVerificationPassAsync(_cts.Token));
 
-            StatusText.Text = $"{ResearchModeInfo.DisplayName(_mode)} round done. Ask follow-ups below.";
+            StatusText.Text = $"{ResearchModeInfo.DisplayName(_mode)} round done. Edit Model A or Model B on the right, or ask a follow-up below.";
             RefreshPasteUi();
+            RefreshResultPanes();
             UserInput.IsEnabled = true;
             AskBothButton.IsEnabled = true;
             AskAButton.IsEnabled = true;
@@ -1047,6 +1167,11 @@ public partial class ResearchWindow : Window
         {
             _busy = false;
             SetBusyUi(false);
+            if (_session is not null)
+            {
+                RefreshResultPanes();
+            }
+
             _cts?.Dispose();
             _cts = null;
         }
@@ -1081,6 +1206,7 @@ public partial class ResearchWindow : Window
 
         try
         {
+            FlushResultEdits();
             _session.AddUserTurn(message);
             AppendTurn(_session.Turns[^1]);
             UserInput.Clear();
@@ -1109,7 +1235,8 @@ public partial class ResearchWindow : Window
                 AppendTurn(await _session.AskModelAsync(RedTeamSpeaker.ModelB, message, _cts.Token));
             }
 
-            StatusText.Text = "Ready for another question.";
+            StatusText.Text = "Ready for another question. Edit the results on the right, or add a selected passage to the chat.";
+            RefreshResultPanes();
             NotesButton.IsEnabled = true;
             SaveLibraryButton.IsEnabled = true;
         }
@@ -1222,6 +1349,7 @@ public partial class ResearchWindow : Window
             return;
         }
 
+        FlushResultEdits();
         _openNotesTab(_session.BuildNotesMarkdown());
         DialogResult = true;
         Close();
@@ -1234,6 +1362,8 @@ public partial class ResearchWindow : Window
             StatusText.Text = "Model B's pass is required before notes can be saved.";
             return;
         }
+
+        FlushResultEdits();
 
         if (!string.IsNullOrWhiteSpace(_attachProjectId) &&
             !string.IsNullOrWhiteSpace(_continueNotesItemId))
@@ -1348,6 +1478,7 @@ public partial class ResearchWindow : Window
         SaveLibraryButton.IsEnabled = !busy && _session is not null && _session.OpeningRoundComplete;
         UserInput.IsEnabled = !busy && _session is not null;
         RefreshPasteUi();
+        RefreshResultUi();
         ConstraintBriefBox.IsEnabled = !busy && _session is null;
         AttachedNotesBox.IsEnabled = !busy && _session is null;
         AttachNotesButton.IsEnabled = !busy && _session is null;

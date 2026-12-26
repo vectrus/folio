@@ -31,6 +31,8 @@ public sealed class ResearchService
     private readonly AiClientFactory _factory;
     private readonly ModelPair _pair;
     private readonly List<RedTeamTurn> _turns = new();
+    private string? _humanEditedA;
+    private string? _humanEditedB;
 
     public ResearchService(
         AppSettings settings,
@@ -126,16 +128,36 @@ public sealed class ResearchService
             return;
         }
 
-        _turns.Add(new RedTeamTurn(
+        RecordTurn(new RedTeamTurn(
             RedTeamSpeaker.ModelA,
             "Prior research",
             notes.Trim(),
             DateTimeOffset.Now));
-        _turns.Add(new RedTeamTurn(
+        RecordTurn(new RedTeamTurn(
             RedTeamSpeaker.ModelB,
             "Prior verification",
             "Prior research notes restored. Ask a follow-up to continue, or start a new round to expand.",
             DateTimeOffset.Now));
+    }
+
+    public string WorkingResultText(RedTeamSpeaker speaker) => speaker switch
+    {
+        RedTeamSpeaker.ModelA => _humanEditedA ?? CombineSpeakerTurns(RedTeamSpeaker.ModelA),
+        RedTeamSpeaker.ModelB => _humanEditedB ?? CombineSpeakerTurns(RedTeamSpeaker.ModelB),
+        _ => string.Empty,
+    };
+
+    public void ApplyHumanResultEdits(string? modelAText, string? modelBText)
+    {
+        if (modelAText is not null)
+        {
+            _humanEditedA = modelAText;
+        }
+
+        if (modelBText is not null)
+        {
+            _humanEditedB = modelBText;
+        }
     }
 
     public void UpdateAssistContext(
@@ -179,19 +201,23 @@ public sealed class ResearchService
 
         string reply = await CompleteAsync(_settings.ProviderOf(_pair.Primary), _settings.ModelIdOf(_pair.Primary), system, user, cancellationToken);
         var turn = new RedTeamTurn(RedTeamSpeaker.ModelA, ModelALabel, reply, DateTimeOffset.Now);
-        _turns.Add(turn);
+        RecordTurn(turn);
         return turn;
     }
 
     public async Task<RedTeamTurn> RunVerificationPassAsync(CancellationToken cancellationToken = default)
     {
-        string priorA = _turns.LastOrDefault(t => t.Speaker == RedTeamSpeaker.ModelA)?.Text ?? "(none yet)";
+        string priorA = WorkingResultText(RedTeamSpeaker.ModelA);
+        if (string.IsNullOrWhiteSpace(priorA))
+        {
+            priorA = "(none yet)";
+        }
         string system = BuildResearchSystem("Model B", verifier: true);
         string user = BuildVerificationUserPrompt(priorA);
 
         string reply = await CompleteAsync(_settings.ProviderOf(_pair.Partner), _settings.ModelIdOf(_pair.Partner), system, user, cancellationToken);
         var turn = new RedTeamTurn(RedTeamSpeaker.ModelB, ModelBLabel, reply, DateTimeOffset.Now);
-        _turns.Add(turn);
+        RecordTurn(turn);
         return turn;
     }
 
@@ -243,7 +269,7 @@ public sealed class ResearchService
 
         string reply = await CompleteAsync(provider, modelId, system, user, cancellationToken);
         var turn = new RedTeamTurn(speaker, label, reply, DateTimeOffset.Now);
-        _turns.Add(turn);
+        RecordTurn(turn);
         return turn;
     }
 
@@ -326,16 +352,20 @@ public sealed class ResearchService
         sb.AppendLine();
 
         var omitted = new List<string>();
-        foreach (var turn in _turns)
+        for (int i = 0; i < _turns.Count; i++)
         {
-            string text = turn.Text.Trim();
+            if (!TryGetTurnTextForOutput(i, out string heading, out string text))
+            {
+                continue;
+            }
+
             if (_mode == ResearchMode.PriorArt)
             {
                 text = ResearchProvenance.RedactUnlistedUrls(text, allowed, out var unlisted);
                 omitted.AddRange(unlisted);
             }
 
-            sb.AppendLine($"## {turn.Label}");
+            sb.AppendLine($"## {heading}");
             sb.AppendLine();
             sb.AppendLine(text);
             sb.AppendLine();
@@ -725,14 +755,102 @@ public sealed class ResearchService
         }
 
         var sb = new StringBuilder();
-        foreach (var turn in _turns)
+        for (int i = 0; i < _turns.Count; i++)
         {
-            sb.AppendLine($"### {turn.Label}");
-            sb.AppendLine(turn.Text.Trim());
+            if (!TryGetTurnTextForOutput(i, out string heading, out string text))
+            {
+                continue;
+            }
+
+            sb.AppendLine($"### {heading}");
+            sb.AppendLine(text);
             sb.AppendLine();
         }
 
         return sb.ToString();
+    }
+
+    private void RecordTurn(RedTeamTurn turn)
+    {
+        _turns.Add(turn);
+        if (turn.Speaker == RedTeamSpeaker.ModelA && _humanEditedA is not null)
+        {
+            _humanEditedA = AppendWorkingResult(_humanEditedA, turn.Text);
+        }
+        else if (turn.Speaker == RedTeamSpeaker.ModelB && _humanEditedB is not null)
+        {
+            _humanEditedB = AppendWorkingResult(_humanEditedB, turn.Text);
+        }
+    }
+
+    private bool TryGetTurnTextForOutput(int index, out string heading, out string text)
+    {
+        var turn = _turns[index];
+        heading = turn.Label;
+        text = turn.Text.Trim();
+
+        if (turn.Speaker == RedTeamSpeaker.ModelA && _humanEditedA is not null)
+        {
+            if (index != LastSpeakerIndex(RedTeamSpeaker.ModelA))
+            {
+                return false;
+            }
+
+            text = _humanEditedA.Trim();
+            return true;
+        }
+
+        if (turn.Speaker == RedTeamSpeaker.ModelB && _humanEditedB is not null)
+        {
+            if (index != LastSpeakerIndex(RedTeamSpeaker.ModelB))
+            {
+                return false;
+            }
+
+            text = _humanEditedB.Trim();
+            return true;
+        }
+
+        return true;
+    }
+
+    private int LastSpeakerIndex(RedTeamSpeaker speaker)
+    {
+        for (int i = _turns.Count - 1; i >= 0; i--)
+        {
+            if (_turns[i].Speaker == speaker)
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    private string CombineSpeakerTurns(RedTeamSpeaker speaker)
+    {
+        var parts = _turns
+            .Where(t => t.Speaker == speaker)
+            .Select(t => t.Text.Trim())
+            .Where(t => t.Length > 0)
+            .ToList();
+        return string.Join("\n\n---\n\n", parts);
+    }
+
+    private static string AppendWorkingResult(string current, string next)
+    {
+        string addition = (next ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(current))
+        {
+            return addition;
+        }
+
+        if (string.IsNullOrWhiteSpace(addition))
+        {
+            return current;
+        }
+
+        return current.TrimEnd() + "\n\n---\n\n" + addition;
     }
 
     private Task<string> CompleteAsync(
