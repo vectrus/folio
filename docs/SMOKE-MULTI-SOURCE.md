@@ -35,7 +35,7 @@ Mark each row Pass / Fail. Stop on unexpected crash.
 
 | # | Step | Expected | Pass? |
 |---|---|---|---|
-| 11 | Summarize current tab (MD or imported doc) | Notes tab with summary (and verification if the Partner slot runs) | |
+| 11 | Summarize current tab (MD or imported doc) | Notes tab with summary (and verification if the Fact-check slot runs). Summarize and Fact-check default to A then B | |
 | 12 | Summarize oversized input (lower **Max input chars** in Settings, or use a long doc) | Progress/status shows **chunked map-reduce**; final summary still produced | |
 | 13 | Convert the summary notes tab (e.g. to DOCX/PDF) | Existing Convert still works | |
 
@@ -69,7 +69,7 @@ Mark each row Pass / Fail. Stop on unexpected crash.
 | 31b | Settings → Add a third model, then Research with C+A and Red-team with B+C | Each window can switch slots. Opening a window still starts nothing | |
 | 32 | Check the main toolbar and top menus | File stays short. Research, Library, and Tools hold grouped commands. Toolbar icons and labels are visible | |
 | 33 | Open research notes, then Discuss. Do not type a question | Discuss opens. No model call. The notes tab stays editable | |
-| 34 | Select a passage in the notes, Quote selection, Ask A or Ask B | The agent answers that part. Empty Send says `Type a research question or instruction first.` | |
+| 34 | Select a passage in the notes, Quote selection, Ask A or Ask B (Ask C if Model C is enabled) | The agent answers that part. Empty Send says `Type a research question or instruction first.` | |
 | 35 | Library → Discuss on a stored item, or Discuss an imported tab | The chosen document is the source. Open as tab keeps it editable | |
 | 36 | File → Quick note…, type a thought, Save. Reopen Quick note and Use as article idea | Note is stored in library project Article ideas. Blog post opens with that note as the brief. No model call until Start | |
 | 36b | Research → Blog post… without pressing Start | Window opens. Voice profile is visible. Saved note… can fill the brief. No model call | |

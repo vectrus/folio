@@ -15,13 +15,13 @@ Open sources, edit with a live preview, import documents and URLs, then run dual
 | **Combine** | Merge multiple documents into one Markdown tab. Optional AI coherence can use Model A, B, or C |
 | **Research** | After **Start research round**, the Primary slot investigates the subject; the Partner slot verifies and extends. Defaults are A then B. Notes keep facts, method limits, competing interpretations, and open questions |
 | **Red-team** | Dual-model critique of a document or research dossier, using the active Folio skill’s red-team angle. Pick Primary and Partner slots before Start |
-| **Gap map** | Optional constraint brief, then Primary maps known facts, weak claims, missing evidence, unasked questions, and candidate gaps; Partner checks overclaim |
+| **Gap map** | Optional constraint brief, then Primary maps known facts, weak claims, missing evidence, unasked questions, and candidate gaps; Partner checks overclaim. Uses the same Primary/Partner slots as Research |
 | **Prior art** | Primary lists earlier approaches only from sources that were actually provided; unknown stays unknown |
 | **Contradiction hunt** | Primary lists claims that cannot all be true; Partner checks whether each conflict is real or a wording difference |
 | **Cross-project transfer** | Primary proposes ideas from geometric-memory neighbours (nearby, not proven); Partner attacks weak transfers |
 | **Hypothesis sheet** | Primary writes 3–5 labelled hypotheses with a next check; Partner attacks the weakest. You keep, kill, or rewrite |
 | **Synthesis draft** | After research work, Primary writes one Markdown proposal with provenance; Partner fact-checks. The draft is not a decision |
-| **Summarize** | Map-reduce summarization for long inputs; the Partner slot fact-checks. `MORAL.md` is attached |
+| **Summarize** | Pick the Summarize and Fact-check slots (A then B by default). Map-reduce summarization for long inputs; the Fact-check slot verifies the summary. `MORAL.md` is attached |
 | **Discuss** | Chat with Model A, Model B, optional Model C, or both A and B about the current tab, another open tab, research notes, an ingested document, or a library item. Quote a passage, keep editing, insert a reply, and save discussion notes. Opening Discuss starts nothing |
 | **Quick note** | Jot a short thought without opening a document. Folio stores it in the **Article ideas** library project. Later, **Use as article idea** or **Blog post → Saved note…** fills the unpublished blog brief. Saving a note starts no model |
 | **Blog post** | Human-started unpublished draft in the author's voice: readable for a philosopher, a physicist, and a reader with no prior knowledge. Named people are introduced. Sources stay linked. If a personal example is missing, the draft asks the author. The Writer slot drafts; the Checker slot reviews tone, claims, and provenance. Nothing is published |
@@ -43,7 +43,7 @@ Explicit product limits (OCR only via an installed OCRmyPDF, see [docs/OCR-SETUP
 - **Windows** 10/11 (x64)
 - **[.NET 9 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/9.0)** (for framework-dependent builds)
 - Optional: [Pandoc](https://pandoc.org/) for richer DOCX/export paths
-- Optional: Anthropic and/or OpenAI API keys for AI features
+- Optional: Anthropic and/or OpenAI API keys for AI features (Model A, Model B, and optional Model C)
 - Optional: Tavily and/or Brave Search keys (web search also works without keys through DuckDuckGo and Wikipedia)
 - Optional: [OCRmyPDF](https://ocrmypdf.readthedocs.io/), Tesseract, and Ghostscript for scanned PDFs — see [docs/OCR-SETUP.md](docs/OCR-SETUP.md)
 
@@ -84,17 +84,17 @@ The setup file is written to `dist/Folio-Setup-1.1.1.exe`.
 ## Quick start
 
 1. Launch **Folio** → **New Markdown file** or **Open**.
-2. Open **Edit → Settings…** and configure Model A / Model B API keys. Tick **Add a third model** if you want Model C as well.
+2. Open **Edit → Settings…** and configure Model A / Model B API keys. Tick **Add a third model (Model C)** and configure that slot if you want to switch models, for example Research with one pair and Red-team with another.
 3. Use **File → Quick note…** (or **Ctrl+Shift+N**) to jot an article idea. Later open **Research → Blog post…** and choose **Saved note…**, or press **Use as article idea** on the note. Use **Research → Research document…**, **Red-team…**, **Gap map…**, **Prior art…**, **Contradiction hunt…**, **Cross-project transfer…**, **Hypothesis sheet…**, **Synthesis draft…**, **Summarize…**, **Discuss document…**, or **Blog post…** on the current tab. The toolbar offers the same common actions. Blog post can also start from a brief when the tab is empty.
    To change just one passage: select it, **right-click → Edit selection with AI…**, choose Model A, B, or C, say what should change, and press **Rewrite**. Review the draft, optionally **Research** or **Red-team** it, rewrite again, then **Accept and replace selection**. Nothing changes until you accept.
-4. In Research or Red-team, pick the **Primary** and **Partner** model slots, check the **Folio skill** line, then press **Start**. Research can use one pair and Red-team another. Open **Folio skill…** to view or edit the method. If no stored skill fits, the primary model first writes one for you to review; press Start again for the round. Follow-up buttons need a typed question.
+4. In Research, Red-team, or an innovation mode, pick the **Primary** and **Partner** model slots, check the **Folio skill** line, then press **Start**. Summarize uses **Summarize** and **Fact-check** slots; Blog post uses **Writer** and **Checker**. Research can use one pair and Red-team another. Open **Folio skill…** to view or edit the method. If no stored skill fits, the session Primary slot first writes one for you to review; press Start again for the round. Follow-up buttons need a typed question.
 5. Open **Library → Library…** to create a project, **Link folder…** to a Documents path, and save notes back into the project.
 6. Open **Library → Guidance, rules, and moral…** to edit the shared compass and Folio skills. **Library → Geometric memory…** shows the cross-project map.
 7. **Save** / **Save As** can register the file into a library project and write into its linked workspace.
 
 ### Research, red-team, innovation modes, and Folio skills
 
-Research, Red-team, and the innovation modes wait for **Start**. Pick **Primary** and **Partner** first if you want slots other than A and B. After the opening round, **Ask A**, **Ask B**, and **Ask both** need a typed question. Empty follow-up starts nothing. `MORAL.md` stays on. A Folio skill cannot override the moral compass.
+Research, Red-team, and the innovation modes wait for **Start**. Pick **Primary** and **Partner** first if you want slots other than A and B. After the opening round, **Ask A**, **Ask B**, and **Ask both** still name the two session roles, even when those roles are filled by other slots. Those buttons need a typed question. Empty follow-up starts nothing. `MORAL.md` stays on. A Folio skill cannot override the moral compass.
 
 **Discuss** opens a chat beside the editor. It does not call a model until you type a question and press **Send**, **Ask A**, **Ask B**, **Ask C** (when Model C is enabled), or **Ask both**. The source can be the current tab, another open tab, or a library item. **Quote selection** asks about one passage. You can keep editing the document, insert the last reply into the current tab, and save the discussion as notes. Empty send starts nothing.
 
