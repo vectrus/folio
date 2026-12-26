@@ -20,6 +20,8 @@ public sealed class LibraryStore
 
     private readonly string _root;
     private readonly object _lock;
+    private bool _deduplicating;
+    private bool _removingCompanions;
 
     public LibraryStore(string? libraryRoot = null)
     {
@@ -51,6 +53,8 @@ public sealed class LibraryStore
         }
 
         TrySyncGuidance(() => GlobalGuidanceStore.ForLibrary(this).EnsureDefaults());
+        TryDeduplicate();
+        TryRemoveCompanionCopies();
     }
 
     public IReadOnlyList<LibraryProject> ListProjects()
@@ -207,6 +211,7 @@ public sealed class LibraryStore
     public void DeleteProject(string projectId)
     {
         EnsureInitialized();
+        PromoteLinksToProject(projectId);
         string dir = ProjectDirectory(projectId);
         if (Directory.Exists(dir))
         {
@@ -231,10 +236,45 @@ public sealed class LibraryStore
         string? sourceHint = null,
         IReadOnlyList<string>? derivedFromItemIds = null,
         string? createdBy = null,
-        Folio.App.Ingest.ImportedAssets? assets = null)
+        Folio.App.Ingest.ImportedAssets? assets = null,
+        string? audience = null,
+        string? pairItemId = null) =>
+        AddMarkdownItemDetailed(
+            projectId,
+            title,
+            markdown,
+            kind,
+            sourceHint,
+            derivedFromItemIds,
+            createdBy,
+            assets,
+            audience,
+            pairItemId).Item;
+
+    public LibraryAddResult AddMarkdownItemDetailed(
+        string projectId,
+        string title,
+        string markdown,
+        LibraryItemKind kind,
+        string? sourceHint = null,
+        IReadOnlyList<string>? derivedFromItemIds = null,
+        string? createdBy = null,
+        Folio.App.Ingest.ImportedAssets? assets = null,
+        string? audience = null,
+        string? pairItemId = null)
     {
         var project = GetProject(projectId) ?? throw new InvalidOperationException("Project not found.");
         string body = markdown ?? string.Empty;
+        bool companion = !string.IsNullOrWhiteSpace(audience);
+        if (!companion)
+        {
+            var existing = FindCanonical(body, sourceHint);
+            if (existing is not null)
+            {
+                return ReuseOrLink(project, existing.Value.Project, existing.Value.Item, title, kind, sourceHint, createdBy, body);
+            }
+        }
+
         var item = new LibraryItem
         {
             Id = Guid.NewGuid().ToString("N"),
@@ -247,6 +287,9 @@ public sealed class LibraryStore
             CreatedBy = string.IsNullOrWhiteSpace(createdBy) ? LibraryCreatedBy.User : createdBy.Trim(),
             Blurb = ProjectAgentSync.MakeBlurb(body),
             CharCount = body.Length,
+            Audience = string.IsNullOrWhiteSpace(audience) ? null : audience.Trim(),
+            PairItemId = string.IsNullOrWhiteSpace(pairItemId) ? null : pairItemId.Trim(),
+            ContentHash = LibraryContentIdentity.Hash(body),
         };
 
         string path = ItemFilePath(projectId, item.Id);
@@ -259,6 +302,9 @@ public sealed class LibraryStore
                 string folder = item.Id + "_images";
                 assets.CopyTo(Path.Combine(Path.GetDirectoryName(path)!, folder));
                 body = assets.Rewrite(body, folder);
+                item.Blurb = ProjectAgentSync.MakeBlurb(body);
+                item.CharCount = body.Length;
+                item.ContentHash = LibraryContentIdentity.Hash(body);
             }
             catch
             {
@@ -285,7 +331,52 @@ public sealed class LibraryStore
         });
         SyncAgentManifest(project);
         TrySyncMemory(() => GeometricMemoryStore.ForLibrary(this).IndexItem(project, item, body));
-        return item;
+        return new LibraryAddResult(item, project.Id, Reused: false, Linked: false);
+    }
+
+    public (LibraryProject Project, LibraryItem Item)? FindCanonical(string? markdown, string? sourceHint)
+    {
+        EnsureInitialized();
+        string hash = LibraryContentIdentity.Hash(markdown);
+        string? hint = LibraryContentIdentity.NormalizeHint(sourceHint);
+        (LibraryProject Project, LibraryItem Item)? byHint = null;
+
+        foreach (var project in LoadProjectsUnlocked())
+        {
+            foreach (var item in project.Items)
+            {
+                if (item.IsLink || !string.IsNullOrWhiteSpace(item.Audience))
+                {
+                    continue;
+                }
+
+                string itemHash = item.ContentHash ?? string.Empty;
+                if (string.IsNullOrWhiteSpace(itemHash))
+                {
+                    try
+                    {
+                        itemHash = LibraryContentIdentity.Hash(ReadItemMarkdownUnlocked(project.Id, item.Id, followLinks: false));
+                    }
+                    catch
+                    {
+                        itemHash = string.Empty;
+                    }
+                }
+
+                if (!string.IsNullOrWhiteSpace(itemHash) &&
+                    string.Equals(itemHash, hash, StringComparison.OrdinalIgnoreCase))
+                {
+                    return (project, item);
+                }
+
+                if (byHint is null && hint is not null && LibraryContentIdentity.HintsMatch(item.SourceHint, hint))
+                {
+                    byHint = (project, item);
+                }
+            }
+        }
+
+        return byHint;
     }
 
     public LibraryItem UpdateMarkdownItem(
@@ -298,11 +389,16 @@ public sealed class LibraryStore
         var item = project.Items.FirstOrDefault(i =>
             string.Equals(i.Id, itemId, StringComparison.OrdinalIgnoreCase))
             ?? throw new InvalidOperationException("Library item not found.");
+        if (item.IsLink)
+        {
+            return UpdateMarkdownItem(item.LinkedProjectId!, item.LinkedItemId!, title, markdown);
+        }
 
         string body = markdown ?? string.Empty;
         item.Title = string.IsNullOrWhiteSpace(title) ? item.Title : SanitizeTitle(title.Trim());
         item.Blurb = ProjectAgentSync.MakeBlurb(body);
         item.CharCount = body.Length;
+        item.ContentHash = LibraryContentIdentity.Hash(body);
         project.UpdatedUtc = DateTimeOffset.UtcNow;
 
         string path = ItemFilePath(projectId, item.Id);
@@ -323,6 +419,26 @@ public sealed class LibraryStore
         SyncAgentManifest(project);
         TrySyncMemory(() => GeometricMemoryStore.ForLibrary(this).IndexItem(project, item, body));
         return item;
+    }
+
+    public void SetItemPair(string projectId, string itemId, string? audience, string? pairItemId)
+    {
+        var project = GetProject(projectId) ?? throw new InvalidOperationException("Project not found.");
+        var item = project.Items.FirstOrDefault(i =>
+            string.Equals(i.Id, itemId, StringComparison.OrdinalIgnoreCase))
+            ?? throw new InvalidOperationException("Library item not found.");
+        if (!string.IsNullOrWhiteSpace(audience))
+        {
+            item.Audience = audience.Trim();
+        }
+
+        if (!string.IsNullOrWhiteSpace(pairItemId))
+        {
+            item.PairItemId = pairItemId.Trim();
+        }
+        project.UpdatedUtc = DateTimeOffset.UtcNow;
+        SaveProject(project);
+        SyncAgentManifest(project);
     }
 
     public void SetProjectRole(string projectId, string? role)
@@ -360,6 +476,15 @@ public sealed class LibraryStore
             safeName += ".md";
         }
 
+        var existing = FindCanonical(markdown, sourceHint: null);
+        if (existing is not null &&
+            string.Equals(existing.Value.Project.Id, projectId, StringComparison.OrdinalIgnoreCase) &&
+            !string.IsNullOrWhiteSpace(existing.Value.Item.SourceHint) &&
+            File.Exists(existing.Value.Item.SourceHint))
+        {
+            return (existing.Value.Item, existing.Value.Item.SourceHint!);
+        }
+
         string fullPath = Path.Combine(project.WorkspaceRootPath, safeName);
         fullPath = EnsureUniqueFilePath(fullPath);
         File.WriteAllText(fullPath, markdown ?? string.Empty);
@@ -376,22 +501,19 @@ public sealed class LibraryStore
         return (item, fullPath);
     }
 
-    public string ReadItemMarkdown(string projectId, string itemId)
-    {
-        string path = ItemFilePath(projectId, itemId);
-        if (!File.Exists(path))
-        {
-            throw new FileNotFoundException("Library item file not found.", path);
-        }
-
-        return File.ReadAllText(path);
-    }
+    public string ReadItemMarkdown(string projectId, string itemId) =>
+        ReadItemMarkdownUnlocked(projectId, itemId, followLinks: true);
 
     public void RemoveItem(string projectId, string itemId)
     {
         var project = GetProject(projectId) ?? throw new InvalidOperationException("Project not found.");
         var removed = project.Items.FirstOrDefault(i =>
             string.Equals(i.Id, itemId, StringComparison.OrdinalIgnoreCase));
+        if (removed is not null && !removed.IsLink)
+        {
+            PromoteLinksToItem(projectId, itemId);
+        }
+
         project.Items.RemoveAll(i => string.Equals(i.Id, itemId, StringComparison.OrdinalIgnoreCase));
         project.FocusItemIds.RemoveAll(id => string.Equals(id, itemId, StringComparison.OrdinalIgnoreCase));
         project.UpdatedUtc = DateTimeOffset.UtcNow;
@@ -532,6 +654,554 @@ public sealed class LibraryStore
             // Guidance defaults must never break library init.
         }
     }
+
+    private LibraryAddResult ReuseOrLink(
+        LibraryProject target,
+        LibraryProject canonicalProject,
+        LibraryItem canonical,
+        string title,
+        LibraryItemKind kind,
+        string? sourceHint,
+        string? createdBy,
+        string body)
+    {
+        if (string.Equals(target.Id, canonicalProject.Id, StringComparison.OrdinalIgnoreCase))
+        {
+            if (LibraryContentIdentity.HintsMatch(canonical.SourceHint, sourceHint) &&
+                !LibraryContentIdentity.SameContent(SafeRead(canonicalProject.Id, canonical.Id), body))
+            {
+                canonical = UpdateMarkdownItem(canonicalProject.Id, canonical.Id, canonical.Title, body);
+            }
+
+            AppendProvenance(target, new ProvenanceEvent
+            {
+                Utc = DateTimeOffset.UtcNow,
+                Op = "reuse",
+                ItemId = canonical.Id,
+                Title = canonical.Title,
+                Kind = canonical.Kind,
+                SourceHint = sourceHint,
+                CreatedBy = createdBy,
+                Note = "same information already stored",
+            });
+            return new LibraryAddResult(canonical, target.Id, Reused: true, Linked: false);
+        }
+
+        var existingLink = target.Items.FirstOrDefault(i =>
+            i.IsLink &&
+            string.Equals(i.LinkedProjectId, canonicalProject.Id, StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(i.LinkedItemId, canonical.Id, StringComparison.OrdinalIgnoreCase));
+        if (existingLink is not null)
+        {
+            return new LibraryAddResult(existingLink, target.Id, Reused: true, Linked: true);
+        }
+
+        var alreadyHere = target.Items.FirstOrDefault(i =>
+            string.Equals(i.Id, canonical.Id, StringComparison.OrdinalIgnoreCase));
+        if (alreadyHere is not null)
+        {
+            return new LibraryAddResult(alreadyHere, target.Id, Reused: true, Linked: alreadyHere.IsLink);
+        }
+
+        var link = CreateLinkItem(target, canonicalProject, canonical, title, kind, sourceHint, createdBy);
+        return new LibraryAddResult(link, target.Id, Reused: true, Linked: true);
+    }
+
+    private LibraryItem CreateLinkItem(
+        LibraryProject target,
+        LibraryProject canonicalProject,
+        LibraryItem canonical,
+        string title,
+        LibraryItemKind kind,
+        string? sourceHint,
+        string? createdBy)
+    {
+        var item = new LibraryItem
+        {
+            Id = Guid.NewGuid().ToString("N"),
+            Title = string.IsNullOrWhiteSpace(title) ? canonical.Title : SanitizeTitle(title.Trim()),
+            Kind = kind,
+            CreatedUtc = DateTimeOffset.UtcNow,
+            SourceHint = string.IsNullOrWhiteSpace(sourceHint) ? canonical.SourceHint : sourceHint.Trim(),
+            CreatedBy = string.IsNullOrWhiteSpace(createdBy) ? LibraryCreatedBy.User : createdBy.Trim(),
+            Blurb = canonical.Blurb,
+            CharCount = canonical.CharCount,
+            ContentHash = canonical.ContentHash,
+            LinkedProjectId = canonicalProject.Id,
+            LinkedItemId = canonical.Id,
+        };
+
+        string path = ItemFilePath(target.Id, item.Id);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, LinkPointerMarkdown(canonicalProject.Id, canonical.Id, canonical.Title));
+        target.Items.Add(item);
+        target.UpdatedUtc = DateTimeOffset.UtcNow;
+        SaveProject(target);
+        AppendProvenance(target, new ProvenanceEvent
+        {
+            Utc = item.CreatedUtc,
+            Op = "link",
+            ItemId = item.Id,
+            Title = item.Title,
+            Kind = item.Kind,
+            SourceHint = item.SourceHint,
+            CreatedBy = item.CreatedBy,
+            Note = canonicalProject.Id + "/" + canonical.Id,
+        });
+        SyncAgentManifest(target);
+        return item;
+    }
+
+    /// <summary>
+    /// Drops generated human/AI copies so a project keeps the original documents.
+    /// </summary>
+    public void RemoveCompanionCopies()
+    {
+        EnsureInitialized();
+    }
+
+    private void TryRemoveCompanionCopies()
+    {
+        bool removedAny;
+        lock (_lock)
+        {
+            if (_removingCompanions)
+            {
+                return;
+            }
+
+            _removingCompanions = true;
+            try
+            {
+                removedAny = RemoveCompanionCopiesUnlocked();
+            }
+            finally
+            {
+                _removingCompanions = false;
+            }
+        }
+
+        if (removedAny)
+        {
+            TrySyncMemory(() => GeometricMemoryStore.ForLibrary(this).Rebuild(this));
+        }
+    }
+
+    private bool RemoveCompanionCopiesUnlocked()
+    {
+        bool removedAny = false;
+        foreach (var project in LoadProjectsUnlocked())
+        {
+            var companions = project.Items.Where(i => i.IsCompanionCopy).ToList();
+            bool stalePairs = project.Items.Any(i =>
+                !string.IsNullOrWhiteSpace(i.PairItemId) &&
+                project.Items.All(other =>
+                    !string.Equals(other.Id, i.PairItemId, StringComparison.OrdinalIgnoreCase) ||
+                    other.IsCompanionCopy));
+            if (companions.Count == 0 && !stalePairs)
+            {
+                continue;
+            }
+
+            var remainingIds = project.Items
+                .Where(i => !i.IsCompanionCopy)
+                .Select(i => i.Id)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var companion in companions)
+            {
+                string? originalId = companion.DerivedFromItemIds
+                    .FirstOrDefault(id => remainingIds.Contains(id));
+                if (!string.IsNullOrWhiteSpace(originalId))
+                {
+                    for (int i = 0; i < project.FocusItemIds.Count; i++)
+                    {
+                        if (string.Equals(project.FocusItemIds[i], companion.Id, StringComparison.OrdinalIgnoreCase))
+                        {
+                            project.FocusItemIds[i] = originalId;
+                        }
+                    }
+                }
+                else
+                {
+                    project.FocusItemIds.RemoveAll(id =>
+                        string.Equals(id, companion.Id, StringComparison.OrdinalIgnoreCase));
+                }
+
+                project.Items.RemoveAll(i =>
+                    string.Equals(i.Id, companion.Id, StringComparison.OrdinalIgnoreCase));
+
+                string path = ItemFilePath(project.Id, companion.Id);
+                if (File.Exists(path))
+                {
+                    File.Delete(path);
+                }
+
+                AppendProvenance(project, new ProvenanceEvent
+                {
+                    Utc = DateTimeOffset.UtcNow,
+                    Op = "remove",
+                    ItemId = companion.Id,
+                    Title = companion.Title,
+                    Kind = companion.Kind,
+                    Note = "removed generated companion copy",
+                });
+                TrySyncMemory(() => GeometricMemoryStore.ForLibrary(this).RemoveItem(project.Id, companion.Id));
+            }
+
+            foreach (var item in project.Items)
+            {
+                if (!string.IsNullOrWhiteSpace(item.PairItemId) &&
+                    project.Items.All(other =>
+                        !string.Equals(other.Id, item.PairItemId, StringComparison.OrdinalIgnoreCase)))
+                {
+                    item.PairItemId = null;
+                }
+            }
+
+            project.FocusItemIds = project.FocusItemIds
+                .Where(id => remainingIds.Contains(id))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            project.UpdatedUtc = DateTimeOffset.UtcNow;
+            SaveProject(project);
+            SyncAgentManifest(project);
+            removedAny = true;
+        }
+
+        return removedAny;
+    }
+
+    private void TryDeduplicate()
+    {
+        lock (_lock)
+        {
+            if (_deduplicating)
+            {
+                return;
+            }
+
+            var index = LoadIndex();
+            if (index.DedupVersion >= 1)
+            {
+                return;
+            }
+
+            _deduplicating = true;
+            try
+            {
+                DeduplicateUnlocked();
+                index = LoadIndex();
+                index.DedupVersion = 1;
+                SaveIndex(index);
+            }
+            finally
+            {
+                _deduplicating = false;
+            }
+        }
+
+        TrySyncMemory(() => GeometricMemoryStore.ForLibrary(this).Rebuild(this));
+    }
+
+    private void DeduplicateUnlocked()
+    {
+        var projects = LoadProjectsUnlocked();
+        var records = new List<DedupRecord>();
+        foreach (var project in projects)
+        {
+            bool changed = false;
+            foreach (var item in project.Items)
+            {
+                if (item.IsLink || !string.IsNullOrWhiteSpace(item.Audience))
+                {
+                    continue;
+                }
+
+                string markdown;
+                try
+                {
+                    markdown = ReadItemMarkdownUnlocked(project.Id, item.Id, followLinks: false);
+                }
+                catch
+                {
+                    continue;
+                }
+
+                string hash = LibraryContentIdentity.Hash(markdown);
+                if (!string.Equals(item.ContentHash, hash, StringComparison.OrdinalIgnoreCase))
+                {
+                    item.ContentHash = hash;
+                    changed = true;
+                }
+
+                records.Add(new DedupRecord(project, item, hash, LibraryContentIdentity.NormalizeHint(item.SourceHint)));
+            }
+
+            if (changed)
+            {
+                SaveProject(project);
+            }
+        }
+
+        var groups = GroupDuplicates(records);
+        foreach (var group in groups)
+        {
+            if (group.Count < 2)
+            {
+                continue;
+            }
+
+            var canonical = group
+                .OrderBy(r => r.Item.CreatedUtc)
+                .ThenBy(r => r.Project.Id, StringComparer.OrdinalIgnoreCase)
+                .First();
+
+            foreach (var extra in group)
+            {
+                if (ReferenceEquals(extra, canonical) ||
+                    (string.Equals(extra.Project.Id, canonical.Project.Id, StringComparison.OrdinalIgnoreCase) &&
+                     string.Equals(extra.Item.Id, canonical.Item.Id, StringComparison.OrdinalIgnoreCase)))
+                {
+                    continue;
+                }
+
+                if (string.Equals(extra.Project.Id, canonical.Project.Id, StringComparison.OrdinalIgnoreCase))
+                {
+                    extra.Project.Items.RemoveAll(i =>
+                        string.Equals(i.Id, extra.Item.Id, StringComparison.OrdinalIgnoreCase));
+                    extra.Project.FocusItemIds.RemoveAll(id =>
+                        string.Equals(id, extra.Item.Id, StringComparison.OrdinalIgnoreCase));
+                    extra.Project.UpdatedUtc = DateTimeOffset.UtcNow;
+                    SaveProject(extra.Project);
+                    AppendProvenance(extra.Project, new ProvenanceEvent
+                    {
+                        Utc = DateTimeOffset.UtcNow,
+                        Op = "dedupe",
+                        ItemId = extra.Item.Id,
+                        Title = extra.Item.Title,
+                        Kind = extra.Item.Kind,
+                        Note = "kept " + canonical.Item.Id,
+                    });
+                    SyncAgentManifest(extra.Project);
+                    TrySyncMemory(() => GeometricMemoryStore.ForLibrary(this).RemoveItem(extra.Project.Id, extra.Item.Id));
+                    continue;
+                }
+
+                extra.Item.LinkedProjectId = canonical.Project.Id;
+                extra.Item.LinkedItemId = canonical.Item.Id;
+                extra.Item.ContentHash = canonical.Item.ContentHash ?? canonical.Hash;
+                extra.Project.UpdatedUtc = DateTimeOffset.UtcNow;
+                SaveProject(extra.Project);
+                AppendProvenance(extra.Project, new ProvenanceEvent
+                {
+                    Utc = DateTimeOffset.UtcNow,
+                    Op = "link",
+                    ItemId = extra.Item.Id,
+                    Title = extra.Item.Title,
+                    Kind = extra.Item.Kind,
+                    Note = canonical.Project.Id + "/" + canonical.Item.Id,
+                });
+                SyncAgentManifest(extra.Project);
+                TrySyncMemory(() => GeometricMemoryStore.ForLibrary(this).RemoveItem(extra.Project.Id, extra.Item.Id));
+            }
+        }
+    }
+
+    private static List<List<DedupRecord>> GroupDuplicates(List<DedupRecord> records)
+    {
+        var parent = Enumerable.Range(0, records.Count).ToArray();
+        int Find(int i)
+        {
+            while (parent[i] != i)
+            {
+                parent[i] = parent[parent[i]];
+                i = parent[i];
+            }
+
+            return i;
+        }
+
+        void Union(int a, int b)
+        {
+            int pa = Find(a);
+            int pb = Find(b);
+            if (pa != pb)
+            {
+                parent[pb] = pa;
+            }
+        }
+
+        var byHash = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var byHint = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        for (int i = 0; i < records.Count; i++)
+        {
+            if (!string.IsNullOrWhiteSpace(records[i].Hash))
+            {
+                if (byHash.TryGetValue(records[i].Hash, out int existing))
+                {
+                    Union(existing, i);
+                }
+                else
+                {
+                    byHash[records[i].Hash] = i;
+                }
+            }
+
+            if (!string.IsNullOrWhiteSpace(records[i].Hint))
+            {
+                if (byHint.TryGetValue(records[i].Hint!, out int existing))
+                {
+                    Union(existing, i);
+                }
+                else
+                {
+                    byHint[records[i].Hint!] = i;
+                }
+            }
+        }
+
+        return records
+            .Select((record, index) => (record, root: Find(index)))
+            .GroupBy(x => x.root)
+            .Select(g => g.Select(x => x.record).ToList())
+            .ToList();
+    }
+
+    private void PromoteLinksToProject(string projectId)
+    {
+        foreach (var project in LoadProjectsUnlocked())
+        {
+            if (string.Equals(project.Id, projectId, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            foreach (var item in project.Items.Where(i =>
+                         i.IsLink &&
+                         string.Equals(i.LinkedProjectId, projectId, StringComparison.OrdinalIgnoreCase)).ToList())
+            {
+                PromoteLinkToCanonical(project, item);
+            }
+        }
+    }
+
+    private void PromoteLinksToItem(string projectId, string itemId)
+    {
+        LibraryItem? successor = null;
+        LibraryProject? successorProject = null;
+        foreach (var project in LoadProjectsUnlocked())
+        {
+            foreach (var item in project.Items.Where(i =>
+                         i.IsLink &&
+                         string.Equals(i.LinkedProjectId, projectId, StringComparison.OrdinalIgnoreCase) &&
+                         string.Equals(i.LinkedItemId, itemId, StringComparison.OrdinalIgnoreCase)).ToList())
+            {
+                if (successor is null)
+                {
+                    PromoteLinkToCanonical(project, item);
+                    successor = project.Items.First(i => string.Equals(i.Id, item.Id, StringComparison.OrdinalIgnoreCase));
+                    successorProject = project;
+                    continue;
+                }
+
+                item.LinkedProjectId = successorProject!.Id;
+                item.LinkedItemId = successor.Id;
+                SaveProject(project);
+                SyncAgentManifest(project);
+            }
+        }
+    }
+
+    private void PromoteLinkToCanonical(LibraryProject project, LibraryItem item)
+    {
+        string markdown;
+        try
+        {
+            markdown = ReadItemMarkdownUnlocked(item.LinkedProjectId!, item.LinkedItemId!, followLinks: true);
+        }
+        catch
+        {
+            markdown = SafeRead(project.Id, item.Id);
+            if (markdown.Contains("folio-link:", StringComparison.OrdinalIgnoreCase))
+            {
+                markdown = string.Empty;
+            }
+        }
+
+        string path = ItemFilePath(project.Id, item.Id);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, markdown);
+        item.LinkedProjectId = null;
+        item.LinkedItemId = null;
+        item.CharCount = markdown.Length;
+        item.Blurb = ProjectAgentSync.MakeBlurb(markdown);
+        item.ContentHash = LibraryContentIdentity.Hash(markdown);
+        project.UpdatedUtc = DateTimeOffset.UtcNow;
+        SaveProject(project);
+        SyncAgentManifest(project);
+        TrySyncMemory(() => GeometricMemoryStore.ForLibrary(this).IndexItem(project, item, markdown));
+    }
+
+    private string ReadItemMarkdownUnlocked(string projectId, string itemId, bool followLinks, int depth = 0)
+    {
+        var project = TryLoadProject(projectId);
+        var item = project?.Items.FirstOrDefault(i =>
+            string.Equals(i.Id, itemId, StringComparison.OrdinalIgnoreCase));
+        if (followLinks && item is not null && item.IsLink && depth < 8)
+        {
+            try
+            {
+                return ReadItemMarkdownUnlocked(item.LinkedProjectId!, item.LinkedItemId!, followLinks: true, depth + 1);
+            }
+            catch
+            {
+                // Fall back to a leftover local copy if the canonical file is missing.
+            }
+        }
+
+        string path = ItemFilePath(projectId, itemId);
+        if (!File.Exists(path))
+        {
+            throw new FileNotFoundException("Library item file not found.", path);
+        }
+
+        return File.ReadAllText(path);
+    }
+
+    private List<LibraryProject> LoadProjectsUnlocked()
+    {
+        var index = LoadIndex();
+        var projects = new List<LibraryProject>();
+        foreach (string id in index.ProjectIds)
+        {
+            var project = TryLoadProject(id);
+            if (project is not null)
+            {
+                projects.Add(project);
+            }
+        }
+
+        return projects;
+    }
+
+    private string SafeRead(string projectId, string itemId)
+    {
+        try
+        {
+            return ReadItemMarkdownUnlocked(projectId, itemId, followLinks: true);
+        }
+        catch
+        {
+            return string.Empty;
+        }
+    }
+
+    private static string LinkPointerMarkdown(string projectId, string itemId, string title) =>
+        "<!-- folio-link: " + projectId + "/" + itemId + " -->" + Environment.NewLine +
+        "Linked library item. The stored text lives once as \"" + title + "\"." + Environment.NewLine;
+
+    private sealed record DedupRecord(LibraryProject Project, LibraryItem Item, string Hash, string? Hint);
 
     private string IndexPath => Path.Combine(_root, "library.json");
     private string ProjectsDirectory => Path.Combine(_root, "projects");

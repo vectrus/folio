@@ -45,6 +45,7 @@
                     </MenuItem>
                     <MenuItem Header="_Research">
                         <MenuItem Header="_Research document..." Click="ResearchMenuItem_Click" />
+                        <MenuItem Header="_Continue previous research..." Click="ContinueResearchMenuItem_Click" />
                         <MenuItem Header="Red-_team document..." Click="RedTeamMenuItem_Click" />
                         <Separator />
                         <MenuItem Header="_Gap map..." Click="GapMapMenuItem_Click" />

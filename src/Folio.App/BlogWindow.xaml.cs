@@ -20,6 +20,7 @@ public partial class BlogWindow : Window
     private string? _attachProjectId;
     private IReadOnlyList<string> _attachItemIds = Array.Empty<string>();
     private bool _suppressPairEvents;
+    private readonly SessionSourceBag _sources = new();
 
     public BlogWindow(
         string documentTitle,
@@ -46,6 +47,7 @@ public partial class BlogWindow : Window
         InitWebProviderCombo();
         InitModelPairCombos();
         RefreshHeader();
+        RefreshSourceUi();
 
         var settings = AppSettings.Load();
         if (!settings.CanRedTeam())
@@ -62,6 +64,7 @@ public partial class BlogWindow : Window
         }
 
         WebSearch_Changed(this, new RoutedEventArgs());
+        RefreshPasteUi();
     }
 
     private string SelectedLanguage =>
@@ -241,6 +244,264 @@ public partial class BlogWindow : Window
             : "Opening this window starts nothing. The draft stays unpublished.";
     }
 
+    private async void AddFile_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy)
+        {
+            return;
+        }
+
+        var added = await SessionSourceIngest.PickFilesAsync(this, SaveSourcesToMemoryCheck.IsChecked == true);
+        AddSources(added, added.Count == 0 ? null : $"Added {added.Count} file(s) as session sources.");
+    }
+
+    private async void AddUrl_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy)
+        {
+            return;
+        }
+
+        var added = await SessionSourceIngest.PickUrlAsync(this, SaveSourcesToMemoryCheck.IsChecked == true);
+        if (added is null)
+        {
+            return;
+        }
+
+        AddSources(new[] { added }, "URL added as a session source. The agents can read it.");
+    }
+
+    private void AddText_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy)
+        {
+            return;
+        }
+
+        var added = SessionSourceIngest.PickText(this, SaveSourcesToMemoryCheck.IsChecked == true);
+        if (added is null)
+        {
+            return;
+        }
+
+        AddSources(new[] { added }, "Pasted text added as a session source. The agents can read it.");
+    }
+
+    private void AddPasteContext_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy || _session is not null)
+        {
+            return;
+        }
+
+        if (!ConsumePasteContext())
+        {
+            StatusText.Text = "Paste some Markdown or extra context first.";
+        }
+    }
+
+    private bool ConsumePasteContext()
+    {
+        string markdown = (PasteContextBox.Text ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(markdown))
+        {
+            return false;
+        }
+
+        var added = SessionSourceIngest.FromPastedText(null, markdown, SaveSourcesToMemoryCheck.IsChecked == true);
+        if (added is null)
+        {
+            return false;
+        }
+
+        AddSources(new[] { added }, "Pasted Markdown added as a session source. The agents can read it.");
+        PasteContextBox.Clear();
+        return true;
+    }
+
+    private void RefreshPasteUi()
+    {
+        bool showPaste = _session is null;
+        PasteContextPanel.Visibility = showPaste ? Visibility.Visible : Visibility.Collapsed;
+        TranscriptHost.Visibility = showPaste ? Visibility.Collapsed : Visibility.Visible;
+        PasteContextBox.IsEnabled = showPaste && !_busy;
+        AddPasteContextButton.IsEnabled = showPaste && !_busy;
+    }
+
+    private void SearchMemory_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy)
+        {
+            return;
+        }
+
+        var dialog = new MemorySearchDialog(
+            string.IsNullOrWhiteSpace(BriefBox.Text) ? _documentTitle : BriefBox.Text,
+            pickForSession: true)
+        {
+            Owner = this,
+        };
+        if (dialog.ShowDialog() != true || dialog.SelectedSources.Count == 0)
+        {
+            return;
+        }
+
+        AddSources(dialog.SelectedSources, $"Added {dialog.SelectedSources.Count} memory item(s) to this session.");
+    }
+
+    private void SearchLinks_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy)
+        {
+            return;
+        }
+
+        var dialog = new LinkSearchDialog(
+            string.IsNullOrWhiteSpace(SearchQueriesBox.Text)
+                ? (string.IsNullOrWhiteSpace(BriefBox.Text) ? _documentTitle : BriefBox.Text)
+                : SearchQueriesBox.Text,
+            SaveSourcesToMemoryCheck.IsChecked == true)
+        {
+            Owner = this,
+        };
+        if (dialog.ShowDialog() != true)
+        {
+            return;
+        }
+
+        _sources.AddFurtherReading(dialog.FurtherReading);
+        AddSources(dialog.AddedSources, dialog.AddedSources.Count > 0
+            ? $"Added {dialog.AddedSources.Count} link source(s) and further-reading links."
+            : "Further-reading links added.");
+    }
+
+    private void RemoveSource_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy)
+        {
+            return;
+        }
+
+        var selected = SessionWindowSupport.SelectedSources(SourceList);
+        if (selected.Count == 0)
+        {
+            StatusText.Text = "Select one or more session sources to remove.";
+            return;
+        }
+
+        foreach (var source in selected)
+        {
+            _sources.Remove(source.Id);
+        }
+
+        RefreshSourceUi();
+        PushSourcesToSession();
+        RecordSessionRemoval(
+            "Removed session source(s): " + string.Join("; ", selected.Select(s => s.Title)) +
+            ". Do not use them in later answers or notes.");
+        StatusText.Text = selected.Count == 1
+            ? "Session source removed. Later answers and notes will not use it."
+            : $"{selected.Count} session sources removed. Later answers and notes will not use them.";
+    }
+
+    private void RemoveFurtherReading_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy)
+        {
+            return;
+        }
+
+        var selected = SessionWindowSupport.SelectedFurtherReading(FurtherReadingList);
+        if (selected.Count == 0)
+        {
+            StatusText.Text = "Select one or more further-reading links to remove.";
+            return;
+        }
+
+        foreach (var hit in selected)
+        {
+            _sources.RemoveFurtherReading(hit.Url);
+        }
+
+        RefreshSourceUi();
+        PushSourcesToSession();
+        RecordSessionRemoval(
+            "Removed further reading: " + string.Join("; ", selected.Select(h => h.Url)) +
+            ". Do not cite these links in later answers or notes.");
+        StatusText.Text = selected.Count == 1
+            ? "Further-reading link removed. Later answers and notes will not use it."
+            : $"{selected.Count} further-reading links removed. Later answers and notes will not use them.";
+    }
+
+    private void RecordSessionRemoval(string message)
+    {
+        if (_session is null || string.IsNullOrWhiteSpace(message))
+        {
+            return;
+        }
+
+        _session.AddUserTurn(message);
+        AppendTurn(_session.Turns[^1]);
+    }
+
+    private void OpenFurtherReading_Click(object sender, RoutedEventArgs e) =>
+        SessionWindowSupport.OpenFurtherReading(this, FurtherReadingList);
+
+    private void FurtherReadingList_MouseDoubleClick(object sender, System.Windows.Input.MouseButtonEventArgs e) =>
+        SessionWindowSupport.OpenFurtherReading(this, FurtherReadingList);
+
+    private async void AddFurtherReadingSource_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy)
+        {
+            return;
+        }
+
+        var source = await SessionWindowSupport.AddFurtherReadingAsSourceAsync(
+            this,
+            FurtherReadingList,
+            SaveSourcesToMemoryCheck.IsChecked == true);
+        if (source is not null)
+        {
+            AddSources(new[] { source }, "Further-reading page added as a session source.");
+        }
+    }
+
+    private void AddSources(IEnumerable<SessionSource> sources, string? status)
+    {
+        foreach (var source in sources)
+        {
+            _sources.TryAdd(source);
+        }
+
+        RefreshSourceUi();
+        PushSourcesToSession();
+        if (!string.IsNullOrWhiteSpace(status))
+        {
+            StatusText.Text = status;
+        }
+    }
+
+    private void RefreshSourceUi()
+    {
+        SessionWindowSupport.RefreshSourceList(SourceList, _sources);
+        SessionWindowSupport.RefreshFurtherReadingList(FurtherReadingList, _sources);
+    }
+
+    private void PushSourcesToSession()
+    {
+        if (_session is null)
+        {
+            return;
+        }
+
+        var settings = AppSettings.Load();
+        int budget = Math.Max(2_000, settings.ClampMaxInputCharacters() / 3);
+        _session.UpdateAssistContext(
+            sessionSourcesContext: _sources.FormatSourcesMarkdown(budget),
+            furtherReadingContext: _sources.FormatFurtherReadingMarkdown());
+    }
+
     private void AppendTurn(RedTeamTurn turn)
     {
         var block = new Border
@@ -312,6 +573,8 @@ public partial class BlogWindow : Window
 
         try
         {
+            ConsumePasteContext();
+            int sourceBudget = Math.Max(2_000, settings.ClampMaxInputCharacters() / 3);
             var packed = await RoundContextBuilder.BuildAsync(
                 settings,
                 _documentTitle,
@@ -327,11 +590,22 @@ public partial class BlogWindow : Window
                     ? webProviderKind
                     : WebSearchProviderKind.Both,
                 _cts.Token,
-                memoryQueryText: _documentTitle + "\n\n" + _documentMarkdown + "\n\n" + (BriefBox.Text ?? string.Empty),
+                memoryQueryText: _sources.CombinedSearchText(
+                    _documentTitle,
+                    _documentMarkdown + "\n\n" + (BriefBox.Text ?? string.Empty)),
                 webSearchFallbackQuery: string.IsNullOrWhiteSpace(BriefBox.Text) ? _documentTitle : BriefBox.Text.Trim(),
                 packDocumentMarkdown: string.IsNullOrWhiteSpace(_documentMarkdown) ? (BriefBox.Text ?? "brief") : _documentMarkdown,
                 includeWebSearchWarnings: false,
-                onStatus: status => StatusText.Text = status);
+                onStatus: status => StatusText.Text = status,
+                sessionSourcesMarkdown: _sources.FormatSourcesMarkdown(sourceBudget),
+                furtherReadingMarkdown: _sources.FormatFurtherReadingMarkdown());
+            if (packed.WebHits is { Count: > 0 })
+            {
+                _sources.AddFurtherReading(packed.WebHits);
+                packed = packed with { FurtherReadingMarkdown = _sources.FormatFurtherReadingMarkdown() };
+            }
+
+            RefreshSourceUi();
             _session = new BlogPostService(
                 settings,
                 _documentTitle,
@@ -344,7 +618,9 @@ public partial class BlogWindow : Window
                 packed.WebSearchMarkdown,
                 packed.MemoryMarkdown,
                 packed.GuidanceMarkdown,
-                pair: pair);
+                pair: pair,
+                sessionSourcesContext: packed.SessionSourcesMarkdown,
+                furtherReadingContext: packed.FurtherReadingMarkdown);
 
             StatusText.Text = packed.StatusSummary + " Model A writing the draft…";
             AppendTurn(await _session.RunPrimaryDraftAsync(_cts.Token));
@@ -353,6 +629,7 @@ public partial class BlogWindow : Window
             AppendTurn(await _session.RunVerificationPassAsync(_cts.Token));
 
             StatusText.Text = "Draft round done. Ask follow-ups below. Nothing is published.";
+            RefreshPasteUi();
             UserInput.IsEnabled = true;
             AskBothButton.IsEnabled = true;
             AskAButton.IsEnabled = true;
@@ -411,6 +688,18 @@ public partial class BlogWindow : Window
             _session.AddUserTurn(message);
             AppendTurn(_session.Turns[^1]);
             UserInput.Clear();
+
+            if (MemoryCheck.IsChecked == true)
+            {
+                string memory = SessionWindowSupport.RefreshMemoryMarkdown(
+                    AppSettings.Load(),
+                    _sources.CombinedSearchText(_documentTitle, _documentMarkdown) + "\n\n" + message,
+                    message,
+                    includeMemory: true);
+                _session.UpdateAssistContext(memoryContext: memory);
+            }
+
+            PushSourcesToSession();
 
             if (askA)
             {
@@ -502,6 +791,14 @@ public partial class BlogWindow : Window
         PartnerModelCombo.IsEnabled = !busy && _session is null;
         LibraryButton.IsEnabled = !busy && _session is null;
         SavedNoteButton.IsEnabled = !busy && _session is null;
+        AddFileButton.IsEnabled = !busy;
+        AddUrlButton.IsEnabled = !busy;
+        AddTextButton.IsEnabled = !busy;
+        SearchMemoryButton.IsEnabled = !busy;
+        SearchLinksButton.IsEnabled = !busy;
+        RemoveSourceButton.IsEnabled = !busy;
+        RemoveFurtherReadingButton.IsEnabled = !busy;
+        SaveSourcesToMemoryCheck.IsEnabled = !busy;
         LanguageCombo.IsEnabled = !busy && _session is null;
         BriefBox.IsEnabled = !busy && _session is null;
         ExamplesBox.IsEnabled = !busy && _session is null;
@@ -517,6 +814,7 @@ public partial class BlogWindow : Window
         NotesButton.IsEnabled = !busy && _session is not null && _session.OpeningRoundComplete;
         SaveLibraryButton.IsEnabled = !busy && _session is not null && _session.OpeningRoundComplete;
         UserInput.IsEnabled = !busy && _session is not null;
+        RefreshPasteUi();
         Cursor = busy ? System.Windows.Input.Cursors.Wait : null;
     }
 }

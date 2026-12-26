@@ -79,7 +79,30 @@ public sealed class GeometricMemoryStore
         ArgumentNullException.ThrowIfNull(item);
         lock (_gate)
         {
+            if (item.IsLink || item.IsCompanionCopy)
+            {
+                return;
+            }
+
             var index = LoadUnlocked();
+            string nodeId = GeometricMemoryMath.NodeId(project.Id, item.Id);
+            string hash = item.ContentHash ?? LibraryContentIdentity.Hash(markdown);
+            bool duplicate = index.Nodes.Any(n =>
+                !string.Equals(n.Id, nodeId, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(n.ContentHash, hash, StringComparison.OrdinalIgnoreCase));
+            if (duplicate)
+            {
+                int removed = index.Nodes.RemoveAll(n =>
+                    string.Equals(n.Id, nodeId, StringComparison.OrdinalIgnoreCase));
+                if (removed > 0)
+                {
+                    RecomputeGeometry(index);
+                    SaveUnlocked(index);
+                }
+
+                return;
+            }
+
             UpsertNode(index, project, item, markdown ?? string.Empty);
             RecomputeGeometry(index);
             SaveUnlocked(index);
@@ -151,7 +174,10 @@ public sealed class GeometricMemoryStore
         int maxCharacters,
         int topK = DefaultTopK,
         IReadOnlyCollection<string>? excludeNodeIds = null,
-        IReadOnlyCollection<string>? excludeProjectIds = null)
+        IReadOnlyCollection<string>? excludeProjectIds = null,
+        string? mentionText = null,
+        int excerptChars = 420,
+        int mentionedExcerptChars = 8_000)
     {
         ArgumentNullException.ThrowIfNull(library);
         EnsureCurrent(library);
@@ -181,6 +207,7 @@ public sealed class GeometricMemoryStore
         var queryVec = GeometricMemoryMath.Weight(queryTf, index.Idf);
 
         var ranked = new List<(GeometricMemoryNode Node, double Score)>();
+        var seenHashes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var node in index.Nodes)
         {
             if (excludeNodes.Contains(node.Id) || excludeProjects.Contains(node.ProjectId))
@@ -188,9 +215,19 @@ public sealed class GeometricMemoryStore
                 continue;
             }
 
+            if (!string.IsNullOrWhiteSpace(node.ContentHash) && !seenHashes.Add(node.ContentHash))
+            {
+                continue;
+            }
+
             double score = GeometricMemoryMath.Cosine(
                 queryVec,
                 GeometricMemoryMath.Weight(node.Tf, index.Idf));
+            if (TitleOrTokenMentioned(node, queryText) || TitleOrTokenMentioned(node, mentionText))
+            {
+                score = Math.Max(score, 0.42);
+            }
+
             if (score >= GeometricMemoryMath.MinQuerySimilarity)
             {
                 ranked.Add((node, score));
@@ -206,8 +243,11 @@ public sealed class GeometricMemoryStore
                 string excerpt = string.Empty;
                 try
                 {
+                    bool mentioned = TitleOrTokenMentioned(x.Node, mentionText) ||
+                                     TitleOrTokenMentioned(x.Node, queryText);
                     excerpt = GeometricMemoryMath.MakeExcerpt(
-                        library.ReadItemMarkdown(x.Node.ProjectId, x.Node.ItemId));
+                        library.ReadItemMarkdown(x.Node.ProjectId, x.Node.ItemId),
+                        mentioned ? mentionedExcerptChars : excerptChars);
                 }
                 catch
                 {
@@ -225,6 +265,32 @@ public sealed class GeometricMemoryStore
         return new GeometricMemoryQueryResult(hits, markdown, summary);
     }
 
+    internal static bool TitleOrTokenMentioned(GeometricMemoryNode node, string? text)
+    {
+        if (node is null || string.IsNullOrWhiteSpace(text) || string.IsNullOrWhiteSpace(node.Title))
+        {
+            return false;
+        }
+
+        if (node.Title.Length >= 6 &&
+            text.Contains(node.Title, StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        foreach (string token in node.Title.Split(
+                     new[] { ' ', '\t', '-', '_', ':', ',', '.', '/', '\\', '(', ')', '[', ']' },
+                     StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (token.Length >= 5 && text.Contains(token, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private void RebuildUnlocked(LibraryStore library)
     {
         var index = new GeometricMemoryIndex
@@ -233,16 +299,28 @@ public sealed class GeometricMemoryStore
             UpdatedUtc = DateTimeOffset.UtcNow,
         };
 
+        var seenHashes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var project in library.ListProjects())
         {
             foreach (var item in project.Items)
             {
+                if (item.IsLink || item.IsCompanionCopy)
+                {
+                    continue;
+                }
+
                 string markdown;
                 try
                 {
                     markdown = library.ReadItemMarkdown(project.Id, item.Id);
                 }
                 catch
+                {
+                    continue;
+                }
+
+                string hash = item.ContentHash ?? LibraryContentIdentity.Hash(markdown);
+                if (!seenHashes.Add(hash))
                 {
                     continue;
                 }
@@ -276,6 +354,7 @@ public sealed class GeometricMemoryStore
             Blurb = item.Blurb ?? ProjectAgentSync.MakeBlurb(markdown),
             Concepts = GeometricMemoryMath.TopConcepts(tf),
             Tf = tf,
+            ContentHash = item.ContentHash ?? LibraryContentIdentity.Hash(markdown),
         });
     }
 
@@ -334,8 +413,31 @@ public sealed class GeometricMemoryStore
         File.WriteAllText(BriefPath, FormatBrief(index));
     }
 
-    private static int CountLibraryItems(LibraryStore library) =>
-        library.ListProjects().Sum(p => p.Items.Count);
+    private static int CountLibraryItems(LibraryStore library)
+    {
+        var hashes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        int unique = 0;
+        foreach (var project in library.ListProjects())
+        {
+            foreach (var item in project.Items)
+            {
+                if (item.IsLink || item.IsCompanionCopy)
+                {
+                    continue;
+                }
+
+                string hash = item.ContentHash ?? string.Empty;
+                if (!string.IsNullOrWhiteSpace(hash) && !hashes.Add(hash))
+                {
+                    continue;
+                }
+
+                unique++;
+            }
+        }
+
+        return unique;
+    }
 
     private static string FormatHitsMarkdown(IReadOnlyList<GeometricMemoryHit> hits, int maxCharacters)
     {

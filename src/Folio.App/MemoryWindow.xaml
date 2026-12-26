@@ -14,7 +14,19 @@
                 <Button Content="Rebuild" MinWidth="96" Height="32" Margin="0,0,8,0" Click="Rebuild_Click"
                         ToolTip="Re-index every library project into the common memory." />
                 <Button Content="Open item" MinWidth="96" Height="32" Margin="0,0,8,0" Click="OpenItem_Click" />
+                <Button Content="Search…" MinWidth="96" Height="32" Margin="0,0,8,0" Click="Search_Click"
+                        ToolTip="Search memory and add notes, books, or links." />
+                <Button Content="Add note…" MinWidth="96" Height="32" Margin="0,0,8,0" Click="AddNote_Click" />
+                <Button Content="Add file…" MinWidth="96" Height="32" Margin="0,0,8,0" Click="AddFile_Click"
+                        ToolTip="Store a book or document in memory." />
+                <Button Content="Add URL…" MinWidth="96" Height="32" Margin="0,0,8,0" Click="AddUrl_Click"
+                        ToolTip="Store a web page or YouTube transcript in memory." />
             </WrapPanel>
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                <Button DockPanel.Dock="Right" Content="Search" Width="80" Height="28" Margin="8,0,0,0" Click="Filter_Click" />
+                <TextBox x:Name="SearchBox" Height="28" VerticalContentAlignment="Center"
+                         ToolTip="Filter memory by title or topic." />
+            </DockPanel>
             <TextBlock x:Name="StatusText" Foreground="#666" TextWrapping="Wrap" Margin="0,0,0,4" />
         </DockPanel>
 

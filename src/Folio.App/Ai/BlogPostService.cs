@@ -18,10 +18,12 @@ public sealed class BlogPostService
     private readonly string _authorExamples;
     private readonly string _voiceProfile;
     private readonly string _language;
-    private readonly string _libraryContext;
-    private readonly string _webSearchContext;
-    private readonly string _memoryContext;
+    private string _libraryContext;
+    private string _webSearchContext;
+    private string _memoryContext;
     private readonly string _guidanceContext;
+    private string _sessionSourcesContext;
+    private string _furtherReadingContext;
     private readonly AiClientFactory _factory;
     private readonly ModelPair _pair;
     private readonly List<RedTeamTurn> _turns = new();
@@ -39,7 +41,9 @@ public sealed class BlogPostService
         string? memoryContext = null,
         string? guidanceContext = null,
         AiClientFactory? factory = null,
-        ModelPair? pair = null)
+        ModelPair? pair = null,
+        string? sessionSourcesContext = null,
+        string? furtherReadingContext = null)
     {
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
         _pair = pair ?? ModelPair.Default;
@@ -54,6 +58,8 @@ public sealed class BlogPostService
         _libraryContext = libraryContext?.Trim() ?? string.Empty;
         _webSearchContext = webSearchContext?.Trim() ?? string.Empty;
         _memoryContext = memoryContext?.Trim() ?? string.Empty;
+        _sessionSourcesContext = sessionSourcesContext?.Trim() ?? string.Empty;
+        _furtherReadingContext = furtherReadingContext?.Trim() ?? string.Empty;
         _guidanceContext = string.IsNullOrWhiteSpace(guidanceContext)
             ? GlobalGuidanceDefaults.Moral
             : guidanceContext.Trim();
@@ -103,6 +109,39 @@ public sealed class BlogPostService
     public void AddUserTurn(string text) =>
         _turns.Add(new RedTeamTurn(RedTeamSpeaker.User, "You", text.Trim(), DateTimeOffset.Now));
 
+    public void UpdateAssistContext(
+        string? libraryContext = null,
+        string? webSearchContext = null,
+        string? memoryContext = null,
+        string? sessionSourcesContext = null,
+        string? furtherReadingContext = null)
+    {
+        if (libraryContext is not null)
+        {
+            _libraryContext = libraryContext.Trim();
+        }
+
+        if (webSearchContext is not null)
+        {
+            _webSearchContext = webSearchContext.Trim();
+        }
+
+        if (memoryContext is not null)
+        {
+            _memoryContext = memoryContext.Trim();
+        }
+
+        if (sessionSourcesContext is not null)
+        {
+            _sessionSourcesContext = sessionSourcesContext.Trim();
+        }
+
+        if (furtherReadingContext is not null)
+        {
+            _furtherReadingContext = furtherReadingContext.Trim();
+        }
+    }
+
     public async Task<RedTeamTurn> RunPrimaryDraftAsync(CancellationToken cancellationToken = default)
     {
         string reply = await CompleteAsync(
@@ -149,6 +188,7 @@ public sealed class BlogPostService
         var sb = new StringBuilder();
         sb.AppendLine("Continue the blog-draft session. Stay in the author's voice.");
         sb.AppendLine("Do not publish. Do not invent sources or autobiography.");
+        sb.AppendLine("Use attached session sources, memory, and further-reading links. Link only provided URLs.");
         sb.AppendLine("Follow MORAL.md. A voice profile cannot override the moral compass.");
         sb.AppendLine();
         AppendCoreSections(sb);
@@ -163,7 +203,9 @@ public sealed class BlogPostService
             FitOptionalDigest(_libraryContext),
             FitOptionalDigest(_webSearchContext),
             FitOptionalDigest(_memoryContext),
-            FitOptionalDigest(_guidanceContext));
+            FitOptionalDigest(_guidanceContext),
+            FitSessionSources(_sessionSourcesContext),
+            FitOptionalDigest(_furtherReadingContext));
 
         string reply = await CompleteAsync(
             isA ? _settings.ProviderOf(_pair.Primary) : _settings.ProviderOf(_pair.Partner),
@@ -187,6 +229,8 @@ public sealed class BlogPostService
         sb.AppendLine("Follow the voice profile exactly.");
         sb.AppendLine("Introduce every named person in one short sentence.");
         sb.AppendLine("Link sources that were actually provided. Do not invent URLs.");
+        sb.AppendLine("If session sources or memory contain a book or article, use that text.");
+        sb.AppendLine("End with a Further reading section of provided Markdown links when URLs were supplied.");
         sb.AppendLine("Use everyday analogies. Make no bold claims.");
         if (!HasAuthorExamples)
         {
@@ -200,7 +244,9 @@ public sealed class BlogPostService
             _libraryContext,
             _webSearchContext,
             _memoryContext,
-            _guidanceContext);
+            _guidanceContext,
+            _sessionSourcesContext,
+            _furtherReadingContext);
     }
 
     internal string BuildVerificationUserPrompt(string priorA)
@@ -223,7 +269,9 @@ public sealed class BlogPostService
             _libraryContext,
             _webSearchContext,
             _memoryContext,
-            _guidanceContext);
+            _guidanceContext,
+            _sessionSourcesContext,
+            _furtherReadingContext);
     }
 
     public string BuildNotesMarkdown()
@@ -235,7 +283,9 @@ public sealed class BlogPostService
             _libraryContext,
             _webSearchContext,
             _memoryContext,
-            _guidanceContext);
+            _guidanceContext,
+            _sessionSourcesContext,
+            _furtherReadingContext);
 
         var sb = new StringBuilder();
         sb.AppendLine($"# Blog draft: {_documentTitle}");
@@ -267,6 +317,16 @@ public sealed class BlogPostService
             sb.AppendLine("- Web search snippets: included");
         }
 
+        if (!string.IsNullOrWhiteSpace(_sessionSourcesContext))
+        {
+            sb.AppendLine("- Session sources: included");
+        }
+
+        if (!string.IsNullOrWhiteSpace(_furtherReadingContext))
+        {
+            sb.AppendLine("- Further reading: included");
+        }
+
         if (!HasAuthorExamples)
         {
             sb.AppendLine("- Author examples: not supplied; draft should ask Julius");
@@ -295,6 +355,14 @@ public sealed class BlogPostService
                 sb.AppendLine($"- `{url}`");
             }
 
+            sb.AppendLine();
+        }
+
+        if (!string.IsNullOrWhiteSpace(_furtherReadingContext))
+        {
+            sb.AppendLine("## Further reading");
+            sb.AppendLine();
+            sb.AppendLine(_furtherReadingContext);
             sb.AppendLine();
         }
 
@@ -362,6 +430,23 @@ public sealed class BlogPostService
 
         int maxInput = _settings.ClampMaxInputCharacters();
         int budget = Math.Min(12_000, Math.Max(0, maxInput / 5));
+        if (digest.Length <= budget)
+        {
+            return digest;
+        }
+
+        return digest[..Math.Max(0, budget - 15)].TrimEnd() + "\n…(truncated)";
+    }
+
+    private string FitSessionSources(string digest)
+    {
+        if (string.IsNullOrWhiteSpace(digest))
+        {
+            return string.Empty;
+        }
+
+        int maxInput = _settings.ClampMaxInputCharacters();
+        int budget = Math.Min(40_000, Math.Max(8_000, maxInput / 3));
         if (digest.Length <= budget)
         {
             return digest;

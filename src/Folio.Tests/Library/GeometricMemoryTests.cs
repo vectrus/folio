@@ -122,6 +122,35 @@ public class GeometricMemoryTests
     }
 
     [Fact]
+    public void Query_FindsBookByMentionedTitle_AndReturnsLongerExcerpt()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "Folio-mem-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var store = new LibraryStore(root);
+            var project = store.CreateProject("Books");
+            string body = "Alfred North Whitehead argues that reality is process. " + new string('x', 600);
+            store.AddMarkdownItem(project.Id, "Process and Reality", body, LibraryItemKind.Source);
+            store.AddMarkdownItem(project.Id, "Sourdough starter", "Feed flour and water.", LibraryItemKind.Source);
+
+            var memory = GeometricMemoryStore.ForLibrary(store);
+            var query = memory.Query(
+                store,
+                "planning conversation about a blog post",
+                maxCharacters: 12_000,
+                mentionText: "What does Whitehead say in Process and Reality?");
+
+            var hit = Assert.Single(query.Hits, h => h.Node.Title == "Process and Reality");
+            Assert.True(hit.Excerpt.Length > 420);
+            Assert.Contains("reality is process", hit.Excerpt);
+        }
+        finally
+        {
+            TryDelete(root);
+        }
+    }
+
+    [Fact]
     public void ExistingLibraryItems_RebuildWhenMemoryMissing()
     {
         string root = Path.Combine(Path.GetTempPath(), "Folio-mem-" + Guid.NewGuid().ToString("N"));

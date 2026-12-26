@@ -37,9 +37,12 @@ public static class RoundContextBuilder
         bool includeWebSearchWarnings = true,
         Action<string>? onStatus = null,
         LibraryStore? libraryStore = null,
-        WebSearchRunner? webSearchRunner = null)
+        WebSearchRunner? webSearchRunner = null,
+        string? sessionSourcesMarkdown = null,
+        string? furtherReadingMarkdown = null)
     {
         string? web = null;
+        IReadOnlyList<WebSearchHit>? webHits = null;
         var notes = new List<string>();
         int max = settings.ClampMaxInputCharacters();
 
@@ -73,6 +76,7 @@ public static class RoundContextBuilder
 
             var result = await (webSearchRunner ?? RunDefaultAsync)(webSearchProviderKind, queries, cancellationToken);
             web = result.Markdown;
+            webHits = result.Hits;
             notes.Add(result.StatusSummary);
             if (includeWebSearchWarnings)
             {
@@ -89,7 +93,10 @@ public static class RoundContextBuilder
             web,
             max,
             assist.MemoryMarkdown,
-            assist.GuidanceMarkdown);
+            assist.GuidanceMarkdown,
+            sessionSourcesMarkdown,
+            furtherReadingMarkdown,
+            webHits);
         if (notes.Count > 0)
         {
             packed = packed with { StatusSummary = string.Join(" ", notes) + " " + packed.StatusSummary };

@@ -49,7 +49,13 @@ Mark each row Pass / Fail. Stop on unexpected crash.
 | 17 | Settings → custom library root, then open Library | Uses the chosen folder; Reset restores AppData default | |
 | 18 | Library → Guidance, rules, and moral… | FOLIO.md / RULES.md / MORAL.md / Folio skills open; Save keeps edits | |
 | 19 | Add related items in two projects, then Library → Geometric memory… | Both items appear as nodes; neighbours can cross projects. Rebuild and Open item labels are fully visible | |
+| 19b | Add the same file or URL twice to memory or a library project | Folio reuses the stored copy. Memory shows one node. A second project gets an internal link, not a second body | |
 | 20 | Research / Red-team with default Guidance + Memory checks | Status mentions guidance and memory; notes record that they were included |
+| 20b | Research → Add file… with a book or PDF, then Start | Session sources lists the file; notes can use its contents instead of saying the book is missing |
+| 20b2 | Research → Add text… and paste Markdown from another agent | Session sources lists the pasted text; a later round can use it |
+| 20c | Research → Search memory… / Search links… | Memory hits can be added; searched links appear as further reading and can be opened |
+| 20d | After a research round, Save to library, then Research → Continue previous research… | Original document, used files, notes, and links reopen together. Ask a follow-up or expand with a new round. Save updates the existing notes in that same project |
+| 20e | Open a library research document, then Research document | The original source, mentioned books, earlier files, and links are attached. The library list shows the original documents, not generated human/AI copies. Paste Markdown in the empty research area before Start |
 | 21 | Research a philosophy text, then a warehouse/logistics text | Philosophy reuses the seed skill. Unknown subject asks the Primary slot to generate a skill; review it, then Start again. Moral stays visible | |
 | 22 | Research a marketing text, a programming text, and a physics text | Each reuses its seed skill (`marketing-research`, `programming-technology`, `physics`) | |
 | 23 | Research a history text, a law/policy text, and a mathematics text | Each reuses its new seed skill (`history`, `law-policy`, `mathematics`). A warehouse/logistics text still needs skill generation | |
@@ -72,7 +78,7 @@ Mark each row Pass / Fail. Stop on unexpected crash.
 | 34 | Select a passage in the notes, Quote selection, Ask A or Ask B (Ask C if Model C is enabled) | The agent answers that part. Empty Send says `Type a research question or instruction first.` | |
 | 35 | Library → Discuss on a stored item, or Discuss an imported tab | The chosen document is the source. Open as tab keeps it editable | |
 | 36 | File → Quick note…, type a thought, Save. Reopen Quick note and Use as article idea | Note is stored in library project Article ideas. Blog post opens with that note as the brief. No model call until Start | |
-| 36b | Research → Blog post… without pressing Start | Window opens. Voice profile is visible. Saved note… can fill the brief. No model call | |
+| 36b | Research → Blog post… without pressing Start | Window opens. Voice profile is visible. Saved note… can fill the brief. Add file…, Add URL…, Search memory…, and Search links… are visible. No model call | |
 | 37 | Blog post with an empty tab and an empty brief, then Start | Folio says `Open a document or type a blog brief first.` No model call | |
 | 38 | Blog post Start with a brief, leave author examples empty, then empty Ask both | A writes, B checks. Draft asks the author for examples. Empty follow-up says `Type a research question or instruction first.` Notes stay unpublished | |
 

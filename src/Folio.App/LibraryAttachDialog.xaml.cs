@@ -49,7 +49,7 @@ public partial class LibraryAttachDialog : Window
             return;
         }
 
-        foreach (var item in project.Items.OrderByDescending(i => i.CreatedUtc))
+        foreach (var item in project.Items.Where(i => !i.IsCompanionCopy).OrderByDescending(i => i.CreatedUtc))
         {
             ItemList.Items.Add(new ListBoxItem
             {

@@ -2,30 +2,96 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Research document"
-        Height="860"
-        Width="960"
+        Height="900"
+        Width="1040"
         WindowStartupLocation="CenterOwner"
-        MinHeight="560"
-        MinWidth="760"
+        MinHeight="600"
+        MinWidth="820"
         ShowInTaskbar="False">
     <DockPanel Margin="12">
         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
-            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
+            <WrapPanel DockPanel.Dock="Right" HorizontalAlignment="Right">
+                <Button x:Name="ContinueButton"
+                        Content="Continue…"
+                        MinWidth="100" Height="28"
+                        Margin="0,0,8,4"
+                        Click="Continue_Click"
+                        ToolTip="Re-open a saved research session with its original document, files, and notes." />
                 <Button x:Name="LibraryButton"
                         Content="Library…"
-                        Width="90" Height="28"
-                        Margin="0,0,8,0"
+                        MinWidth="90" Height="28"
+                        Margin="0,0,8,4"
                         Click="Library_Click"
                         ToolTip="Optionally attach a local library project or files." />
+                <Button x:Name="AddFileButton"
+                        Content="Add file…"
+                        MinWidth="90" Height="28"
+                        Margin="0,0,8,4"
+                        Click="AddFile_Click"
+                        ToolTip="Add a book, PDF, Word, or Markdown file so the research agents can read it." />
                 <Button x:Name="AddUrlButton"
                         Content="Add URL…"
-                        Width="100" Height="28"
+                        MinWidth="90" Height="28"
+                        Margin="0,0,8,4"
                         Click="AddUrl_Click"
-                        ToolTip="Import a web page or YouTube transcript into this research document (before starting)." />
-            </StackPanel>
+                        ToolTip="Import a web page or YouTube transcript as a session source the agents can use." />
+                <Button x:Name="AddTextButton"
+                        Content="Add text…"
+                        MinWidth="90" Height="28"
+                        Margin="0,0,8,4"
+                        Click="AddText_Click"
+                        ToolTip="Paste text or Markdown from another agent, or type extra context the research agents should use." />
+                <Button x:Name="SearchMemoryButton"
+                        Content="Search memory…"
+                        MinWidth="120" Height="28"
+                        Margin="0,0,8,4"
+                        Click="SearchMemory_Click"
+                        ToolTip="Search geometric memory and add a stored note, book, or link to this session." />
+                <Button x:Name="SearchLinksButton"
+                        Content="Search links…"
+                        MinWidth="110" Height="28"
+                        Margin="0,0,0,4"
+                        Click="SearchLinks_Click"
+                        ToolTip="Search the web, add pages as sources, and keep links as further reading." />
+            </WrapPanel>
             <TextBlock x:Name="HeaderText" FontWeight="SemiBold" TextWrapping="Wrap"
                        VerticalAlignment="Center" />
         </DockPanel>
+
+        <Border DockPanel.Dock="Top" BorderBrush="#DDD" BorderThickness="1" Padding="10" Margin="0,0,0,8" Background="#FAFAFA">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="12" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <DockPanel Grid.Column="0">
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4">
+                        <Button x:Name="RemoveSourceButton" DockPanel.Dock="Right" Content="Remove"
+                                Width="80" Height="24" Margin="8,0,0,0" Click="RemoveSource_Click" />
+                        <TextBlock Text="Session sources (books, files, URLs, memory, pasted text)" VerticalAlignment="Center" />
+                    </DockPanel>
+                    <CheckBox x:Name="SaveSourcesToMemoryCheck" Content="Also save added sources to memory"
+                              IsChecked="True" Margin="0,0,0,4" />
+                    <ListBox x:Name="SourceList" Height="72" SelectionMode="Extended" />
+                </DockPanel>
+                <DockPanel Grid.Column="2">
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4">
+                        <Button DockPanel.Dock="Right" Content="Add as source" Width="110" Height="24"
+                                Margin="8,0,0,0" Click="AddFurtherReadingSource_Click"
+                                ToolTip="Fetch the selected link so the agents can read the page." />
+                        <Button x:Name="RemoveFurtherReadingButton" DockPanel.Dock="Right" Content="Remove"
+                                Width="80" Height="24" Margin="8,0,0,0" Click="RemoveFurtherReading_Click"
+                                ToolTip="Remove the selected further-reading links from this research." />
+                        <Button DockPanel.Dock="Right" Content="Open" Width="60" Height="24"
+                                Margin="8,0,0,0" Click="OpenFurtherReading_Click" />
+                        <TextBlock Text="Further reading" VerticalAlignment="Center" />
+                    </DockPanel>
+                    <ListBox x:Name="FurtherReadingList" Height="96" SelectionMode="Extended"
+                             MouseDoubleClick="FurtherReadingList_MouseDoubleClick" />
+                </DockPanel>
+            </Grid>
+        </Border>
 
         <Border x:Name="ConstraintPanel" DockPanel.Dock="Top" BorderBrush="#DDD" BorderThickness="1"
                 Padding="10" Margin="0,0,0,8" Background="#FAFAFA" Visibility="Collapsed">
@@ -109,7 +175,7 @@
                          IsEnabled="False"
                          VerticalScrollBarVisibility="Auto" />
                 <TextBlock x:Name="ContextStatusText" Margin="0,8,0,0" Foreground="#666" TextWrapping="Wrap"
-                           Text="Guidance and geometric memory are on by default. Optional: Library… and/or web search before Start." />
+                           Text="Guidance and geometric memory are on by default. Add files, URLs, pasted text, memory hits, or links so the agents can read them." />
             </StackPanel>
         </Border>
 
@@ -142,10 +208,29 @@
         <TextBlock x:Name="StatusText" DockPanel.Dock="Bottom" Margin="0,0,0,8"
                    Foreground="#666" TextWrapping="Wrap" />
 
-        <Border BorderBrush="#DDD" BorderThickness="1" Background="#FAFAFA">
-            <ScrollViewer x:Name="TranscriptScroll" VerticalScrollBarVisibility="Auto" Padding="10">
-                <StackPanel x:Name="TranscriptPanel" />
-            </ScrollViewer>
-        </Border>
+        <Grid>
+            <DockPanel x:Name="PasteContextPanel" Margin="0">
+                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                    <Button x:Name="AddPasteContextButton" DockPanel.Dock="Right" Content="Add as source"
+                            Width="110" Height="26" Margin="8,0,0,0" Click="AddPasteContext_Click"
+                            ToolTip="Add the pasted Markdown as a session source the agents can read." />
+                    <TextBlock Text="Paste Markdown or extra context. Start also adds this as a session source."
+                               VerticalAlignment="Center" TextWrapping="Wrap" Foreground="#555" />
+                </DockPanel>
+                <TextBox x:Name="PasteContextBox"
+                         AcceptsReturn="True"
+                         AcceptsTab="True"
+                         TextWrapping="Wrap"
+                         VerticalScrollBarVisibility="Auto"
+                         FontFamily="Consolas"
+                         ToolTip="Paste text or Markdown from another agent, or type extra context for this research." />
+            </DockPanel>
+            <Border x:Name="TranscriptHost" BorderBrush="#DDD" BorderThickness="1" Background="#FAFAFA"
+                    Visibility="Collapsed">
+                <ScrollViewer x:Name="TranscriptScroll" VerticalScrollBarVisibility="Auto" Padding="10">
+                    <StackPanel x:Name="TranscriptPanel" />
+                </ScrollViewer>
+            </Border>
+        </Grid>
     </DockPanel>
 </Window>

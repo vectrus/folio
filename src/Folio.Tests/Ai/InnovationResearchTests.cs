@@ -323,6 +323,36 @@ public class InnovationResearchTests
         Assert.Contains("Folio skill", prompt);
     }
 
+    [Fact]
+    public void ResearchPrompt_IncludesSessionSourcesAndFurtherReading()
+    {
+        var service = new ResearchService(
+            new AppSettings(),
+            "Untitled",
+            "A planning conversation that refers to a book.",
+            guidanceContext: GlobalGuidanceDefaults.Moral,
+            skill: FolioSkillDefaults.TryGetSeed(FolioSkillDefaults.PhilosophyId),
+            sessionSourcesContext: "### Process and Reality\n\nWhitehead writes that reality is process.",
+            furtherReadingContext: "- [Notes](https://example.com/notes)");
+
+        string prompt = service.BuildPrimaryUserPrompt();
+        Assert.Contains("## Session sources", prompt);
+        Assert.Contains("Whitehead writes that reality is process.", prompt);
+        Assert.Contains("## Further reading", prompt);
+        Assert.Contains("https://example.com/notes", prompt);
+        Assert.Contains("Do not say it is missing when its contents were provided", prompt);
+    }
+
+    [Fact]
+    public void RestorePriorNotes_AllowsContinueWithoutANewOpeningRound()
+    {
+        var service = NewService(ResearchMode.Research);
+        Assert.False(service.OpeningRoundComplete);
+        service.RestorePriorNotes("# Research notes\n\nPrior findings.");
+        Assert.True(service.OpeningRoundComplete);
+        Assert.Contains("Prior findings.", service.Turns[0].Text);
+    }
+
     private static ResearchService NewService(
         ResearchMode mode,
         FolioSkill? skill = null,

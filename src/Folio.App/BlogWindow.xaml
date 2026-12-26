@@ -2,33 +2,95 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Write blog post"
-        Height="880"
-        Width="980"
+        Height="920"
+        Width="1060"
         WindowStartupLocation="CenterOwner"
-        MinHeight="600"
-        MinWidth="780"
+        MinHeight="640"
+        MinWidth="840"
         ShowInTaskbar="False">
     <DockPanel Margin="12">
         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
-            <Button x:Name="LibraryButton"
-                    DockPanel.Dock="Right"
-                    Content="Library…"
-                    Width="90" Height="28"
-                    Margin="12,0,0,0"
-                    VerticalAlignment="Top"
-                    Click="Library_Click"
-                    ToolTip="Optionally attach a local library project or files." />
-            <Button x:Name="SavedNoteButton"
-                    DockPanel.Dock="Right"
-                    Content="Saved note…"
-                    Width="100" Height="28"
-                    Margin="12,0,0,0"
-                    VerticalAlignment="Top"
-                    Click="SavedNote_Click"
-                    ToolTip="Use a saved quick note as the article idea." />
+            <WrapPanel DockPanel.Dock="Right" HorizontalAlignment="Right">
+                <Button x:Name="LibraryButton"
+                        Content="Library…"
+                        MinWidth="90" Height="28"
+                        Margin="0,0,8,4"
+                        Click="Library_Click"
+                        ToolTip="Optionally attach a local library project or files." />
+                <Button x:Name="SavedNoteButton"
+                        Content="Saved note…"
+                        MinWidth="100" Height="28"
+                        Margin="0,0,8,4"
+                        Click="SavedNote_Click"
+                        ToolTip="Use a saved quick note as the article idea." />
+                <Button x:Name="AddFileButton"
+                        Content="Add file…"
+                        MinWidth="90" Height="28"
+                        Margin="0,0,8,4"
+                        Click="AddFile_Click"
+                        ToolTip="Add a book, PDF, Word, or Markdown file so the blog agents can read it." />
+                <Button x:Name="AddUrlButton"
+                        Content="Add URL…"
+                        MinWidth="90" Height="28"
+                        Margin="0,0,8,4"
+                        Click="AddUrl_Click"
+                        ToolTip="Import a web page or YouTube transcript as a session source." />
+                <Button x:Name="AddTextButton"
+                        Content="Add text…"
+                        MinWidth="90" Height="28"
+                        Margin="0,0,8,4"
+                        Click="AddText_Click"
+                        ToolTip="Paste text or Markdown from another agent, or type extra context the blog agents should use." />
+                <Button x:Name="SearchMemoryButton"
+                        Content="Search memory…"
+                        MinWidth="120" Height="28"
+                        Margin="0,0,8,4"
+                        Click="SearchMemory_Click"
+                        ToolTip="Search geometric memory and add a stored note, book, or link." />
+                <Button x:Name="SearchLinksButton"
+                        Content="Search links…"
+                        MinWidth="110" Height="28"
+                        Margin="0,0,0,4"
+                        Click="SearchLinks_Click"
+                        ToolTip="Search the web, add pages as sources, and keep links as further reading." />
+            </WrapPanel>
             <TextBlock x:Name="HeaderText" FontWeight="SemiBold" TextWrapping="Wrap"
                        VerticalAlignment="Center" />
         </DockPanel>
+
+        <Border DockPanel.Dock="Top" BorderBrush="#DDD" BorderThickness="1" Padding="10" Margin="0,0,0,8" Background="#FAFAFA">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="12" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <DockPanel Grid.Column="0">
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4">
+                        <Button x:Name="RemoveSourceButton" DockPanel.Dock="Right" Content="Remove"
+                                Width="80" Height="24" Margin="8,0,0,0" Click="RemoveSource_Click" />
+                        <TextBlock Text="Session sources (books, files, URLs, memory, pasted text)" VerticalAlignment="Center" />
+                    </DockPanel>
+                    <CheckBox x:Name="SaveSourcesToMemoryCheck" Content="Also save added sources to memory"
+                              IsChecked="True" Margin="0,0,0,4" />
+                    <ListBox x:Name="SourceList" Height="72" SelectionMode="Extended" />
+                </DockPanel>
+                <DockPanel Grid.Column="2">
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4">
+                        <Button DockPanel.Dock="Right" Content="Add as source" Width="110" Height="24"
+                                Margin="8,0,0,0" Click="AddFurtherReadingSource_Click" />
+                        <Button x:Name="RemoveFurtherReadingButton" DockPanel.Dock="Right" Content="Remove"
+                                Width="80" Height="24" Margin="8,0,0,0" Click="RemoveFurtherReading_Click"
+                                ToolTip="Remove the selected further-reading links from this draft." />
+                        <Button DockPanel.Dock="Right" Content="Open" Width="60" Height="24"
+                                Margin="8,0,0,0" Click="OpenFurtherReading_Click" />
+                        <TextBlock Text="Further reading" VerticalAlignment="Center" />
+                    </DockPanel>
+                    <ListBox x:Name="FurtherReadingList" Height="96" SelectionMode="Extended"
+                             MouseDoubleClick="FurtherReadingList_MouseDoubleClick" />
+                </DockPanel>
+            </Grid>
+        </Border>
 
         <ScrollViewer DockPanel.Dock="Top" MaxHeight="360" VerticalScrollBarVisibility="Auto" Margin="0,0,0,8">
             <StackPanel>
@@ -132,10 +194,29 @@
         <TextBlock x:Name="StatusText" DockPanel.Dock="Bottom" Margin="0,0,0,8"
                    Foreground="#666" TextWrapping="Wrap" />
 
-        <Border BorderBrush="#DDD" BorderThickness="1" Background="#FAFAFA">
-            <ScrollViewer x:Name="TranscriptScroll" VerticalScrollBarVisibility="Auto" Padding="10">
-                <StackPanel x:Name="TranscriptPanel" />
-            </ScrollViewer>
-        </Border>
+        <Grid>
+            <DockPanel x:Name="PasteContextPanel" Margin="0">
+                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                    <Button x:Name="AddPasteContextButton" DockPanel.Dock="Right" Content="Add as source"
+                            Width="110" Height="26" Margin="8,0,0,0" Click="AddPasteContext_Click"
+                            ToolTip="Add the pasted Markdown as a session source the agents can read." />
+                    <TextBlock Text="Paste Markdown or extra context. Start also adds this as a session source."
+                               VerticalAlignment="Center" TextWrapping="Wrap" Foreground="#555" />
+                </DockPanel>
+                <TextBox x:Name="PasteContextBox"
+                         AcceptsReturn="True"
+                         AcceptsTab="True"
+                         TextWrapping="Wrap"
+                         VerticalScrollBarVisibility="Auto"
+                         FontFamily="Consolas"
+                         ToolTip="Paste text or Markdown from another agent, or type extra context for this draft." />
+            </DockPanel>
+            <Border x:Name="TranscriptHost" BorderBrush="#DDD" BorderThickness="1" Background="#FAFAFA"
+                    Visibility="Collapsed">
+                <ScrollViewer x:Name="TranscriptScroll" VerticalScrollBarVisibility="Auto" Padding="10">
+                    <StackPanel x:Name="TranscriptPanel" />
+                </ScrollViewer>
+            </Border>
+        </Grid>
     </DockPanel>
 </Window>

@@ -25,6 +25,9 @@ public partial class ResearchWindow : Window
     private bool _skillReady;
     private readonly ResearchMode _mode;
     private readonly List<string> _sourceItemIds = new();
+    private readonly SessionSourceBag _sources = new();
+    private string _priorNotes = string.Empty;
+    private string? _continueNotesItemId;
     private bool _uiReady;
     private bool _suppressPairEvents;
 
@@ -59,6 +62,7 @@ public partial class ResearchWindow : Window
         InitWebProviderCombo();
         InitModelPairCombos();
         RefreshHeader();
+        RefreshSourceUi();
         ResolveSkillPreview();
 
         var settings = AppSettings.Load();
@@ -74,6 +78,31 @@ public partial class ResearchWindow : Window
         }
 
         WebSearch_Changed(this, new RoutedEventArgs());
+        RefreshPasteUi();
+        TryAttachOpenedLibraryDocument();
+    }
+
+    public void TryAttachOpenedLibraryDocument()
+    {
+        if (_session is not null)
+        {
+            return;
+        }
+
+        try
+        {
+            var load = ResearchDossierStore.TryLoadForOpenDocument(LibraryStore.FromSettings(), _documentTitle);
+            if (load is null)
+            {
+                return;
+            }
+
+            PrefillContinue(load);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = ex.Message;
+        }
     }
 
     public void PrefillAttachedNotes(string? notes, IReadOnlyList<string>? sourceItemIds = null)
@@ -130,6 +159,35 @@ public partial class ResearchWindow : Window
         _derivedFromItemIds = itemIds is null
             ? Array.Empty<string>()
             : itemIds.Where(id => !string.IsNullOrWhiteSpace(id)).ToList();
+    }
+
+    public void PrefillContinue(ResearchDossierLoad load)
+    {
+        ArgumentNullException.ThrowIfNull(load);
+        _documentTitle = load.DocumentTitle;
+        _documentMarkdown = load.DocumentMarkdown;
+        _priorNotes = load.PriorNotes ?? string.Empty;
+        _continueNotesItemId = load.Dossier.NotesItemId;
+        PrefillLibraryAttach(load.Dossier.ProjectId, load.Dossier.SourceItemIds);
+        PrefillDerivedFrom(load.Dossier.SourceItemIds);
+        PrefillAttachedNotes(_priorNotes, load.Dossier.SourceItemIds);
+        AttachedNotesPanel.Visibility = string.IsNullOrWhiteSpace(_priorNotes)
+            ? AttachedNotesPanel.Visibility
+            : Visibility.Visible;
+        foreach (var source in load.Sources)
+        {
+            _sources.TryAdd(source);
+        }
+
+        _sources.AddFurtherReading(load.FurtherReading);
+        SearchQueriesBox.Text = _documentTitle;
+        RefreshHeader();
+        RefreshSourceUi();
+        ResolveSkillPreview();
+        StatusText.Text = string.IsNullOrWhiteSpace(_priorNotes)
+            ? "Saved sources restored. Start a round to continue this research."
+            : "Prior research restored with its files. Ask a follow-up to continue, or expand with a new round. Save updates the existing notes.";
+        TryRestoreContinuedSession();
     }
 
     private void InitWebProviderCombo()
@@ -232,6 +290,144 @@ public partial class ResearchWindow : Window
         UpdateContextStatus();
     }
 
+    private void Continue_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy || _session is not null)
+        {
+            MessageBox.Show(this, "Continue a saved research session before a new round starts.",
+                "Folio", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        try
+        {
+            var current = ResearchDossierStore.TryLoadForOpenDocument(LibraryStore.FromSettings(), _documentTitle);
+            if (current is not null)
+            {
+                PrefillContinue(current);
+                return;
+            }
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = ex.Message;
+        }
+
+        var dialog = new ContinueResearchDialog(_documentTitle) { Owner = this };
+        if (dialog.ShowDialog() != true || dialog.SelectedLoad is null)
+        {
+            return;
+        }
+
+        PrefillContinue(dialog.SelectedLoad);
+    }
+
+    private void TryRestoreContinuedSession()
+    {
+        if (string.IsNullOrWhiteSpace(_priorNotes) || _session is not null)
+        {
+            return;
+        }
+
+        try
+        {
+            var settings = AppSettings.Load();
+            int budget = Math.Max(2_000, settings.ClampMaxInputCharacters() / 3);
+            var assist = SessionAssistContext.Build(
+                settings,
+                _documentMarkdown,
+                _sources.CombinedSearchText(_documentTitle, _documentMarkdown),
+                _attachLibrary,
+                _attachProjectId,
+                _attachItemIds,
+                MemoryCheck.IsChecked == true,
+                GuidanceCheck.IsChecked == true,
+                webSearchEnabled: false);
+            _session = new ResearchService(
+                settings,
+                _documentTitle,
+                _documentMarkdown,
+                libraryContext: assist.LibraryMarkdown,
+                webSearchContext: null,
+                memoryContext: assist.MemoryMarkdown,
+                guidanceContext: assist.GuidanceMarkdown,
+                skill: _skill,
+                mode: _mode,
+                attachedNotes: _priorNotes,
+                sourceItemIds: CombinedSourceIds(),
+                pair: SelectedPair(),
+                sessionSourcesContext: _sources.FormatSourcesMarkdown(budget),
+                furtherReadingContext: _sources.FormatFurtherReadingMarkdown());
+            _session.RestorePriorNotes(_priorNotes);
+            TranscriptPanel.Children.Clear();
+            foreach (var turn in _session.Turns)
+            {
+                AppendTurn(turn);
+            }
+
+            UserInput.IsEnabled = true;
+            AskBothButton.IsEnabled = true;
+            AskAButton.IsEnabled = true;
+            AskBButton.IsEnabled = true;
+            NotesButton.IsEnabled = true;
+            SaveLibraryButton.IsEnabled = true;
+            StartButton.Content = "Expand " + ResearchModeInfo.DisplayName(_mode).ToLowerInvariant() + " round";
+            ContinueButton.IsEnabled = false;
+            RefreshPasteUi();
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = ex.Message;
+        }
+    }
+
+    private void PersistSourcesToAttachedProject()
+    {
+        if (!_attachLibrary || string.IsNullOrWhiteSpace(_attachProjectId))
+        {
+            return;
+        }
+
+        try
+        {
+            var store = LibraryStore.FromSettings();
+            var project = store.GetProject(_attachProjectId);
+            if (project is null)
+            {
+                return;
+            }
+
+            foreach (var source in _sources.Sources)
+            {
+                if (!string.IsNullOrWhiteSpace(source.LibraryItemId) &&
+                    string.Equals(source.LibraryProjectId, _attachProjectId, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                string? hint = source.Hint ?? source.Url;
+                var existing = project.Items.FirstOrDefault(i =>
+                    !string.IsNullOrWhiteSpace(hint) &&
+                    string.Equals(i.SourceHint, hint, StringComparison.OrdinalIgnoreCase));
+                string itemId = existing?.Id ?? store.AddMarkdownItem(
+                    _attachProjectId,
+                    source.Title,
+                    source.Markdown,
+                    LibraryItemKind.Source,
+                    sourceHint: hint,
+                    createdBy: LibraryCreatedBy.Research).Id;
+                if (!_sourceItemIds.Contains(itemId, StringComparer.OrdinalIgnoreCase))
+                {
+                    _sourceItemIds.Add(itemId);
+                }
+            }
+        }
+        catch
+        {
+            // Session attach still works if the project copy fails.
+        }
+    }
+
     private void Library_Click(object sender, RoutedEventArgs e)
     {
         if (_busy || _session is not null)
@@ -304,6 +500,16 @@ public partial class ResearchWindow : Window
                 : "Library: whole project");
         }
 
+        if (_sources.Sources.Count > 0)
+        {
+            parts.Add($"Sources: {_sources.Sources.Count}");
+        }
+
+        if (_sources.FurtherReading.Count > 0)
+        {
+            parts.Add($"Further reading: {_sources.FurtherReading.Count}");
+        }
+
         if (WebSearchCheck.IsChecked == true)
         {
             parts.Add($"Web: {WebProviderCombo.SelectedItem}");
@@ -312,52 +518,278 @@ public partial class ResearchWindow : Window
         ContextStatusText.Text = string.Join(" · ", parts);
     }
 
-    private void AddUrl_Click(object sender, RoutedEventArgs e)
+    private async void AddFile_Click(object sender, RoutedEventArgs e)
     {
         if (_busy)
         {
             return;
         }
 
-        if (_session is not null)
+        var added = await SessionSourceIngest.PickFilesAsync(this, SaveSourcesToMemoryCheck.IsChecked == true);
+        AddSources(added, added.Count == 0 ? null : $"Added {added.Count} file(s) as session sources.");
+    }
+
+    private async void AddUrl_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy)
         {
-            MessageBox.Show(
-                this,
-                "A research round is already in progress. Close and open Research again on a tab that includes the URL, or use File → Import → Import from URL… then Research that tab.",
-                "Folio",
-                MessageBoxButton.OK,
-                MessageBoxImage.Information);
             return;
         }
 
-        var dialog = new ImportUrlDialog
+        var added = await SessionSourceIngest.PickUrlAsync(this, SaveSourcesToMemoryCheck.IsChecked == true);
+        if (added is null)
+        {
+            return;
+        }
+
+        AddSources(new[] { added }, "URL added as a session source. The agents can read it.");
+    }
+
+    private void AddText_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy)
+        {
+            return;
+        }
+
+        var added = SessionSourceIngest.PickText(this, SaveSourcesToMemoryCheck.IsChecked == true);
+        if (added is null)
+        {
+            return;
+        }
+
+        AddSources(new[] { added }, "Pasted text added as a session source. The agents can read it.");
+    }
+
+    private void AddPasteContext_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy || _session is not null)
+        {
+            return;
+        }
+
+        if (!ConsumePasteContext())
+        {
+            StatusText.Text = "Paste some Markdown or extra context first.";
+        }
+    }
+
+    private bool ConsumePasteContext()
+    {
+        string markdown = (PasteContextBox.Text ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(markdown))
+        {
+            return false;
+        }
+
+        var added = SessionSourceIngest.FromPastedText(null, markdown, SaveSourcesToMemoryCheck.IsChecked == true);
+        if (added is null)
+        {
+            return false;
+        }
+
+        AddSources(new[] { added }, "Pasted Markdown added as a session source. The agents can read it.");
+        PasteContextBox.Clear();
+        return true;
+    }
+
+    private void RefreshPasteUi()
+    {
+        bool showPaste = _session is null;
+        PasteContextPanel.Visibility = showPaste ? Visibility.Visible : Visibility.Collapsed;
+        TranscriptHost.Visibility = showPaste ? Visibility.Collapsed : Visibility.Visible;
+        PasteContextBox.IsEnabled = showPaste && !_busy;
+        AddPasteContextButton.IsEnabled = showPaste && !_busy;
+    }
+
+    private void SearchMemory_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy)
+        {
+            return;
+        }
+
+        var dialog = new MemorySearchDialog(_documentTitle, pickForSession: true) { Owner = this };
+        if (dialog.ShowDialog() != true || dialog.SelectedSources.Count == 0)
+        {
+            return;
+        }
+
+        AddSources(dialog.SelectedSources, $"Added {dialog.SelectedSources.Count} memory item(s) to this session.");
+    }
+
+    private void SearchLinks_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy)
+        {
+            return;
+        }
+
+        var dialog = new LinkSearchDialog(
+            string.IsNullOrWhiteSpace(SearchQueriesBox.Text) ? _documentTitle : SearchQueriesBox.Text,
+            SaveSourcesToMemoryCheck.IsChecked == true)
         {
             Owner = this,
         };
-
-        if (dialog.ShowDialog() != true || string.IsNullOrWhiteSpace(dialog.ResultMarkdown))
+        if (dialog.ShowDialog() != true)
         {
             return;
         }
 
-        string imported = dialog.ResultMarkdown!;
-        if (string.IsNullOrWhiteSpace(_documentMarkdown))
+        _sources.AddFurtherReading(dialog.FurtherReading);
+        AddSources(dialog.AddedSources, dialog.AddedSources.Count > 0
+            ? $"Added {dialog.AddedSources.Count} link source(s) and further-reading links."
+            : "Further-reading links added.");
+    }
+
+    private void RemoveSource_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy)
         {
-            _documentMarkdown = imported;
-        }
-        else
-        {
-            _documentMarkdown = _documentMarkdown.TrimEnd() + "\n\n---\n\n" + imported.TrimStart();
+            return;
         }
 
-        if (!string.IsNullOrWhiteSpace(dialog.ResultDisplayName))
+        var selected = SessionWindowSupport.SelectedSources(SourceList);
+        if (selected.Count == 0)
         {
-            _documentTitle = $"{_documentTitle} + URL";
+            StatusText.Text = "Select one or more session sources to remove.";
+            return;
         }
 
-        RefreshHeader();
-        ResolveSkillPreview();
-        StatusText.Text = "URL content added to the research document. Start research when ready.";
+        foreach (var source in selected)
+        {
+            _sources.Remove(source.Id);
+        }
+
+        RefreshSourceUi();
+        PushSourcesToSession();
+        RecordSessionRemoval(
+            "Removed session source(s): " + string.Join("; ", selected.Select(s => s.Title)) +
+            ". Do not use them in later answers or notes.");
+        if (_session is null)
+        {
+            ResolveSkillPreview();
+        }
+
+        StatusText.Text = selected.Count == 1
+            ? "Session source removed. Later answers and notes will not use it."
+            : $"{selected.Count} session sources removed. Later answers and notes will not use them.";
+    }
+
+    private void RemoveFurtherReading_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy)
+        {
+            return;
+        }
+
+        var selected = SessionWindowSupport.SelectedFurtherReading(FurtherReadingList);
+        if (selected.Count == 0)
+        {
+            StatusText.Text = "Select one or more further-reading links to remove.";
+            return;
+        }
+
+        foreach (var hit in selected)
+        {
+            _sources.RemoveFurtherReading(hit.Url);
+        }
+
+        RefreshSourceUi();
+        PushSourcesToSession();
+        RecordSessionRemoval(
+            "Removed further reading: " + string.Join("; ", selected.Select(h => h.Url)) +
+            ". Do not cite these links in later answers or notes.");
+        StatusText.Text = selected.Count == 1
+            ? "Further-reading link removed. Later answers and notes will not use it."
+            : $"{selected.Count} further-reading links removed. Later answers and notes will not use them.";
+    }
+
+    private void RecordSessionRemoval(string message)
+    {
+        if (_session is null || string.IsNullOrWhiteSpace(message))
+        {
+            return;
+        }
+
+        _session.AddUserTurn(message);
+        AppendTurn(_session.Turns[^1]);
+    }
+
+    private void OpenFurtherReading_Click(object sender, RoutedEventArgs e) =>
+        SessionWindowSupport.OpenFurtherReading(this, FurtherReadingList);
+
+    private void FurtherReadingList_MouseDoubleClick(object sender, System.Windows.Input.MouseButtonEventArgs e) =>
+        SessionWindowSupport.OpenFurtherReading(this, FurtherReadingList);
+
+    private async void AddFurtherReadingSource_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy)
+        {
+            return;
+        }
+
+        var source = await SessionWindowSupport.AddFurtherReadingAsSourceAsync(
+            this,
+            FurtherReadingList,
+            SaveSourcesToMemoryCheck.IsChecked == true);
+        if (source is not null)
+        {
+            AddSources(new[] { source }, "Further-reading page added as a session source.");
+        }
+    }
+
+    private void AddSources(IEnumerable<SessionSource> sources, string? status)
+    {
+        int added = 0;
+        foreach (var source in sources)
+        {
+            if (_sources.TryAdd(source))
+            {
+                added++;
+                if (!string.IsNullOrWhiteSpace(source.LibraryItemId) &&
+                    !_sourceItemIds.Contains(source.LibraryItemId, StringComparer.OrdinalIgnoreCase))
+                {
+                    _sourceItemIds.Add(source.LibraryItemId);
+                }
+            }
+        }
+
+        RefreshSourceUi();
+        PersistSourcesToAttachedProject();
+        PushSourcesToSession();
+        if (_session is null)
+        {
+            ResolveSkillPreview();
+        }
+
+        if (!string.IsNullOrWhiteSpace(status))
+        {
+            StatusText.Text = added == 0 && sources.Any()
+                ? "Those sources were already attached."
+                : status;
+        }
+    }
+
+    private void RefreshSourceUi()
+    {
+        SessionWindowSupport.RefreshSourceList(SourceList, _sources);
+        SessionWindowSupport.RefreshFurtherReadingList(FurtherReadingList, _sources);
+        UpdateContextStatus();
+    }
+
+    private void PushSourcesToSession()
+    {
+        if (_session is null)
+        {
+            return;
+        }
+
+        var settings = AppSettings.Load();
+        int budget = Math.Max(2_000, settings.ClampMaxInputCharacters() / 3);
+        _session.UpdateAssistContext(
+            sessionSourcesContext: _sources.FormatSourcesMarkdown(budget),
+            furtherReadingContext: _sources.FormatFurtherReadingMarkdown());
     }
 
     private IReadOnlyList<string> MemoryTerms()
@@ -367,7 +799,7 @@ public partial class ResearchWindow : Window
             return Array.Empty<string>();
         }
 
-        return FolioSkillRouter.CollectMemoryTerms(_documentTitle + "\n\n" + _documentMarkdown);
+        return FolioSkillRouter.CollectMemoryTerms(_sources.CombinedSearchText(_documentTitle, _documentMarkdown));
     }
 
     private void ResolveSkillPreview()
@@ -375,7 +807,10 @@ public partial class ResearchWindow : Window
         try
         {
             var service = new FolioSkillService(AppSettings.Load());
-            var route = service.Preview(_documentTitle, _documentMarkdown, MemoryTerms());
+            var route = service.Preview(
+                _documentTitle,
+                _sources.CombinedSearchText(_documentTitle, _documentMarkdown),
+                MemoryTerms());
             if (route.StrongMatch && route.MatchedSkill is not null)
             {
                 _skill = FolioSkillGuard.Apply(route.MatchedSkill).Skill;
@@ -410,7 +845,7 @@ public partial class ResearchWindow : Window
         var dialog = new FolioSkillWindow(
             service,
             _documentTitle,
-            _documentMarkdown,
+            _sources.CombinedSearchText(_documentTitle, _documentMarkdown),
             _skill,
             allowGenerate: true,
             extraTerms: MemoryTerms())
@@ -438,7 +873,7 @@ public partial class ResearchWindow : Window
         var service = new FolioSkillService(settings);
         _skill = await service.EnsureSkillAsync(
             _documentTitle,
-            _documentMarkdown,
+            _sources.CombinedSearchText(_documentTitle, _documentMarkdown),
             extraTerms: MemoryTerms(),
             cancellationToken: cancellationToken,
             writer: SelectedPair().Primary);
@@ -518,6 +953,10 @@ public partial class ResearchWindow : Window
         {
             string brief = (ConstraintBriefBox.Text ?? string.Empty).Trim();
             string attached = (AttachedNotesBox.Text ?? string.Empty).Trim();
+            if (string.IsNullOrWhiteSpace(attached))
+            {
+                attached = _priorNotes;
+            }
             string? refuse = ResearchService.RefuseIfCannotStart(_mode, _documentMarkdown, brief);
             if (refuse is not null)
             {
@@ -526,11 +965,14 @@ public partial class ResearchWindow : Window
                 return;
             }
 
+            ConsumePasteContext();
+
             if (!await EnsureSkillBeforeRoundAsync(settings, _cts.Token))
             {
                 return;
             }
 
+            int sourceBudget = Math.Max(2_000, settings.ClampMaxInputCharacters() / 3);
             var packed = await RoundContextBuilder.BuildAsync(
                 settings,
                 _documentTitle,
@@ -546,7 +988,17 @@ public partial class ResearchWindow : Window
                     ? webProviderKind
                     : WebSearchProviderKind.Both,
                 _cts.Token,
-                onStatus: status => StatusText.Text = status);
+                memoryQueryText: _sources.CombinedSearchText(_documentTitle, _documentMarkdown),
+                onStatus: status => StatusText.Text = status,
+                sessionSourcesMarkdown: _sources.FormatSourcesMarkdown(sourceBudget),
+                furtherReadingMarkdown: _sources.FormatFurtherReadingMarkdown());
+            if (packed.WebHits is { Count: > 0 })
+            {
+                _sources.AddFurtherReading(packed.WebHits);
+                packed = packed with { FurtherReadingMarkdown = _sources.FormatFurtherReadingMarkdown() };
+            }
+
+            RefreshSourceUi();
             bool memoryEmpty = MemoryCheck.IsChecked != true || string.IsNullOrWhiteSpace(packed.MemoryMarkdown);
             _session = new ResearchService(
                 settings,
@@ -562,7 +1014,9 @@ public partial class ResearchWindow : Window
                 attached,
                 memoryEmpty,
                 CombinedSourceIds(),
-                pair: pair);
+                pair: pair,
+                sessionSourcesContext: packed.SessionSourcesMarkdown,
+                furtherReadingContext: packed.FurtherReadingMarkdown);
 
             StatusText.Text = packed.StatusSummary + " Model A researching…";
             AppendTurn(await _session.RunPrimaryResearchAsync(_cts.Token));
@@ -571,6 +1025,7 @@ public partial class ResearchWindow : Window
             AppendTurn(await _session.RunVerificationPassAsync(_cts.Token));
 
             StatusText.Text = $"{ResearchModeInfo.DisplayName(_mode)} round done. Ask follow-ups below.";
+            RefreshPasteUi();
             UserInput.IsEnabled = true;
             AskBothButton.IsEnabled = true;
             AskAButton.IsEnabled = true;
@@ -629,6 +1084,18 @@ public partial class ResearchWindow : Window
             _session.AddUserTurn(message);
             AppendTurn(_session.Turns[^1]);
             UserInput.Clear();
+
+            if (MemoryCheck.IsChecked == true)
+            {
+                string memory = SessionWindowSupport.RefreshMemoryMarkdown(
+                    AppSettings.Load(),
+                    _sources.CombinedSearchText(_documentTitle, _documentMarkdown) + "\n\n" + message,
+                    message,
+                    includeMemory: true);
+                _session.UpdateAssistContext(memoryContext: memory);
+            }
+
+            PushSourcesToSession();
 
             if (askA)
             {
@@ -768,6 +1235,37 @@ public partial class ResearchWindow : Window
             return;
         }
 
+        if (!string.IsNullOrWhiteSpace(_attachProjectId) &&
+            !string.IsNullOrWhiteSpace(_continueNotesItemId))
+        {
+            try
+            {
+                var store = LibraryStore.FromSettings();
+                var dossier = ResearchDossierStore.Save(
+                    store,
+                    _attachProjectId,
+                    _documentTitle,
+                    _documentMarkdown,
+                    _session.BuildNotesMarkdown(),
+                    _sources.Sources,
+                    _sources.FurtherReading,
+                    ResearchModeInfo.DisplayName(_mode),
+                    notesItemId: _continueNotesItemId);
+                _continueNotesItemId = dossier.NotesItemId;
+                PersistSourcesToAttachedProject();
+                var project = store.GetProject(_attachProjectId);
+                StatusText.Text =
+                    $"Updated the existing research notes in \"{project?.Name ?? "the saved project"}\": original document, used files, notes, and links.";
+            }
+            catch (Exception ex)
+            {
+                StatusText.Text = ex.Message;
+                MessageBox.Show(this, ex.Message, "Folio", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+
+            return;
+        }
+
         var dialog = new SaveToLibraryDialog(
             $"{ResearchModeInfo.DisplayName(_mode)}: {_documentTitle}",
             _session.BuildNotesMarkdown(),
@@ -779,9 +1277,34 @@ public partial class ResearchWindow : Window
             Owner = this,
         };
 
-        if (dialog.ShowDialog() == true)
+        if (dialog.ShowDialog() == true && dialog.SavedItem is not null &&
+            !string.IsNullOrWhiteSpace(dialog.SavedProjectId))
         {
-            StatusText.Text = $"Saved to library project \"{dialog.SavedProjectName}\".";
+            try
+            {
+                var store = LibraryStore.FromSettings();
+                var dossier = ResearchDossierStore.Save(
+                    store,
+                    dialog.SavedProjectId,
+                    _documentTitle,
+                    _documentMarkdown,
+                    _session.BuildNotesMarkdown(),
+                    _sources.Sources,
+                    _sources.FurtherReading,
+                    ResearchModeInfo.DisplayName(_mode),
+                    notesItemId: dialog.SavedItem.Id);
+                _continueNotesItemId = dossier.NotesItemId;
+                _attachLibrary = true;
+                _attachProjectId = dialog.SavedProjectId;
+                PersistSourcesToAttachedProject();
+
+                StatusText.Text =
+                    $"Saved research dossier to \"{dialog.SavedProjectName}\": original document, used files, notes, and links.";
+            }
+            catch (Exception ex)
+            {
+                StatusText.Text = $"Notes saved, but the dossier could not keep every file together: {ex.Message}";
+            }
         }
     }
 
@@ -802,8 +1325,16 @@ public partial class ResearchWindow : Window
         StartButton.IsEnabled = !busy && (_session is not null || AppSettings.Load().CanUsePair(SelectedPair()));
         PrimaryModelCombo.IsEnabled = !busy && _session is null;
         PartnerModelCombo.IsEnabled = !busy && _session is null;
+        ContinueButton.IsEnabled = !busy && _session is null;
         LibraryButton.IsEnabled = !busy && _session is null;
-        AddUrlButton.IsEnabled = !busy && _session is null;
+        AddFileButton.IsEnabled = !busy;
+        AddUrlButton.IsEnabled = !busy;
+        AddTextButton.IsEnabled = !busy;
+        SearchMemoryButton.IsEnabled = !busy;
+        SearchLinksButton.IsEnabled = !busy;
+        RemoveSourceButton.IsEnabled = !busy;
+        RemoveFurtherReadingButton.IsEnabled = !busy;
+        SaveSourcesToMemoryCheck.IsEnabled = !busy;
         SkillButton.IsEnabled = !busy && _session is null;
         GuidanceCheck.IsEnabled = !busy && _session is null;
         MemoryCheck.IsEnabled = !busy && _session is null;
@@ -816,6 +1347,7 @@ public partial class ResearchWindow : Window
         NotesButton.IsEnabled = !busy && _session is not null && _session.OpeningRoundComplete;
         SaveLibraryButton.IsEnabled = !busy && _session is not null && _session.OpeningRoundComplete;
         UserInput.IsEnabled = !busy && _session is not null;
+        RefreshPasteUi();
         ConstraintBriefBox.IsEnabled = !busy && _session is null;
         AttachedNotesBox.IsEnabled = !busy && _session is null;
         AttachNotesButton.IsEnabled = !busy && _session is null;

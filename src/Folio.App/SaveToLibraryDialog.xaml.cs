@@ -14,6 +14,7 @@ public partial class SaveToLibraryDialog : Window
 
     public LibraryItem? SavedItem { get; private set; }
     public string? SavedProjectName { get; private set; }
+    public string? SavedProjectId { get; private set; }
 
     public SaveToLibraryDialog(
         string title,
@@ -124,7 +125,7 @@ public partial class SaveToLibraryDialog : Window
         }
 
         var kind = KindCombo.SelectedItem is LibraryItemKind k ? k : LibraryItemKind.Other;
-        SavedItem = _store.AddMarkdownItem(
+        var stored = _store.AddMarkdownItemDetailed(
             project.Id,
             TitleBox.Text,
             _markdown,
@@ -132,7 +133,16 @@ public partial class SaveToLibraryDialog : Window
             sourceHint: _sourceHint,
             derivedFromItemIds: _derivedFromItemIds,
             createdBy: _createdBy ?? LibraryCreatedBy.User);
+        SavedItem = stored.Item;
         SavedProjectName = project.Name;
+        SavedProjectId = project.Id;
+        if (stored.Reused)
+        {
+            StatusText.Text = stored.Linked
+                ? "This information is already in the library. Folio linked the existing copy."
+                : "This information is already in the project. Folio reused the stored copy.";
+        }
+
         DialogResult = true;
         Close();
     }

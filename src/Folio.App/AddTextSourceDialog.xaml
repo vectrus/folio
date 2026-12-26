@@ -1,0 +1,59 @@
+<Window x:Class="Folio.App.AddTextSourceDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Add text or Markdown"
+        Height="560"
+        Width="720"
+        WindowStartupLocation="CenterOwner"
+        MinHeight="420"
+        MinWidth="560"
+        ShowInTaskbar="False">
+    <DockPanel Margin="16">
+        <TextBlock DockPanel.Dock="Top"
+                   Text="Paste notes, a briefing, or Markdown from another agent. The research or blog agents can read it as a session source."
+                   TextWrapping="Wrap" Margin="0,0,0,12" Foreground="#555" />
+
+        <TextBlock DockPanel.Dock="Top" Text="Title" Margin="0,0,0,4" />
+        <TextBox x:Name="TitleBox"
+                 DockPanel.Dock="Top"
+                 Height="28"
+                 VerticalContentAlignment="Center"
+                 Margin="0,0,0,10"
+                 ToolTip="Optional. If empty, Folio uses the first line of the pasted text." />
+
+        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4">
+            <Button x:Name="PasteClipboardButton"
+                    DockPanel.Dock="Right"
+                    Content="Paste from clipboard"
+                    MinWidth="150" Height="26"
+                    Margin="8,0,0,0"
+                    Click="PasteClipboard_Click" />
+            <TextBlock Text="Text or Markdown" VerticalAlignment="Center" />
+        </DockPanel>
+
+        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+            <Button x:Name="AddButton"
+                    Content="Add as source"
+                    Width="120" Height="30" Margin="0,0,8,0"
+                    IsDefault="True" Click="Add_Click" />
+            <Button Content="Cancel"
+                    Width="100" Height="30"
+                    IsCancel="True" Click="Cancel_Click" />
+        </StackPanel>
+
+        <TextBlock x:Name="StatusText"
+                   DockPanel.Dock="Bottom"
+                   Foreground="#666"
+                   TextWrapping="Wrap"
+                   Margin="0,8,0,0" />
+
+        <TextBox x:Name="BodyBox"
+                 AcceptsReturn="True"
+                 AcceptsTab="True"
+                 TextWrapping="Wrap"
+                 VerticalScrollBarVisibility="Auto"
+                 HorizontalScrollBarVisibility="Auto"
+                 FontFamily="Consolas"
+                 ToolTip="Paste the text or Markdown the agents should use." />
+    </DockPanel>
+</Window>

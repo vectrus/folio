@@ -538,6 +538,26 @@ public partial class MainWindow : Window
         OpenResearchMode(view, ResearchMode.Research);
     }
 
+    private void ContinueResearchMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        var picker = new ContinueResearchDialog { Owner = this };
+        if (picker.ShowDialog() != true || picker.SelectedLoad is null)
+        {
+            return;
+        }
+
+        var load = picker.SelectedLoad;
+        var dialog = new ResearchWindow(
+            load.DocumentTitle,
+            load.DocumentMarkdown,
+            notesMarkdown => OpenUntitledWithText(notesMarkdown))
+        {
+            Owner = this,
+        };
+        dialog.PrefillContinue(load);
+        dialog.ShowDialog();
+    }
+
     private void GapMapMenuItem_Click(object sender, RoutedEventArgs e) =>
         OpenSelectedResearchMode(ResearchMode.GapMap);
 

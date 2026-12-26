@@ -206,6 +206,35 @@ public class RoundContextBuilderTests
     }
 
     [Fact]
+    public async Task BuildAsync_SessionSourcesAndFurtherReading_ArePacked()
+    {
+        using var temp = TempLibrary.Create();
+        var settings = new AppSettings { MaxInputCharacters = 50_000 };
+
+        var packed = await RoundContextBuilder.BuildAsync(
+            settings,
+            "Title",
+            "Document body.",
+            attachLibrary: false,
+            attachProjectId: null,
+            attachItemIds: null,
+            includeMemory: false,
+            includeGuidance: false,
+            webSearchEnabled: false,
+            webSearchQueriesText: null,
+            webSearchProviderKind: WebSearchProviderKind.Both,
+            CancellationToken.None,
+            libraryStore: temp.Store,
+            sessionSourcesMarkdown: "### Process and Reality\n\nWhitehead text.",
+            furtherReadingMarkdown: "- [Notes](https://example.com/notes)");
+
+        Assert.Contains("Whitehead text", packed.SessionSourcesMarkdown);
+        Assert.Contains("https://example.com/notes", packed.FurtherReadingMarkdown);
+        Assert.Contains("Session sources attached", packed.StatusSummary);
+        Assert.Contains("Further reading attached", packed.StatusSummary);
+    }
+
+    [Fact]
     public async Task BuildAsync_PackDocumentMarkdownOverride_IsPackedInsteadOfDocumentMarkdown()
     {
         using var temp = TempLibrary.Create();

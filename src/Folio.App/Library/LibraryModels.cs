@@ -17,6 +17,10 @@ public enum LibraryItemKind
 public sealed class LibraryIndex
 {
     public int SchemaVersion { get; set; } = 1;
+
+    /// <summary>1 after existing duplicate copies have been collapsed into links.</summary>
+    public int DedupVersion { get; set; }
+
     public List<string> ProjectIds { get; set; } = new();
 }
 
@@ -79,6 +83,63 @@ public sealed class LibraryItem
 
     public int CharCount { get; set; }
 
+    /// <summary>
+    /// <c>human</c> for a reading copy, <c>ai</c> for a research pack. Empty means the original file.
+    /// </summary>
+    public string? Audience { get; set; }
+
+    /// <summary>The matching human or AI companion item, if Folio made one.</summary>
+    public string? PairItemId { get; set; }
+
+    /// <summary>SHA-256 of the normalized Markdown body.</summary>
+    public string? ContentHash { get; set; }
+
+    /// <summary>When set, this item is an internal link. The body lives on the canonical item.</summary>
+    public string? LinkedProjectId { get; set; }
+
+    /// <summary>Canonical item id this link points at.</summary>
+    public string? LinkedItemId { get; set; }
+
     [JsonIgnore]
-    public string DisplayLabel => $"{Title} ({Kind})";
+    public bool IsLink =>
+        !string.IsNullOrWhiteSpace(LinkedProjectId) &&
+        !string.IsNullOrWhiteSpace(LinkedItemId);
+
+    /// <summary>Generated human reading copy or AI research pack of another item.</summary>
+    [JsonIgnore]
+    public bool IsCompanionCopy =>
+        string.Equals(Audience, LibraryAudience.Human, StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(Audience, LibraryAudience.Ai, StringComparison.OrdinalIgnoreCase);
+
+    [JsonIgnore]
+    public string DisplayLabel
+    {
+        get
+        {
+            string suffix = IsLink ? ", linked" : string.Empty;
+            if (string.Equals(Audience, LibraryAudience.Human, StringComparison.OrdinalIgnoreCase))
+            {
+                return $"{Title} ({Kind}, human{suffix})";
+            }
+
+            if (string.Equals(Audience, LibraryAudience.Ai, StringComparison.OrdinalIgnoreCase))
+            {
+                return $"{Title} ({Kind}, AI{suffix})";
+            }
+
+            return $"{Title} ({Kind}{suffix})";
+        }
+    }
+}
+
+public sealed record LibraryAddResult(
+    LibraryItem Item,
+    string ProjectId,
+    bool Reused,
+    bool Linked);
+
+public static class LibraryAudience
+{
+    public const string Human = "human";
+    public const string Ai = "ai";
 }

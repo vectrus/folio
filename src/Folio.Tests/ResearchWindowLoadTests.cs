@@ -51,6 +51,16 @@ public class ResearchWindowLoadTests
     }
 
     [Fact]
+    public void ContinueResearchDialog_OpensWithoutNullReference()
+    {
+        RunSta(() =>
+        {
+            var window = new ContinueResearchDialog();
+            window.Close();
+        });
+    }
+
+    [Fact]
     public void BlogWindow_OpensWithoutCallingAModel()
     {
         RunSta(() =>

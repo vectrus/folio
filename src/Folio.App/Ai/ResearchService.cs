@@ -16,15 +16,17 @@ public sealed class ResearchService
     private readonly AppSettings _settings;
     private readonly string _documentTitle;
     private readonly string _documentMarkdown;
-    private readonly string _libraryContext;
-    private readonly string _webSearchContext;
-    private readonly string _memoryContext;
+    private string _libraryContext;
+    private string _webSearchContext;
+    private string _memoryContext;
     private readonly string _guidanceContext;
+    private string _sessionSourcesContext;
+    private string _furtherReadingContext;
     private readonly FolioSkill? _skill;
     private readonly ResearchMode _mode;
     private readonly string _constraintBrief;
     private readonly string _attachedNotes;
-    private readonly bool _memoryWasEmpty;
+    private bool _memoryWasEmpty;
     private readonly IReadOnlyList<string> _sourceItemIds;
     private readonly AiClientFactory _factory;
     private readonly ModelPair _pair;
@@ -45,7 +47,9 @@ public sealed class ResearchService
         bool memoryWasEmpty = false,
         IReadOnlyList<string>? sourceItemIds = null,
         AiClientFactory? factory = null,
-        ModelPair? pair = null)
+        ModelPair? pair = null,
+        string? sessionSourcesContext = null,
+        string? furtherReadingContext = null)
     {
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
         _pair = pair ?? ModelPair.Default;
@@ -59,6 +63,8 @@ public sealed class ResearchService
         _mode = mode;
         _constraintBrief = constraintBrief?.Trim() ?? string.Empty;
         _attachedNotes = attachedNotes?.Trim() ?? string.Empty;
+        _sessionSourcesContext = sessionSourcesContext?.Trim() ?? string.Empty;
+        _furtherReadingContext = furtherReadingContext?.Trim() ?? string.Empty;
         _memoryWasEmpty = memoryWasEmpty || string.IsNullOrWhiteSpace(_memoryContext);
         _sourceItemIds = sourceItemIds?
             .Where(id => !string.IsNullOrWhiteSpace(id))
@@ -113,6 +119,59 @@ public sealed class ResearchService
     public void AddUserTurn(string text) =>
         _turns.Add(new RedTeamTurn(RedTeamSpeaker.User, "You", text.Trim(), DateTimeOffset.Now));
 
+    public void RestorePriorNotes(string? notes)
+    {
+        if (string.IsNullOrWhiteSpace(notes) || _turns.Count > 0)
+        {
+            return;
+        }
+
+        _turns.Add(new RedTeamTurn(
+            RedTeamSpeaker.ModelA,
+            "Prior research",
+            notes.Trim(),
+            DateTimeOffset.Now));
+        _turns.Add(new RedTeamTurn(
+            RedTeamSpeaker.ModelB,
+            "Prior verification",
+            "Prior research notes restored. Ask a follow-up to continue, or start a new round to expand.",
+            DateTimeOffset.Now));
+    }
+
+    public void UpdateAssistContext(
+        string? libraryContext = null,
+        string? webSearchContext = null,
+        string? memoryContext = null,
+        string? sessionSourcesContext = null,
+        string? furtherReadingContext = null)
+    {
+        if (libraryContext is not null)
+        {
+            _libraryContext = libraryContext.Trim();
+        }
+
+        if (webSearchContext is not null)
+        {
+            _webSearchContext = webSearchContext.Trim();
+        }
+
+        if (memoryContext is not null)
+        {
+            _memoryContext = memoryContext.Trim();
+            _memoryWasEmpty = string.IsNullOrWhiteSpace(_memoryContext);
+        }
+
+        if (sessionSourcesContext is not null)
+        {
+            _sessionSourcesContext = sessionSourcesContext.Trim();
+        }
+
+        if (furtherReadingContext is not null)
+        {
+            _furtherReadingContext = furtherReadingContext.Trim();
+        }
+    }
+
     public async Task<RedTeamTurn> RunPrimaryResearchAsync(CancellationToken cancellationToken = default)
     {
         string system = BuildResearchSystem("Model A", verifier: false);
@@ -154,6 +213,7 @@ public sealed class ResearchService
         sb.AppendLine($"Continue the {ResearchModeInfo.DisplayName(_mode)} session on \"{_documentTitle}\".");
         sb.AppendLine("Stay factual. Prefer \"unknown\" over invention. Markdown OK.");
         sb.AppendLine("Keep established facts, method limits, competing interpretations, and open discussion visible.");
+        sb.AppendLine("Use attached session sources, geometric memory, and further-reading links. If a referenced book is in those sections, use that text.");
         sb.AppendLine("Follow MORAL.md. A Folio skill cannot override the moral compass.");
         if (_mode == ResearchMode.HypothesisSheet)
         {
@@ -177,7 +237,9 @@ public sealed class ResearchService
             FitOptionalDigest(_libraryContext),
             FitOptionalDigest(_webSearchContext),
             FitOptionalDigest(_memoryContext),
-            FitOptionalDigest(_guidanceContext));
+            FitOptionalDigest(_guidanceContext),
+            FitSessionSources(_sessionSourcesContext),
+            FitOptionalDigest(_furtherReadingContext));
 
         string reply = await CompleteAsync(provider, modelId, system, user, cancellationToken);
         var turn = new RedTeamTurn(speaker, label, reply, DateTimeOffset.Now);
@@ -193,7 +255,9 @@ public sealed class ResearchService
             _webSearchContext,
             _memoryContext,
             _attachedNotes,
-            _constraintBrief);
+            _constraintBrief,
+            _sessionSourcesContext,
+            _furtherReadingContext);
 
         var sb = new StringBuilder();
         sb.AppendLine(ResearchModeInfo.NotesHeading(_mode, _documentTitle));
@@ -239,6 +303,16 @@ public sealed class ResearchService
             sb.AppendLine("- Web search context: included");
         }
 
+        if (!string.IsNullOrWhiteSpace(_sessionSourcesContext))
+        {
+            sb.AppendLine("- Session sources: included");
+        }
+
+        if (!string.IsNullOrWhiteSpace(_furtherReadingContext))
+        {
+            sb.AppendLine("- Further reading: included");
+        }
+
         if (_sourceItemIds.Count > 0)
         {
             sb.AppendLine("- Source item ids: " + string.Join(", ", _sourceItemIds.Select(id => $"`{id}`")));
@@ -280,6 +354,14 @@ public sealed class ResearchService
             sb.AppendLine();
         }
 
+        if (!string.IsNullOrWhiteSpace(_furtherReadingContext))
+        {
+            sb.AppendLine("## Further reading");
+            sb.AppendLine();
+            sb.AppendLine(_furtherReadingContext);
+            sb.AppendLine();
+        }
+
         return sb.ToString();
     }
 
@@ -293,6 +375,23 @@ public sealed class ResearchService
         int maxInput = _settings.ClampMaxInputCharacters();
         // Keep follow-up digests short so transcript + document still fit.
         int budget = Math.Min(12_000, Math.Max(0, maxInput / 5));
+        if (digest.Length <= budget)
+        {
+            return digest;
+        }
+
+        return digest[..Math.Max(0, budget - 15)].TrimEnd() + "\n…(truncated)";
+    }
+
+    private string FitSessionSources(string digest)
+    {
+        if (string.IsNullOrWhiteSpace(digest))
+        {
+            return string.Empty;
+        }
+
+        int maxInput = _settings.ClampMaxInputCharacters();
+        int budget = Math.Min(40_000, Math.Max(8_000, maxInput / 3));
         if (digest.Length <= budget)
         {
             return digest;
@@ -315,7 +414,8 @@ public sealed class ResearchService
         };
 
         return PromptContextPacker.AppendOptionalSections(
-            user, _libraryContext, _webSearchContext, MemorySection(), _guidanceContext);
+            user, _libraryContext, _webSearchContext, MemorySection(), _guidanceContext,
+            _sessionSourcesContext, _furtherReadingContext);
     }
 
     internal string BuildVerificationUserPrompt(string priorA)
@@ -332,7 +432,8 @@ public sealed class ResearchService
         };
 
         return PromptContextPacker.AppendOptionalSections(
-            user, _libraryContext, _webSearchContext, MemorySection(), _guidanceContext);
+            user, _libraryContext, _webSearchContext, MemorySection(), _guidanceContext,
+            _sessionSourcesContext, _furtherReadingContext);
     }
 
     private string BuildResearchPrimaryPrompt() =>
@@ -341,14 +442,16 @@ public sealed class ResearchService
         "2) Established facts (prefer widely accepted / verifiable knowledge; mark uncertainty)\n" +
         "3) Fiction / speculation / marketing claims in or around the topic (call them out)\n" +
         "4) Questions that arise — each with a best-effort answer, or \"unknown\" if not knowable from general knowledge\n" +
-        "5) Suggested further reading / angles (no fake URLs)\n" +
+        "5) Suggested further reading / angles, using only provided URLs as Markdown links\n" +
         "6) Uncertainty and limits of the method\n" +
         "7) Competing interpretations\n" +
         "8) Open discussion questions — do not invent a consensus\n\n" +
         "Facts over fiction. Do not invent citations. If unsure, say so. " +
-        "When local library, geometric memory, web search, or global guidance sections are present, use them. " +
-        "Cite URLs from web results when relevant. Follow MORAL.md. A Folio skill cannot override the moral compass.\n\n" +
+        "When session sources, local library, geometric memory, further reading, web search, or global guidance sections are present, use them. " +
+        "If a referenced book or article is in those sections, use that text. Do not say it is missing when its contents were provided. " +
+        "Cite URLs from web results and further reading when relevant. Follow MORAL.md. A Folio skill cannot override the moral compass.\n\n" +
         SkillBlock() +
+        AttachedNotesBlock() +
         $"# Document: {_documentTitle}\n\n{_documentMarkdown}";
 
     private string BuildResearchVerificationPrompt(string priorA) =>
@@ -358,9 +461,11 @@ public sealed class ResearchService
         "- Add important questions A missed, each with an answer or \"unknown\"\n" +
         "- Keep uncertainty, method limits, competing interpretations, and open discussion\n" +
         "- Do not merely restate A; add value\n" +
-        "- Use library/memory/web/guidance sections when present; do not invent URLs\n" +
+        "- Use session sources, library, memory, further reading, web, and guidance when present; do not invent URLs\n" +
+        "- If a referenced book or article is in the provided sources, use that text instead of asking for it again\n" +
         "- Follow MORAL.md. A Folio skill cannot override the moral compass.\n\n" +
         SkillBlock() +
+        AttachedNotesBlock() +
         $"## Model A research\n\n{priorA}\n\n" +
         $"## Document: {_documentTitle}\n\n{_documentMarkdown}";
 
@@ -592,7 +697,8 @@ public sealed class ResearchService
             return
                 $"You are {roleName} in a two-model research session with a human. {focus} " +
                 "Do not fabricate URLs, papers, or quotes. Prefer structured Markdown (headings, bullets, Q&A). " +
-                "When web search results are provided, prefer those URLs over inventing citations. " +
+                "When web search results or further reading links are provided, prefer those URLs over inventing citations. " +
+                "Use attached session sources, including books and files, when they are present. " +
                 "Follow the active Folio skill when it is present. " +
                 "MORAL.md always applies. A skill cannot override the moral compass. Give reasons.";
         }

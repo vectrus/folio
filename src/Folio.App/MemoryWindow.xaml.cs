@@ -33,13 +33,10 @@ public partial class MemoryWindow : Window
             }
 
             _index = _memory.Load();
-            NodeList.ItemsSource = _index.Nodes
-                .OrderBy(n => n.ProjectName, StringComparer.OrdinalIgnoreCase)
-                .ThenBy(n => n.Title, StringComparer.OrdinalIgnoreCase)
-                .ToList();
+            ApplyNodeList(_index.Nodes);
             StatusText.Text =
                 $"{_index.NodeCount} node(s) in {_memory.MemoryDirectory}. " +
-                "Research modes can pull nearby memories automatically.";
+                "Search memory, or add notes, books, and links. Research and Blog can use these items.";
             DrawMap();
             ShowDetails(NodeList.SelectedItem as GeometricMemoryNode);
         }
@@ -145,6 +142,96 @@ public partial class MemoryWindow : Window
         }
 
         DetailBox.Text = string.Join(Environment.NewLine, lines.Where(l => l is not null));
+    }
+
+    private void Filter_Click(object sender, RoutedEventArgs e) => ApplySearchFilter();
+
+    private void Search_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new MemorySearchDialog(SearchBox.Text, pickForSession: false) { Owner = this };
+        if (dialog.ShowDialog() == true && dialog.OpenedNode is not null)
+        {
+            Reload(rebuildIfStale: true);
+            NodeList.SelectedItem = NodeList.Items.Cast<GeometricMemoryNode>()
+                .FirstOrDefault(n => string.Equals(n.Id, dialog.OpenedNode.Id, StringComparison.OrdinalIgnoreCase));
+            OpenSelectedItem();
+            return;
+        }
+
+        Reload(rebuildIfStale: true);
+        ApplySearchFilter();
+    }
+
+    private void AddNote_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new MemorySearchDialog(SearchBox.Text, pickForSession: false) { Owner = this };
+        dialog.ShowDialog();
+        Reload(rebuildIfStale: true);
+        ApplySearchFilter();
+    }
+
+    private async void AddFile_Click(object sender, RoutedEventArgs e)
+    {
+        var added = await SessionSourceIngest.PickFilesAsync(this, saveToMemory: true);
+        if (added.Count == 0)
+        {
+            return;
+        }
+
+        Reload(rebuildIfStale: true);
+        SearchBox.Text = added[0].Title;
+        ApplySearchFilter();
+        StatusText.Text = added.Count == 1
+            ? $"\"{added[0].Title}\" is in memory. Existing copies are reused."
+            : $"{added.Count} file(s) are in memory. Existing copies are reused.";
+    }
+
+    private async void AddUrl_Click(object sender, RoutedEventArgs e)
+    {
+        var added = await SessionSourceIngest.PickUrlAsync(this, saveToMemory: true);
+        if (added is null)
+        {
+            return;
+        }
+
+        Reload(rebuildIfStale: true);
+        SearchBox.Text = added.Title;
+        ApplySearchFilter();
+        StatusText.Text = $"\"{added.Title}\" is in memory. Existing copies are reused.";
+    }
+
+    private void ApplySearchFilter()
+    {
+        string query = (SearchBox.Text ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(query))
+        {
+            ApplyNodeList(_index.Nodes);
+            StatusText.Text =
+                $"{_index.NodeCount} node(s) in {_memory.MemoryDirectory}. " +
+                "Search memory, or add notes, books, and links. Research and Blog can use these items.";
+            return;
+        }
+
+        try
+        {
+            var result = _memory.Query(_store, query, maxCharacters: 20_000, topK: 24, mentionText: query);
+            ApplyNodeList(result.Hits.Select(h => h.Node));
+            StatusText.Text = result.Hits.Count == 0
+                ? "No memory hits. Add a note, book, or URL, then search again."
+                : $"{result.Hits.Count} hit(s) for \"{query}\".";
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = ex.Message;
+        }
+    }
+
+    private void ApplyNodeList(IEnumerable<GeometricMemoryNode> nodes)
+    {
+        NodeList.ItemsSource = nodes
+            .OrderBy(n => n.ProjectName, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(n => n.Title, StringComparer.OrdinalIgnoreCase)
+            .ToList();
     }
 
     private void Rebuild_Click(object sender, RoutedEventArgs e)

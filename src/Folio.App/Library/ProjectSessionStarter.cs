@@ -185,7 +185,8 @@ public static class ProjectSessionStarter
         sb.AppendLine();
 
         IEnumerable<LibraryItem> candidates = project.Items
-            .Where(i => i.Kind is LibraryItemKind.Source or LibraryItemKind.Other or LibraryItemKind.Summarize)
+            .Where(i => !i.IsCompanionCopy &&
+                        i.Kind is LibraryItemKind.Source or LibraryItemKind.Other or LibraryItemKind.Summarize)
             .OrderByDescending(i => i.CreatedUtc);
 
         if (focusIds.Count > 0)
@@ -238,7 +239,7 @@ public static class ProjectSessionStarter
         IReadOnlyList<string>? focusIds,
         LibraryItemKind kind)
     {
-        IEnumerable<LibraryItem> items = project.Items.Where(i => i.Kind == kind);
+        IEnumerable<LibraryItem> items = project.Items.Where(i => !i.IsCompanionCopy && i.Kind == kind);
         if (focusIds is { Count: > 0 })
         {
             var wanted = new HashSet<string>(focusIds, StringComparer.OrdinalIgnoreCase);

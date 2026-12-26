@@ -40,6 +40,10 @@ public sealed class ProjectAgentItem
     public string Blurb { get; set; } = string.Empty;
     public string? CreatedBy { get; set; }
     public DateTimeOffset CreatedUtc { get; set; }
+
+    /// <summary>Canonical project/item when this catalog row is an internal link.</summary>
+    public string? LinkedProjectId { get; set; }
+    public string? LinkedItemId { get; set; }
 }
 
 public sealed class ProvenanceEvent
@@ -73,4 +77,5 @@ public static class LibraryCreatedBy
     public const string Discuss = "discuss";
     public const string Blog = "blog";
     public const string QuickNote = "quick-note";
+    public const string Memory = "memory";
 }

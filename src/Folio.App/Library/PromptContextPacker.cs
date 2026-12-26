@@ -11,11 +11,17 @@ public sealed record PackedPromptContext(
     string MemoryMarkdown = "",
     string GuidanceMarkdown = "",
     bool MemoryTruncated = false,
-    bool GuidanceTruncated = false);
+    bool GuidanceTruncated = false,
+    string SessionSourcesMarkdown = "",
+    string FurtherReadingMarkdown = "",
+    bool SessionSourcesTruncated = false,
+    bool FurtherReadingTruncated = false,
+    IReadOnlyList<Folio.App.Search.WebSearchHit>? WebHits = null);
 
 /// <summary>
-/// Packs optional guidance + library + memory + web-search digests under MaxInputCharacters.
-/// Priority to keep: document &gt; guidance &gt; library &gt; memory &gt; web.
+/// Packs optional guidance + session sources + library + memory + further reading + web-search digests
+/// under MaxInputCharacters.
+/// Priority to keep: document &gt; guidance &gt; session sources &gt; library &gt; memory &gt; further reading &gt; web.
 /// </summary>
 public static class PromptContextPacker
 {
@@ -32,7 +38,10 @@ public static class PromptContextPacker
         string? webSearchMarkdown,
         int maxInputCharacters,
         string? memoryMarkdown,
-        string? guidanceMarkdown)
+        string? guidanceMarkdown,
+        string? sessionSourcesMarkdown = null,
+        string? furtherReadingMarkdown = null,
+        IReadOnlyList<Folio.App.Search.WebSearchHit>? webHits = null)
     {
         int max = Math.Max(1, maxInputCharacters);
         int docLen = documentMarkdown?.Length ?? 0;
@@ -45,27 +54,38 @@ public static class PromptContextPacker
 
         int remaining = max - docLen;
         string guidance = guidanceMarkdown?.Trim() ?? string.Empty;
+        string sources = sessionSourcesMarkdown?.Trim() ?? string.Empty;
         string library = libraryMarkdown?.Trim() ?? string.Empty;
         string memory = memoryMarkdown?.Trim() ?? string.Empty;
+        string further = furtherReadingMarkdown?.Trim() ?? string.Empty;
         string web = webSearchMarkdown?.Trim() ?? string.Empty;
         bool webTruncated = false;
+        bool furtherTruncated = false;
         bool memoryTruncated = false;
         bool libraryTruncated = false;
+        bool sourcesTruncated = false;
         bool guidanceTruncated = false;
 
-        int combined = CombinedLength(guidance, library, memory, web);
+        int combined = CombinedLength(guidance, sources, library, memory, further, web);
         if (combined > remaining)
         {
-            ShrinkToFit(ref web, remaining, guidance, library, memory, ref webTruncated);
-            ShrinkToFit(ref memory, remaining, guidance, library, web, ref memoryTruncated);
-            ShrinkToFit(ref library, remaining, guidance, memory, web, ref libraryTruncated);
-            ShrinkToFit(ref guidance, remaining, library, memory, web, ref guidanceTruncated);
+            ShrinkToFit(ref web, remaining, CombinedLength(guidance, sources, library, memory, further), ref webTruncated);
+            ShrinkToFit(ref further, remaining, CombinedLength(guidance, sources, library, memory, web), ref furtherTruncated);
+            ShrinkToFit(ref memory, remaining, CombinedLength(guidance, sources, library, further, web), ref memoryTruncated);
+            ShrinkToFit(ref library, remaining, CombinedLength(guidance, sources, memory, further, web), ref libraryTruncated);
+            ShrinkToFit(ref sources, remaining, CombinedLength(guidance, library, memory, further, web), ref sourcesTruncated);
+            ShrinkToFit(ref guidance, remaining, CombinedLength(sources, library, memory, further, web), ref guidanceTruncated);
         }
 
         var status = new StringBuilder();
         if (guidance.Length > 0)
         {
             status.Append(guidanceTruncated ? "Global guidance attached (truncated). " : "Global guidance attached. ");
+        }
+
+        if (sources.Length > 0)
+        {
+            status.Append(sourcesTruncated ? "Session sources attached (truncated). " : "Session sources attached. ");
         }
 
         if (library.Length > 0)
@@ -76,6 +96,11 @@ public static class PromptContextPacker
         if (memory.Length > 0)
         {
             status.Append(memoryTruncated ? "Geometric memory attached (truncated). " : "Geometric memory attached. ");
+        }
+
+        if (further.Length > 0)
+        {
+            status.Append(furtherTruncated ? "Further reading attached (truncated). " : "Further reading attached. ");
         }
 
         if (web.Length > 0)
@@ -97,7 +122,12 @@ public static class PromptContextPacker
             memory,
             guidance,
             memoryTruncated,
-            guidanceTruncated);
+            guidanceTruncated,
+            sources,
+            further,
+            sourcesTruncated,
+            furtherTruncated,
+            webHits);
     }
 
     public static string AppendOptionalSections(string basePrompt, string libraryMarkdown, string webMarkdown) =>
@@ -108,7 +138,9 @@ public static class PromptContextPacker
         string libraryMarkdown,
         string webMarkdown,
         string? memoryMarkdown,
-        string? guidanceMarkdown)
+        string? guidanceMarkdown,
+        string? sessionSourcesMarkdown = null,
+        string? furtherReadingMarkdown = null)
     {
         var sb = new StringBuilder(basePrompt.TrimEnd());
         if (!string.IsNullOrWhiteSpace(guidanceMarkdown))
@@ -118,6 +150,15 @@ public static class PromptContextPacker
             sb.AppendLine("## Global instruction, rules, and moral");
             sb.AppendLine();
             sb.AppendLine(guidanceMarkdown.Trim());
+        }
+
+        if (!string.IsNullOrWhiteSpace(sessionSourcesMarkdown))
+        {
+            sb.AppendLine();
+            sb.AppendLine();
+            sb.AppendLine("## Session sources");
+            sb.AppendLine();
+            sb.AppendLine(sessionSourcesMarkdown.Trim());
         }
 
         if (!string.IsNullOrWhiteSpace(libraryMarkdown))
@@ -138,6 +179,15 @@ public static class PromptContextPacker
             sb.AppendLine(memoryMarkdown.Trim());
         }
 
+        if (!string.IsNullOrWhiteSpace(furtherReadingMarkdown))
+        {
+            sb.AppendLine();
+            sb.AppendLine();
+            sb.AppendLine("## Further reading");
+            sb.AppendLine();
+            sb.AppendLine(furtherReadingMarkdown.Trim());
+        }
+
         if (!string.IsNullOrWhiteSpace(webMarkdown))
         {
             sb.AppendLine();
@@ -153,12 +203,9 @@ public static class PromptContextPacker
     private static void ShrinkToFit(
         ref string target,
         int remaining,
-        string a,
-        string b,
-        string c,
+        int others,
         ref bool truncated)
     {
-        int others = CombinedLength(a, b, c);
         int budget = Math.Max(0, remaining - others);
         if (target.Length > budget)
         {

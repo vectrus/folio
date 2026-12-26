@@ -99,6 +99,8 @@ public static class ProjectAgentSync
                 Blurb = i.Blurb ?? string.Empty,
                 CreatedBy = i.CreatedBy,
                 CreatedUtc = i.CreatedUtc,
+                LinkedProjectId = i.LinkedProjectId,
+                LinkedItemId = i.LinkedItemId,
             })
             .ToList();
 

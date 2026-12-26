@@ -65,7 +65,10 @@ public partial class LibraryWindow : Window
     {
         if (ProjectList.SelectedItem is LibraryProject project)
         {
-            ItemList.ItemsSource = project.Items.OrderByDescending(i => i.CreatedUtc).ToList();
+            ItemList.ItemsSource = project.Items
+                .Where(i => !i.IsCompanionCopy)
+                .OrderByDescending(i => i.CreatedUtc)
+                .ToList();
             WorkspaceText.Text = string.IsNullOrWhiteSpace(project.WorkspaceRootPath)
                 ? "No linked folder — use Link folder… (e.g. Documents\\MyTopic)."
                 : $"Linked folder:\n{project.WorkspaceRootPath}";
@@ -230,6 +233,7 @@ public partial class LibraryWindow : Window
         }
 
         int added = 0;
+        int reused = 0;
         var errors = new List<string>();
 
         foreach (string path in dialog.FileNames)
@@ -247,7 +251,7 @@ public partial class LibraryWindow : Window
                 }
 
                 string title = Path.GetFileNameWithoutExtension(path);
-                _store.AddMarkdownItem(
+                var stored = _store.AddMarkdownItemDetailed(
                     project.Id,
                     title,
                     result.Markdown!,
@@ -255,7 +259,14 @@ public partial class LibraryWindow : Window
                     sourceHint: path,
                     createdBy: LibraryCreatedBy.Ingest,
                     assets: result.Assets);
-                added++;
+                if (stored.Reused)
+                {
+                    reused++;
+                }
+                else
+                {
+                    added++;
+                }
             }
             catch (OperationCanceledException)
             {
@@ -272,10 +283,23 @@ public partial class LibraryWindow : Window
         {
             MessageBox.Show(
                 this,
-                $"Added {added} file(s).\n\n" + string.Join("\n", errors.Take(8)),
+                $"Added {added} file(s)." +
+                (reused > 0 ? $" Reused {reused} existing item(s)." : string.Empty) +
+                "\n\n" + string.Join("\n", errors.Take(8)),
                 "Folio",
                 MessageBoxButton.OK,
                 MessageBoxImage.Warning);
+        }
+        else if (reused > 0)
+        {
+            MessageBox.Show(
+                this,
+                added > 0
+                    ? $"Added {added} file(s). {reused} already in the library, so Folio linked or reused the stored copy."
+                    : $"{reused} file(s) already in the library. Folio linked or reused the stored copy.",
+                "Folio",
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
         }
     }
 
@@ -390,15 +414,15 @@ public partial class LibraryWindow : Window
             }
             else
             {
+                var load = ResearchDossierStore.LoadForContinue(_store, project.Id);
                 var dialog = new ResearchWindow(
-                    seed.DocumentTitle,
-                    seed.DocumentMarkdown,
+                    load.DocumentTitle,
+                    load.DocumentMarkdown,
                     notes => _openMarkdown(notes, $"{project.Name} research"))
                 {
                     Owner = this,
                 };
-                dialog.PrefillLibraryAttach(seed.ProjectId, seed.FocusItemIds);
-                dialog.PrefillDerivedFrom(seed.DerivedFromItemIds);
+                dialog.PrefillContinue(load);
                 dialog.ShowDialog();
             }
 

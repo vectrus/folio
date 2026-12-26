@@ -23,6 +23,7 @@ public sealed class GeometricMemoryNode
     public double X { get; set; }
     public double Y { get; set; }
     public List<GeometricNeighbor> Neighbors { get; set; } = new();
+    public string? ContentHash { get; set; }
 
     public string DisplayLabel =>
         $"{Title}  ·  {ProjectName}  ·  ({X:0.00}, {Y:0.00})";

@@ -35,7 +35,10 @@ public partial class DiscussLibraryPickDialog : Window
             return;
         }
 
-        ItemList.ItemsSource = project.Items.OrderByDescending(i => i.CreatedUtc).ToList();
+        ItemList.ItemsSource = project.Items
+            .Where(i => !i.IsCompanionCopy)
+            .OrderByDescending(i => i.CreatedUtc)
+            .ToList();
         if (ItemList.Items.Count > 0)
         {
             ItemList.SelectedIndex = 0;
