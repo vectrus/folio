@@ -9,6 +9,7 @@ internal enum MemoryDreamKind
     NearDuplicate,
     Empty,
     WebShopText,
+    Replaced,
 }
 
 /// <summary>One thing the dream suggests to hide from memory. Nothing happens until a person accepts it.</summary>
@@ -86,6 +87,8 @@ internal static class MemoryDreamer
 
         var suggestions = FindEmptyAndWebShop(index, bodies);
         var alreadySuggested = suggestions.Select(s => s.NodeId).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        suggestions.AddRange(FindReplaced(index, projects, bodies, alreadySuggested));
+        alreadySuggested.UnionWith(suggestions.Select(s => s.NodeId));
         suggestions.AddRange(FindNearDuplicates(index, projects, bodies, alreadySuggested, notes, cancellationToken));
         suggestions.RemoveAll(s => never.Contains(s.Key) || IsProtected(projects, s.ProjectId, s.ItemId));
 
@@ -115,7 +118,18 @@ internal static class MemoryDreamer
         if (suggestion.KeptItemId is not null &&
             !Unchanged(library, suggestion.KeptProjectId!, suggestion.KeptItemId, suggestion.KeptContentHash!))
         {
-            return $"The other copy of \"{suggestion.Title}\" has changed or is gone, so this one was left alone.";
+            return suggestion.Kind == MemoryDreamKind.Replaced
+                ? $"The newer item for \"{suggestion.Title}\" has changed or is gone, so this one was left alone."
+                : $"The other copy of \"{suggestion.Title}\" has changed or is gone, so this one was left alone.";
+        }
+
+        if (suggestion.Kind == MemoryDreamKind.Replaced &&
+            !string.Equals(
+                GeometricMemoryTime.CurrentFor(GeometricMemoryTime.FactsOf(library.ListProjects()), suggestion.ItemId)?.ItemId,
+                suggestion.KeptItemId,
+                StringComparison.OrdinalIgnoreCase))
+        {
+            return $"\"{suggestion.Title}\" is no longer marked as replaced by the same item, so it was left alone.";
         }
 
         library.HideFromMemory(suggestion.ProjectId, suggestion.ItemId);
@@ -218,6 +232,54 @@ internal static class MemoryDreamer
                     node,
                     $"{share * 100:0}% of its words are web-shop or menu text, such as cart, login, and checkout."));
             }
+        }
+
+        return found;
+    }
+
+    /// <summary>
+    /// Items the user marked as replaced. Only when the current item is in memory too, and only within
+    /// what may be compared: otherwise other sessions would lose the old text and get nothing for it.
+    /// </summary>
+    private static List<MemoryDreamSuggestion> FindReplaced(
+        GeometricMemoryIndex index,
+        IReadOnlyDictionary<string, LibraryProject> projects,
+        IReadOnlyDictionary<string, string> bodies,
+        HashSet<string> alreadySuggested)
+    {
+        var byId = index.Nodes.ToDictionary(n => n.Id, StringComparer.OrdinalIgnoreCase);
+        var facts = GeometricMemoryTime.FactsOf(projects.Values);
+        var found = new List<MemoryDreamSuggestion>();
+        foreach (var node in Ordered(index))
+        {
+            if (alreadySuggested.Contains(node.Id) ||
+                !bodies.TryGetValue(node.Id, out string? body) ||
+                GeometricMemoryTime.CurrentFor(facts, node.ItemId) is not { } current ||
+                !byId.TryGetValue(current.Facts.NodeId, out var newer) ||
+                alreadySuggested.Contains(newer.Id) ||
+                !bodies.TryGetValue(newer.Id, out string? newerBody) ||
+                !MayCompare(projects, node.ProjectId, newer.ProjectId))
+            {
+                continue;
+            }
+
+            int only = SentencesOnlyIn(body, newerBody);
+            string difference = only switch
+            {
+                0 => "Every sentence is also in the newer one.",
+                1 => "1 sentence is not in the newer one word for word.",
+                _ => $"{only} sentences are not in the newer one word for word.",
+            };
+            found.Add(Suggest(
+                MemoryDreamKind.Replaced,
+                node,
+                $"You marked it as replaced by \"{newer.Title}\" ({GeometricMemoryTime.Label(current.Facts)}), which stays. {difference}") with
+            {
+                KeptNodeId = newer.Id,
+                KeptProjectId = newer.ProjectId,
+                KeptItemId = newer.ItemId,
+                KeptContentHash = newer.ContentHash,
+            });
         }
 
         return found;
@@ -457,14 +519,17 @@ internal static class MemoryDreamer
         IReadOnlyDictionary<string, string> bodies,
         List<MemoryDreamSuggestion> suggestions)
     {
+        // The user said a replaced text no longer counts, so it needs no answer. Its successor does.
         var duplicates = suggestions
-            .Where(s => s.KeptNodeId is not null)
+            .Where(s => s.Kind == MemoryDreamKind.NearDuplicate)
             .ToDictionary(s => s.NodeId, s => s.KeptNodeId!, StringComparer.OrdinalIgnoreCase);
         var garbage = suggestions
-            .Where(s => s.KeptNodeId is null)
+            .Where(s => s.Kind != MemoryDreamKind.NearDuplicate)
             .Select(s => s.NodeId)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var involved = duplicates.Keys.Concat(duplicates.Values).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var involved = duplicates.Keys
+            .Concat(suggestions.Where(s => s.KeptNodeId is not null).Select(s => s.KeptNodeId!))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
         var nodes = Ordered(index).Where(n => bodies.ContainsKey(n.Id) && !garbage.Contains(n.Id)).ToList();
         var others = nodes.Where(n => !involved.Contains(n.Id)).ToList();
         int step = Math.Max(1, (int)Math.Ceiling(others.Count / (double)MaxTestedItems));

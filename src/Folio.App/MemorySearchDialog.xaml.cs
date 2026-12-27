@@ -48,11 +48,11 @@ public partial class MemorySearchDialog : Window
                     _memory.Load().Nodes
                         .OrderBy(n => n.Title, StringComparer.OrdinalIgnoreCase)
                         .Take(40)
-                        .Select(n => new GeometricMemoryHit(n, 0, n.Blurb))
+                        .Select(n => new GeometricMemoryHit(n, 0, n.Blurb, Sources: _memory.SourcesOf(_store, n)))
                         .ToList(),
                     string.Empty,
                     "Showing stored memory items.")
-                : await _memory.QueryAsync(_store, query, maxCharacters: 20_000, topK: 16, mentionText: query);
+                : await _memory.QueryAsync(_store, query, maxCharacters: 20_000, topK: 16, mentionText: query, includeWeak: true);
 
             _hits = result.Hits.Select(h => new MemoryHitChoice(h)).ToList();
             HitList.ItemsSource = _hits;
@@ -177,7 +177,7 @@ public partial class MemorySearchDialog : Window
         Close();
     }
 
-    private sealed class MemoryHitChoice
+    internal sealed class MemoryHitChoice
     {
         public MemoryHitChoice(GeometricMemoryHit hit)
         {
@@ -187,8 +187,8 @@ public partial class MemorySearchDialog : Window
         public GeometricMemoryHit Hit { get; }
 
         public string DisplayLabel =>
-            Hit.Similarity > 0
-                ? $"{Hit.Similarity:0.000}  {Hit.Node.Title}  ·  {Hit.Node.ProjectName}"
-                : $"{Hit.Node.Title}  ·  {Hit.Node.ProjectName}";
+            (Hit.Similarity > 0 ? $"{Hit.Similarity:0.000}  " : string.Empty) +
+            $"{Hit.Node.Title}  ·  {Hit.Node.ProjectName}" +
+            (Hit.Sources?.Label is { } label ? "  ·  " + label : string.Empty);
     }
 }

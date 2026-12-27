@@ -17,7 +17,13 @@ The library is in `%AppData%\Folio\Library`. You can choose another folder in Se
 
 **Library → Geometric memory…** shows which texts share words, across all projects. Drag to turn the map, scroll to zoom. The lines show the likeness; the positions are only an overview.
 
-**Dream now** looks for near-duplicates, empty items, and web-shop text, and writes a morning report. Nothing changes until you press **Hide from memory** on a line. A hidden item stays in your library: press **Undo**, or use **More → Show hidden** later. Items that are rare, or that differ only in a number or a word such as "not", are mentioned but never offered for hiding.
+**Dream now** looks for near-duplicates, items you marked as replaced, empty items, and web-shop text, and writes a morning report. Nothing changes until you press **Hide from memory** on a line. A hidden item stays in your library: press **Undo**, or use **More → Show hidden** later. Items that are rare, or that differ only in a number or a word such as "not", are mentioned but never offered for hiding.
+
+A session gets only the passages that match well enough, and sometimes none. Copies of the same text count once. Searching here yourself shows weaker matches too.
+
+Is a note out of date? Right-click it and choose **Replaced by a newer item…**. Sessions then get the newer one first, with a remark at the old one. Nothing is hidden or deleted, and **No longer replaced** undoes it. Folio also shows the dates to the models. They say when you added or changed an item, not when the text was written.
+
+A summary, discussion, or article can get a label: **source changed** or **source removed**. The text it was made from is then no longer the same. Point at the label in the Library window to see which source it is. **Source changes unknown** means that it was saved before Folio kept track of this. Folio does not hide or rewrite the item.
 
 It compares words, not meaning. A Dutch and an English text about the same subject connect only through words they share.
 

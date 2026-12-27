@@ -100,6 +100,9 @@ Use a **copy** of the library. Do not hide, delete, or rebuild the live library 
 | 46 | Disconnect the network and repeat map, search, and analyze | Map, search, hide, and analyze still work offline | |
 | 46a | Dream now, with a duplicate, an empty note, and two notes that differ in one number | The first two are suggested. The two notes are only mentioned. Nothing is hidden yet | |
 | 46b | Hide one suggestion, press Undo, then choose Never suggest again and dream again | Undo brings it back. The refused suggestion stays away | |
+| 46c | Right-click an older note, choose Replaced by a newer item…, and pick the newer one | The details show both the date and the mark. A session on the subject gets the newer note first. No longer replaced removes the mark | |
+| 46d | Dream now with a marked note | It is listed under Marked as replaced, with the newer one named | |
+| 46e | Save a summary of a library item, then change the item | The Library window shows "source changed" at the summary. After deleting the item it shows "source removed". The summary itself stays the same | |
 
 ## M10 — Model providers (copy of settings)
 

@@ -85,10 +85,27 @@ public sealed class LibraryItem
     public string Title { get; set; } = string.Empty;
     public LibraryItemKind Kind { get; set; } = LibraryItemKind.Other;
     public DateTimeOffset CreatedUtc { get; set; } = DateTimeOffset.UtcNow;
+
+    /// <summary>When Folio last saved a different text for this item. Empty when it never did, or before this was kept.</summary>
+    public DateTimeOffset? ChangedUtc { get; set; }
+
+    /// <summary>The item that the user marked as the newer version of this one.</summary>
+    public string? ReplacedByItemId { get; set; }
+
     public string? SourceHint { get; set; }
 
     /// <summary>Parent library item ids this was derived from.</summary>
     public List<string> DerivedFromItemIds { get; set; } = new();
+
+    /// <summary>Content hash of each source at the moment this item was saved. Empty for items from before this was kept.</summary>
+    public Dictionary<string, string>? SourceHashes { get; set; }
+
+    /// <summary>Filled in by the window that shows the item, never stored.</summary>
+    [JsonIgnore]
+    public DerivedSourceStatus? SourceStatus { get; set; }
+
+    [JsonIgnore]
+    public bool HasSourceLabel => SourceStatus?.Label is not null;
 
     /// <summary>Who/what created this item (ingest, research, red-team, user, …).</summary>
     public string? CreatedBy { get; set; }

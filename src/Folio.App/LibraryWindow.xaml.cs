@@ -30,7 +30,8 @@ public partial class LibraryWindow : Window
 
     public LibraryWindow(
         Action<string, string?> openMarkdown,
-        Action<string, string, string, string>? discussMarkdown = null)
+        Action<string, string, string, string>? discussMarkdown = null,
+        LibraryStore? store = null)
     {
         InitializeComponent();
         DataContext = this;
@@ -41,7 +42,7 @@ public partial class LibraryWindow : Window
 
         _openMarkdown = openMarkdown ?? throw new ArgumentNullException(nameof(openMarkdown));
         _discussMarkdown = discussMarkdown;
-        _store = LibraryStore.FromSettings();
+        _store = store ?? LibraryStore.FromSettings();
         _store.EnsureInitialized();
         Loaded += async (_, _) =>
         {
@@ -96,6 +97,12 @@ public partial class LibraryWindow : Window
                 .Where(i => !i.IsCompanionCopy)
                 .OrderByDescending(i => i.CreatedUtc)
                 .ToList();
+            var sources = new DerivedSources(_store, ProjectList.Items.OfType<LibraryProject>());
+            foreach (var item in items)
+            {
+                item.SourceStatus = sources.StatusOf(item.Id);
+            }
+
             ItemList.ItemsSource = items;
             ProjectTitleText.Text = project.Name;
             WorkspaceText.Text = string.IsNullOrWhiteSpace(project.WorkspaceRootPath)

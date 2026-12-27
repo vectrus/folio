@@ -9,7 +9,7 @@ namespace Folio.Tests.Library;
 /// </summary>
 internal static class GeometricMemoryTimeEvalSet
 {
-    /// <summary>Notes from one invented studio. Memory does not read <c>Date</c> yet; the set records it.</summary>
+    /// <summary>Notes from one invented studio. <see cref="BuildTimeLibrary"/> gives each item its date.</summary>
     public static IReadOnlyList<DatedNote> Notes { get; } =
     [
         // A lasting preference with one exception.
@@ -86,13 +86,23 @@ internal static class GeometricMemoryTimeEvalSet
         "tax treaty between Norway and Chile",
     ];
 
+    /// <summary>Folio offers no way to change a date, so the test writes it in the project file.</summary>
+    public static void SetAdded(LibraryStore store, string projectId, string itemId, string date)
+    {
+        string path = Path.Combine(store.Root, "projects", projectId, "project.json");
+        var json = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path))!;
+        json["Items"]!.AsArray().First(i => (string?)i!["Id"] == itemId)!["CreatedUtc"] = date + "T12:00:00+00:00";
+        File.WriteAllText(path, json.ToJsonString());
+    }
+
     public static LibraryStore BuildTimeLibrary(string root)
     {
         var store = new LibraryStore(root);
         var project = store.CreateProject("Studio");
         foreach (var note in Notes)
         {
-            store.AddMarkdownItem(project.Id, note.Title, note.Text, LibraryItemKind.Note);
+            var item = store.AddMarkdownItem(project.Id, note.Title, note.Text, LibraryItemKind.Note);
+            SetAdded(store, project.Id, item.Id, note.Date);
         }
 
         return store;

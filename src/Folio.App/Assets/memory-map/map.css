@@ -89,6 +89,7 @@ html, body {
   border-radius: 4px;
   white-space: pre-wrap;
 }
+#hover:empty, #edgeInfo:empty { display: none; }
 #legend .row { display: flex; align-items: center; gap: 6px; }
 #legend .swatch { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
 #menu {

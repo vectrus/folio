@@ -128,7 +128,7 @@ Measured on 2026-12-27, Release. A query is now scored half by cosine and half b
 | Hits that are irrelevant | 0.515 | 0.515 |
 | Nothing returned when there is no answer (8 questions) | 0.500 | 0.500 |
 
-The last three rows did not improve. Memory knows no dates, and it still fills free places with weak hits. Those are proposals M3 and M5.
+The last three rows did not improve. Memory knows no dates, and it still fills free places with weak hits. Those are proposals M3 and M5, both measured below.
 
 **Weight.** 0.3, 0.5, 0.7, and 0.85 were tried. More BM25 helps short questions further (0.958 at 0.7), but recall on the existing set then drops to 0.957. So 0.5 it is.
 
@@ -139,6 +139,44 @@ The last three rows did not improve. Memory knows no dates, and it still fills f
 **Correction.** The "Load saved index, cold" values of 0.2 ms above measured the index already in memory. The benchmark now clears it first. At 200 items a truly cold load takes 48 ms.
 
 Look for `MEMORY_SHORT` and `MEMORY_TIME` in the output of `GeometricMemoryTimeEvalTests`.
+
+## Fewer, better hits (M5)
+
+Measured on 2026-12-27, after M2. Sessions now get hits in two steps. First: does any hit cover at least 35% of the question's word weight, or share at least 3 different words with it? If not, memory returns nothing. Then: hits below 12.5% of the best score are dropped, and connected neighbours need a similarity of at least 0.15 instead of 0.03. Near-duplicates share one place, and the hit names them.
+
+| Metric | After M2 | After M5 |
+|---|---|---|
+| Nothing returned when there is no answer (8 questions) | 0.500 | **1.000** |
+| Hits that are irrelevant, over-time set | 0.515 | **0.360** |
+| Hits that are irrelevant, existing set, English / Dutch (offline comparison) | 0.52 / 0.30 | **0.18 / 0.19** |
+| Recall@5 / MRR, existing set | 0.978 / 1.000 | 0.957 / 1.000 |
+| Dutch recall@5 / MRR | 0.933 / 1.000 | 0.867 / 1.000 |
+| Three-word question, right document first | 0.933 | 0.933 |
+| Hits for a long text, copy of the maintainer library | 6.0 | 4.9 |
+| Time for a long text, same copy | about 50 ms | about 53 ms |
+
+**The recall loss is one document of 46.** `Dijken en waterkering` used to appear for a question about polders as a neighbour with similarity 0.036. Half of the irrelevant neighbours score 0.058 or higher, so no limit can keep this one and drop those.
+
+**Cut-off.** 0.08 to 0.15 were tried in small steps, and 0.25. Results are the same from 0.125 to 0.14. At 0.15 and above, two more documents are lost.
+
+**Limits.** The first step rarely stops a long text: it nearly always shares 3 words with something. So a whole document on a subject you have nothing about can still bring weak hits. The values were chosen on these same small sets.
+
+Searching in the Memory window and the memory search dialog still shows weak hits and every copy, because there a person judges the list.
+
+**Correction.** When two near-duplicates were both returned, each was marked as a copy of the other and both passages were left out of the prompt. The passage is now always included. Texts that differ in a number or a word such as "not" stay two hits, and each says what differs.
+
+## Dates and replacements (M3)
+
+Measured on 2026-12-27. Every hit now shows when it was added to Folio and when its text last changed. An item can be marked as replaced by a newer one.
+
+| Metric | Not marked | Marked |
+|---|---|---|
+| Current note above its outdated version (5 questions) | 0.200 | **1.000** |
+| Right subject first (MRR, 10 questions) | 1.000 | 1.000 |
+
+Without a mark the order does not change, on purpose: age alone never lowers a hit, because an old book is not a stale book. The older hit does say that a newer one on the same subject was found.
+
+**Same subject** means a likeness of 0.35 or more. In the over-time set, the seven pairs on one subject score 0.41 to 0.67 and other pairs at most 0.29. In the existing set, some related pairs score as low as 0.14, so the remark can be missing. The dates are always there.
 
 ## Copy-library smoke
 

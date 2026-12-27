@@ -503,6 +503,8 @@ public sealed class LibraryStore
             ContentHash = LibraryContentIdentity.Hash(body),
         };
 
+        item.SourceHashes = HashSources(item.DerivedFromItemIds);
+
         string path = ItemFilePath(projectId, item.Id);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         if (assets is not null)
@@ -545,6 +547,64 @@ public sealed class LibraryStore
         return new LibraryAddResult(item, project.Id, Reused: false, Linked: false);
         }
     }
+
+    /// <summary>The text of each source as it is now, so a later change can be seen.</summary>
+    private Dictionary<string, string>? HashSources(IReadOnlyCollection<string> sourceIds)
+    {
+        if (sourceIds.Count == 0)
+        {
+            return null;
+        }
+
+        var hashes = new Dictionary<string, string>();
+        foreach (var project in LoadProjectsUnlocked())
+        {
+            foreach (var source in project.Items.Where(i => sourceIds.Contains(i.Id, StringComparer.OrdinalIgnoreCase)))
+            {
+                string? hash = source.IsLink
+                    ? TryHashItemFile(source.LinkedProjectId!, source.LinkedItemId!)
+                    : TryHashItemFile(project.Id, source.Id);
+                if (hash is not null)
+                {
+                    hashes[sourceIds.First(id => string.Equals(id, source.Id, StringComparison.OrdinalIgnoreCase))] = hash;
+                }
+            }
+        }
+
+        return hashes.Count == 0 ? null : hashes;
+    }
+
+    /// <summary>
+    /// Hash of the text in the file, which also notices edits made outside Folio. Null when it cannot be
+    /// read. An unchanged file is read once.
+    /// </summary>
+    internal string? TryHashItemFile(string projectId, string itemId)
+    {
+        if (!TryGetItemFileStamp(projectId, itemId, out long ticks, out long length))
+        {
+            return null;
+        }
+
+        string path = ItemFilePath(projectId, itemId);
+        if (FileHashes.TryGetValue(path, out var known) && known.Ticks == ticks && known.Length == length)
+        {
+            return known.Hash;
+        }
+
+        try
+        {
+            string hash = LibraryContentIdentity.Hash(File.ReadAllText(path));
+            FileHashes[path] = (ticks, length, hash);
+            return hash;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (long Ticks, long Length, string Hash)> FileHashes =
+        new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>The stored item with exactly this text, in any project.</summary>
     public (LibraryProject Project, LibraryItem Item)? FindSameContent(string? markdown)
@@ -615,7 +675,13 @@ public sealed class LibraryStore
         item.Title = string.IsNullOrWhiteSpace(title) ? item.Title : SanitizeTitle(title.Trim());
         item.Blurb = ProjectAgentSync.MakeBlurb(body);
         item.CharCount = body.Length;
-        item.ContentHash = LibraryContentIdentity.Hash(body);
+        string newHash = LibraryContentIdentity.Hash(body);
+        if (!string.Equals(item.ContentHash, newHash, StringComparison.OrdinalIgnoreCase))
+        {
+            item.ChangedUtc = DateTimeOffset.UtcNow;
+        }
+
+        item.ContentHash = newHash;
         project.UpdatedUtc = DateTimeOffset.UtcNow;
 
         string path = ItemFilePath(projectId, item.Id);
@@ -766,6 +832,70 @@ public sealed class LibraryStore
         lock (_lock)
         {
             SetHiddenFromMemory(projectId, itemId, hidden: false);
+        }
+    }
+
+    /// <summary>
+    /// Records that a newer item takes the place of this one, or removes that mark when
+    /// <paramref name="newItemId"/> is null. Both items and their texts stay as they are.
+    /// </summary>
+    public void SetReplacedBy(string projectId, string itemId, string? newItemId)
+    {
+        lock (_lock)
+        {
+            var project = GetProject(projectId) ?? throw new InvalidOperationException("Project not found.");
+            var item = project.Items.FirstOrDefault(i => string.Equals(i.Id, itemId, StringComparison.OrdinalIgnoreCase))
+                ?? throw new InvalidOperationException("Library item not found.");
+            if (item.IsLink)
+            {
+                SetReplacedBy(item.LinkedProjectId!, item.LinkedItemId!, newItemId);
+                return;
+            }
+
+            LibraryItem? newer = null;
+            if (newItemId is not null)
+            {
+                var all = ListProjects().SelectMany(p => p.Items)
+                    .GroupBy(i => i.Id, StringComparer.OrdinalIgnoreCase)
+                    .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+                if (all.TryGetValue(newItemId, out newer) && newer.IsLink)
+                {
+                    all.TryGetValue(newer.LinkedItemId!, out newer);
+                }
+
+                if (newer is null)
+                {
+                    throw new InvalidOperationException("The newer item was not found in the library.");
+                }
+
+                // Walking on from the newer item must never lead back here.
+                var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                for (var step = newer; step is not null && seen.Add(step.Id);)
+                {
+                    if (string.Equals(step.Id, item.Id, StringComparison.OrdinalIgnoreCase))
+                    {
+                        throw new InvalidOperationException(
+                            step == newer
+                                ? "An item cannot replace itself."
+                                : $"\"{newer.Title}\" is itself marked as replaced by \"{item.Title}\". Remove that mark first.");
+                    }
+
+                    step = step.ReplacedByItemId is { } next ? all.GetValueOrDefault(next) : null;
+                }
+            }
+
+            item.ReplacedByItemId = newer?.Id;
+            project.UpdatedUtc = DateTimeOffset.UtcNow;
+            SaveProject(project);
+            AppendProvenance(project, new ProvenanceEvent
+            {
+                Utc = DateTimeOffset.UtcNow,
+                Op = newer is null ? "not-replaced" : "replaced",
+                ItemId = item.Id,
+                Title = item.Title,
+                Kind = item.Kind,
+                Note = newer?.Id,
+            });
         }
     }
 

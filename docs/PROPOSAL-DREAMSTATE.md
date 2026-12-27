@@ -101,6 +101,7 @@ Each rule has a test in `MemoryDreamTests`. Choices made while building:
 - Focus items and published items are never suggested.
 - An unreadable item is mentioned, not offered, because it may only be open elsewhere.
 - "Never suggest again" holds until the text changes.
+- Since M3, an item you marked as replaced is suggested too, as long as the newer one is in memory. The self-test asks no questions from the replaced text; the report says how many of its sentences the newer one lacks.
 - In a very small library, two short notes that differ in a few words can stay under 0.90 and be missed.
 - On a copy of the real library (12 items) the dream took 0.8 seconds, suggested nothing, and changed no file.
 

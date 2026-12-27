@@ -80,6 +80,9 @@ public static class LibraryContextBuilder
 
         int included = 0;
         bool truncated = false;
+        var sources = selected.Any(i => i.IsLink || i.DerivedFromItemIds is { Count: > 0 })
+            ? new DerivedSources(store, store.ListProjects())
+            : null;
 
         foreach (var item in selected)
         {
@@ -104,6 +107,11 @@ public static class LibraryContextBuilder
             if (item.DerivedFromItemIds is { Count: > 0 })
             {
                 section.AppendLine($"Derived from: {string.Join(", ", item.DerivedFromItemIds)}");
+            }
+
+            if (sources?.StatusOf(item.Id)?.PromptNote is { } sourceNote)
+            {
+                section.AppendLine(sourceNote);
             }
 
             section.AppendLine();

@@ -211,6 +211,88 @@ public class MemoryDreamTests
     }
 
     [Fact]
+    public void ReplacedItems_AreSuggested_AndTheCurrentOneStays()
+    {
+        WithRates((store, memory, project, a, b, c) =>
+        {
+            Assert.Empty(MemoryDreamer.Dream(store, memory).Suggestions);
+            store.SetReplacedBy(project.Id, a.Id, b.Id);
+            store.SetReplacedBy(project.Id, b.Id, c.Id);
+
+            // Both older ones point at the end of the chain.
+            var before = Snapshot(store.Root);
+            var report = MemoryDreamer.Dream(store, memory);
+            Assert.Equal(before, Snapshot(store.Root));
+            Assert.Equal(["Rate 2024", "Rate 2025"], report.Suggestions.Select(s => s.Title));
+            Assert.All(report.Suggestions, s => Assert.Equal(MemoryDreamKind.Replaced, s.Kind));
+            Assert.All(report.Suggestions, s => Assert.Equal(c.Id, s.KeptItemId));
+            Assert.DoesNotContain(report.Notes, n => n.Section == MemoryDreamer.LooksAlike);
+
+            Assert.All(report.Suggestions, s => Assert.Null(MemoryDreamer.Accept(store, s)));
+            Assert.Equal(["Rate 2026"], memory.Query(store, "hourly rate workshop", 8_000).Hits.Select(h => h.Node.Title));
+            Assert.Empty(MemoryDreamer.Dream(store, memory).Suggestions);
+
+            MemoryDreamer.Undo(store, report.Suggestions[0]);
+            Assert.Single(MemoryDreamer.Dream(store, memory).Suggestions);
+        });
+    }
+
+    [Fact]
+    public void ReplacedItem_IsLeftAlone_WhenTheMarkOrTheNewerItemIsGone()
+    {
+        WithRates((store, memory, project, a, b, c) =>
+        {
+            store.SetReplacedBy(project.Id, a.Id, c.Id);
+            var suggestion = Assert.Single(MemoryDreamer.Dream(store, memory).Suggestions);
+
+            store.SetReplacedBy(project.Id, a.Id, null);
+            Assert.NotNull(MemoryDreamer.Accept(store, suggestion));
+            store.SetReplacedBy(project.Id, a.Id, b.Id);
+            Assert.NotNull(MemoryDreamer.Accept(store, suggestion));
+
+            // Hiding the old one while the newer one is hidden would leave nothing.
+            store.SetReplacedBy(project.Id, a.Id, c.Id);
+            store.HideFromMemory(project.Id, c.Id);
+            Assert.NotNull(MemoryDreamer.Accept(store, suggestion));
+            Assert.Empty(MemoryDreamer.Dream(store, memory).Suggestions);
+            Assert.Single(store.ListHiddenFromMemory());
+        });
+    }
+
+    [Fact]
+    public void ReplacedByAPrivateItem_OrInFocus_IsNotSuggested()
+    {
+        WithRates((store, memory, project, a, b, c) =>
+        {
+            var secret = store.CreateProject("Secret");
+            store.SetProjectSharing(secret.Id, ProjectSharing.ThisProjectOnly);
+            var hidden = store.AddMarkdownItem(secret.Id, "Secret tariff", "Confidential amounts for one client.", LibraryItemKind.Note);
+            store.SetReplacedBy(project.Id, a.Id, hidden.Id);
+            Assert.Empty(MemoryDreamer.Dream(store, memory).Suggestions);
+
+            store.SetReplacedBy(project.Id, a.Id, c.Id);
+            store.UpdateProjectMeta(project.Id, focusItemIds: [a.Id]);
+            Assert.Empty(MemoryDreamer.Dream(store, memory).Suggestions);
+        });
+    }
+
+    private static void WithRates(
+        Action<LibraryStore, GeometricMemoryStore, LibraryProject, LibraryItem, LibraryItem, LibraryItem> action) =>
+        WithLibrary((store, memory, project) =>
+        {
+            LibraryItem Rate(string year, string amount) => store.AddMarkdownItem(
+                project.Id,
+                "Rate " + year,
+                $"The hourly rate for a workshop is {amount} euro and travel is included in the price.",
+                LibraryItemKind.Note);
+            var a = Rate("2024", "85");
+            var b = Rate("2025", "95");
+            var c = Rate("2026", "110");
+            Add(store, project, "Canal notes", Canal);
+            action(store, memory, project, a, b, c);
+        });
+
+    [Fact]
     public void EmptyLibrary_AndCancellation_Work()
     {
         WithLibrary((store, memory, project) =>

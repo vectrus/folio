@@ -176,6 +176,11 @@
                                                     Visibility="{Binding IsArticle, Mode=OneWay, Converter={StaticResource BoolToVis}}">
                                                 <TextBlock Text="{Binding ArticleLabel, Mode=OneWay}" FontSize="12" FontWeight="Normal" TextWrapping="NoWrap" />
                                             </Border>
+                                            <Border DockPanel.Dock="Right" Style="{DynamicResource FolioTag}" Margin="8,0,0,0"
+                                                    ToolTip="{Binding SourceStatus.Detail, Mode=OneWay}"
+                                                    Visibility="{Binding HasSourceLabel, Mode=OneWay, Converter={StaticResource BoolToVis}}">
+                                                <TextBlock Text="{Binding SourceStatus.Label, Mode=OneWay}" FontSize="12" FontWeight="Normal" TextWrapping="NoWrap" />
+                                            </Border>
                                             <TextBlock Text="{Binding Title}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                                         </DockPanel>
                                         <TextBlock Grid.Column="2" Width="96" Text="{Binding Kind, Converter={StaticResource KindLabel}}"

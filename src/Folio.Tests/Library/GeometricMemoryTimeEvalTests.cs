@@ -17,6 +17,8 @@ public class GeometricMemoryTimeEvalTests(ITestOutputHelper output)
                 $"MEMORY_TIME currentFound={result.CurrentFound:0.000} subjectMrr={result.SubjectMrr:0.000} currentAboveOutdated={result.CurrentAboveOutdated:0.000} irrelevantHits={result.IrrelevantHitShare:0.000} nothingFound={result.NothingFoundWhenUnanswerable:0.000}"));
             Assert.True(result.CurrentFound >= 0.9, "current note missing from the top 5");
             Assert.True(result.SubjectMrr >= 0.95, "the right subject is no longer first");
+            Assert.True(result.IrrelevantHitShare <= 0.40, "too many irrelevant hits");
+            Assert.Equal(1.0, result.NothingFoundWhenUnanswerable);
         });
     }
 

@@ -94,7 +94,10 @@ public sealed record GeometricMemoryHit(
     string Heading = "",
     IReadOnlyList<string>? SharedTerms = null,
     string Origin = "",
-    string? RelatedTo = null);
+    string? RelatedTo = null,
+    IReadOnlyList<GeometricMemoryNode>? AlsoStoredAs = null,
+    IReadOnlyList<string>? TimeNotes = null,
+    DerivedSourceStatus? Sources = null);
 
 public sealed record GeometricMemoryQueryResult(
     IReadOnlyList<GeometricMemoryHit> Hits,

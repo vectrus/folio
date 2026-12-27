@@ -1,6 +1,6 @@
 # Proposal: what Folio can use from "Memory Has Geometry"
 
-Status: M1 and M2 built on 2026-12-27, results in [MEMORY-BENCHMARKS.md](MEMORY-BENCHMARKS.md). M3 to M6 are still proposals.
+Status: M1 to M5 built on 2026-12-27, results in [MEMORY-BENCHMARKS.md](MEMORY-BENCHMARKS.md). M6 is still a proposal.
 Companion: [PROPOSAL-DREAMSTATE.md](PROPOSAL-DREAMSTATE.md).
 
 Source: Liu, Yu, Qiu, Yang, King, *Memory Has Geometry: Non-Uniform Geometric Memory for Long-Horizon Personalized AI*, [arXiv 2609.17969](https://arxiv.org/abs/2609.17969), ICDM 2026 BlueSky track.
@@ -75,24 +75,30 @@ Combine BM25 passage scores with the existing document score.
 - **R2** `MinQuerySimilarity`, the 0.42 title boost, and the 0.03 source preference are recalibrated. BM25 scores are not between 0 and 1, so the old values lose their meaning.
 - **R3** Skill routing and map edges keep their current scoring.
 
-### M3. Dates and successors
+### M3. Dates and successors (built)
 Store created and changed dates on each node. Show the date with every hit. When two hits are on the same subject and differ in age, say so. Let the user mark "this replaces that".
 
 - **R1** The dated contradiction from measurement 4 shows both dates.
 - **R2** Age alone never lowers a source. An old book is not a stale book.
 
-### M4. Changes reach derived items
+Built differently in one way: the dates are read from the library at each query instead of stored in the memory index, so they cannot go out of date.
+
+### M4. Changes reach derived items (built)
 Record the source's content hash when a summary, discussion, or article is saved. If the source changes or disappears, label the derived item "source changed" or "source removed". Do not hide or rewrite it.
 
 - **R1** Both cases show the label in results and in the Library window.
 - **R2** Unrelated items keep their text, labels, and visibility.
 - **R3** Older items without a stored hash say "unknown", not "current".
 
-### M5. Fewer, better hits
+Two details: an older item does say "changed" when Folio saved a new text for its source later, and "removed" when the source is gone. Models are told how many sources changed, but not which, because a source can be in a private project.
+
+### M5. Fewer, better hits (built)
 Give near-duplicates one place together. Add connected neighbours only above a higher threshold. Return fewer hits, or none, when the evidence is weak.
 
 - **R1** Less irrelevant prompt text on M1, without losing recall.
 - **R2** Queries without an answer return nothing.
+
+R2 is met for short questions. R1 is met except for one document of 46, explained in the benchmarks.
 
 ### M6. Faster checks
 Keep the project list in memory and re-read only what changed on disk.
@@ -112,4 +118,4 @@ Keep the project list in memory and re-read only what changed on disk.
 
 ## Decision needed
 
-M1 and M2 were approved and built. Next, decide on M3 (dates) and M5 (fewer, better hits): those are the scores M2 did not move.
+M1 to M5 were approved and built. M6 (faster checks) remains.

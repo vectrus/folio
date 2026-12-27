@@ -486,6 +486,8 @@ public partial class MemoryWindow : Window
             node.Title,
             node.Blurb,
             node.Concepts);
+        DetailDateText.Text = DescribeTime(node);
+        DetailDateText.Visibility = DetailDateText.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
 
         var closest = new List<ClosestChoice>();
         foreach (var neighbor in node.Neighbors)
@@ -515,6 +517,7 @@ public partial class MemoryWindow : Window
         DetailTitleText.ToolTip = title.Length == 0 ? null : title;
         DetailBox.Text = body ?? string.Empty;
         DetailBox.Visibility = string.IsNullOrWhiteSpace(body) ? Visibility.Collapsed : Visibility.Visible;
+        DetailDateText.Visibility = Visibility.Collapsed;
         ConceptTags.ItemsSource = tags;
         ConceptTags.Visibility = tags.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
     }
@@ -642,7 +645,8 @@ public partial class MemoryWindow : Window
                 query,
                 maxCharacters: 20_000,
                 topK: 24,
-                mentionText: query);
+                mentionText: query,
+                includeWeak: true);
             ApplyNodeList(result.Hits.Select(h => h.Node));
             _highlightIds = result.Hits.Select(h => h.Node.Id).ToList();
             PushMapGraph();
@@ -706,6 +710,91 @@ public partial class MemoryWindow : Window
         StatusText.Text = nodes.Count == 1
             ? $"Hidden \"{nodes[0].Title}\" from memory. The library item is unchanged."
             : $"Hidden {nodes.Count} items from memory.";
+    }
+
+    private string DescribeTime(GeometricMemoryNode node)
+    {
+        if (_memory.FactsFor(node.ItemId) is not { } facts)
+        {
+            return string.Empty;
+        }
+
+        string dates = GeometricMemoryTime.Label(facts);
+        string text = char.ToUpperInvariant(dates[0]) + dates[1..] + ".";
+        if (_memory.CurrentVersionOf(node.ItemId) is { } current)
+        {
+            text += $" Replaced by \"{current.Title}\".";
+        }
+
+        return _memory.SourcesOf(_store, node)?.Detail is { } sources ? $"{text}\n{sources}" : text;
+    }
+
+    private async void Replaced_Click(object sender, RoutedEventArgs e)
+    {
+        if (NodeList.SelectedItems.Count != 1 || NodeList.SelectedItem is not GeometricMemoryNode node)
+        {
+            StatusText.Text = "Select one item, the older one.";
+            return;
+        }
+
+        var choices = ReplacementChoices(node);
+        if (choices.Count == 0)
+        {
+            StatusText.Text = "There is no other item in memory to replace this one.";
+            return;
+        }
+
+        bool marked = _memory.FactsFor(node.ItemId)?.ReplacedByItemId is not null;
+        var dialog = new MemoryListDialog(
+            "Replaced by a newer item",
+            $"Which item replaces \"{node.Title}\"? Research and Blog then get the newer one first. Nothing is hidden or deleted.",
+            choices,
+            "Mark as replaced",
+            marked ? "No longer replaced" : null)
+        {
+            Owner = this,
+        };
+        if (dialog.ShowDialog() != true)
+        {
+            return;
+        }
+
+        try
+        {
+            await SetReplacedByAsync(
+                node,
+                dialog.ExtraChosen ? null : dialog.SelectedChoice?.Payload as GeometricMemoryNode);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = ex.Message;
+        }
+    }
+
+    /// <summary>The closest items come first, because the newer version is usually one of them.</summary>
+    private List<MemoryListChoice> ReplacementChoices(GeometricMemoryNode node)
+    {
+        var closeness = node.Neighbors.ToDictionary(n => n.NodeId, n => n.Similarity, StringComparer.OrdinalIgnoreCase);
+        return _index.Nodes
+            .Where(n => !string.Equals(n.Id, node.Id, StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(n => closeness.GetValueOrDefault(n.Id))
+            .ThenBy(n => n.Title, StringComparer.OrdinalIgnoreCase)
+            .Select(n => new MemoryListChoice(
+                _memory.FactsFor(n.ItemId) is { } facts
+                    ? $"{n.Title}  ·  {n.ProjectName}  ·  {GeometricMemoryTime.Label(facts)}"
+                    : $"{n.Title}  ·  {n.ProjectName}",
+                n))
+            .ToList();
+    }
+
+    private async Task SetReplacedByAsync(GeometricMemoryNode node, GeometricMemoryNode? newer)
+    {
+        await Task.Run(() => _store.SetReplacedBy(node.ProjectId, node.ItemId, newer?.ItemId));
+        await ReloadAsync(rebuildIfStale: true);
+        SelectNodeFromMap(node.Id);
+        StatusText.Text = newer is null
+            ? $"\"{node.Title}\" is no longer marked as replaced."
+            : $"\"{node.Title}\" is marked as replaced by \"{newer.Title}\".";
     }
 
     private async void ShowHidden_Click(object sender, RoutedEventArgs e)
@@ -1099,6 +1188,9 @@ public partial class MemoryWindow : Window
 
     private void Close_Click(object sender, RoutedEventArgs e) => Close();
 
+    internal string DetailDateForTests => DetailDateText.Visibility == Visibility.Visible ? DetailDateText.Text : string.Empty;
+    internal Task SetReplacedByForTests(GeometricMemoryNode node, GeometricMemoryNode? newer) => SetReplacedByAsync(node, newer);
+    internal IReadOnlyList<MemoryListChoice> ReplacementChoicesForTests(GeometricMemoryNode node) => ReplacementChoices(node);
     internal bool AnalysisOpenForTests => _analysisOpen;
     internal bool AddToSessionVisibleForTests => AnalyzeHost.AddToSessionVisible;
     internal MemoryAnalyzePanel AnalyzePanelForTests => AnalyzeHost;

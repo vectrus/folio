@@ -36,8 +36,10 @@ internal static class GeometricMemoryRetrievalEval
                 topK: topK,
                 mentionText: query.MentionText);
 
+            // A near-duplicate shares the place of the hit that names it.
             var rankedIds = result.Hits
-                .Select(h => titleToEvalId.TryGetValue(h.Node.Title, out string? id) ? id : h.Node.Title)
+                .SelectMany(h => (h.AlsoStoredAs ?? []).Prepend(h.Node))
+                .Select(n => titleToEvalId.TryGetValue(n.Title, out string? id) ? id : n.Title)
                 .ToList();
 
             var expected = new HashSet<string>(query.ExpectedIds, StringComparer.Ordinal);

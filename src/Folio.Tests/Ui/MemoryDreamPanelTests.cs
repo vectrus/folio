@@ -30,6 +30,9 @@ public class MemoryDreamPanelTests
                 store.AddMarkdownItem(project.Id, "Blank page", "---\n\n***", LibraryItemKind.Source);
                 store.AddMarkdownItem(project.Id, "Rate 2025", "The hourly rate for a workshop is 85 euro and travel is included in the price.", LibraryItemKind.Source);
                 store.AddMarkdownItem(project.Id, "Rate 2026", "The hourly rate for a workshop is 110 euro and travel is included in the price.", LibraryItemKind.Source);
+                var oldAddress = store.AddMarkdownItem(project.Id, "Office address", "The studio office is in Utrecht, on the Oudegracht. Visitors ring the lower bell.", LibraryItemKind.Note);
+                var newAddress = store.AddMarkdownItem(project.Id, "Moving the studio", "The studio office moved to Delft, beside the station.", LibraryItemKind.Note);
+                store.SetReplacedBy(project.Id, oldAddress.Id, newAddress.Id);
                 store.AddMarkdownItem(project.Id, "Rare zeolite", "Zeolite catalyst pores adsorb hexane in a dry column.", LibraryItemKind.Source);
 
                 WpfTestHost.RunSta(() =>
@@ -61,7 +64,7 @@ public class MemoryDreamPanelTests
         WaitFor(window, () => panel.Lines.Count > 0);
         Assert.True(window.DreamOpenForTests);
         Assert.Equal(Visibility.Visible, panel.Visibility);
-        Assert.Equal(2, panel.Report.Suggestions.Count);
+        Assert.Equal(3, panel.Report.Suggestions.Count);
         Assert.Empty(store.ListHiddenFromMemory());
 
         var line = panel.Lines.First(l => l.Suggestion?.Kind == MemoryDreamKind.Empty);

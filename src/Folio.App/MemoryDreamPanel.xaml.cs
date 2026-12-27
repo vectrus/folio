@@ -238,6 +238,7 @@ internal sealed class MemoryDreamLine : INotifyPropertyChanged
         {
             MemoryDreamKind.NearDuplicate => "Near-duplicates",
             MemoryDreamKind.Empty => "Empty",
+            MemoryDreamKind.Replaced => "Marked as replaced",
             _ => "Web-shop and menu text",
         };
         Title = suggestion.Title;

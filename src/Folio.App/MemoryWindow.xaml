@@ -66,7 +66,7 @@
                         </StackPanel>
                     </Button>
                     <Button Click="Dream_Click" Margin="0,0,4,0" AutomationProperties.Name="Dream now"
-                            ToolTip="Look for duplicates, empty items, and web-shop text, and get a report. Nothing changes until you accept a suggestion.">
+                            ToolTip="Look for duplicates, replaced and empty items, and web-shop text, and get a report. Nothing changes until you accept a suggestion.">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Style="{DynamicResource FolioIcon}" Text="&#xE708;" FontSize="14" Margin="0,0,8,0" />
                             <TextBlock Text="Dream now" />
@@ -147,6 +147,7 @@
                         <ContextMenu>
                             <MenuItem Header="Open" Click="OpenItem_Click" />
                             <MenuItem Header="Hide from memory" Click="Hide_Click" />
+                            <MenuItem Header="Replaced by a newer item…" Click="Replaced_Click" />
                             <Separator />
                             <MenuItem Header="Delete from library…" Click="Delete_Click" Foreground="#9B1C1C" />
                         </ContextMenu>
@@ -188,6 +189,8 @@
                                     ToolTip="More actions for this item" AutomationProperties.Name="More item actions">
                                 <Button.ContextMenu>
                                     <ContextMenu>
+                                        <MenuItem Header="Replaced by a newer item…" Click="Replaced_Click" />
+                                        <Separator />
                                         <MenuItem Header="Delete from library…" Click="Delete_Click" Foreground="#9B1C1C" />
                                     </ContextMenu>
                                 </Button.ContextMenu>
@@ -201,6 +204,7 @@
                         <TextBlock x:Name="DetailMetaText" FontSize="12" Foreground="#5C6675" TextTrimming="CharacterEllipsis" />
                         <TextBlock x:Name="DetailTitleText" FontSize="18" FontWeight="SemiBold" Foreground="#1A2332" TextWrapping="Wrap" MaxHeight="76"
                                    FontFamily="Segoe UI Variable Display, Segoe UI" TextTrimming="CharacterEllipsis" Margin="0,4,0,0" />
+                        <TextBlock x:Name="DetailDateText" FontSize="12" Foreground="#5C6675" TextWrapping="Wrap" Margin="0,4,0,0" Visibility="Collapsed" />
                         <TextBox x:Name="DetailBox" IsReadOnly="True" TextWrapping="Wrap" FontSize="13" Padding="0" Margin="-2,10,0,0" MinHeight="0" MaxHeight="160"
                                  VerticalScrollBarVisibility="Auto" AcceptsReturn="True" BorderThickness="0" Background="Transparent" />
                         <ItemsControl x:Name="ConceptTags" Margin="0,10,0,0">
