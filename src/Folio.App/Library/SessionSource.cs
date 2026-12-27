@@ -24,8 +24,10 @@ public sealed class SessionSource
         string? hint = null,
         string? libraryProjectId = null,
         string? libraryItemId = null,
-        bool localOnly = false)
+        bool localOnly = false,
+        ArticlePublication? publication = null)
     {
+        Publication = publication;
         LocalOnly = localOnly;
         Id = Guid.NewGuid().ToString("N");
         Title = string.IsNullOrWhiteSpace(title) ? "Untitled source" : title.Trim();
@@ -46,6 +48,9 @@ public sealed class SessionSource
     public string? LibraryProjectId { get; }
     public string? LibraryItemId { get; }
 
+    /// <summary>Set for the author's own published post.</summary>
+    public ArticlePublication? Publication { get; }
+
     /// <summary>From a project that only local models may read.</summary>
     public bool LocalOnly { get; }
 
@@ -53,7 +58,7 @@ public sealed class SessionSource
     {
         get
         {
-            string kind = Kind switch
+            string kind = Publication is not null ? "your published post" : Kind switch
             {
                 SessionSourceKind.File => "file",
                 SessionSourceKind.Url => "URL",

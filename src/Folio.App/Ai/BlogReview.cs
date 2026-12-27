@@ -27,7 +27,8 @@ public enum BlogCheckStatus
 }
 
 /// <summary>One text that a check compares the draft with. The id is how a finding refers to it.</summary>
-public sealed record BlogBasisText(string Id, string Title, string Text, bool LocalOnly = false);
+/// <param name="IsOwnPost">Published by the author. It shows what the author wrote, and is no independent proof.</param>
+public sealed record BlogBasisText(string Id, string Title, string Text, bool LocalOnly = false, bool IsOwnPost = false);
 
 /// <summary>What a check compares with. <paramref name="Missing"/> says why there is nothing.</summary>
 public sealed record BlogCheckBasis(IReadOnlyList<BlogBasisText> Texts, string Missing = "")
@@ -223,12 +224,13 @@ public static class BlogCheckBases
         IEnumerable<SessionSource> sources)
     {
         var texts = new List<BlogBasisText>();
-        void Add(string title, string text, bool localOnly)
+        void Add(string title, string text, bool localOnly, ArticlePublication? publication = null)
         {
             if (!string.IsNullOrWhiteSpace(text))
             {
-                string name = ResearchSourceFinder.IsResearchNotes(text) ? title + " (research notes, written by a model)" : title;
-                texts.Add(new BlogBasisText($"S{texts.Count + 1}", name, text.Trim(), localOnly));
+                string name = publication is not null ? PostName(title, publication)
+                    : ResearchSourceFinder.IsResearchNotes(text) ? title + " (research notes, written by a model)" : title;
+                texts.Add(new BlogBasisText($"S{texts.Count + 1}", name, text.Trim(), localOnly, publication is not null));
             }
         }
 
@@ -236,13 +238,28 @@ public static class BlogCheckBases
         Add(documentTitle, local ? documentMarkdown[LocalOnlyText.Marker.Length..] : documentMarkdown, local);
         foreach (SessionSource source in sources)
         {
-            Add(source.Title, source.Markdown, source.LocalOnly);
+            Add(source.Title, source.Markdown, source.LocalOnly, source.Publication);
         }
 
         return new BlogCheckBasis(
             texts,
             "There is no source with text to compare with. Add a source, or select a link under Further reading and choose Add as source.");
     }
+
+    private static string PostName(string title, ArticlePublication publication) =>
+        $"{title} (your published post, {GeometricMemoryTime.Day(publication.Date)})";
+
+    /// <summary>Adds the author's published posts about the subject, with an id that starts with P.</summary>
+    public static BlogCheckBasis WithPosts(BlogCheckBasis basis, IReadOnlyList<SessionSource> posts, string subject) =>
+        basis with
+        {
+            Texts =
+            [
+                .. basis.Texts,
+                .. posts.Select((post, i) => new BlogBasisText(
+                    $"P{i + 1}", PostName(post.Title, post.Publication!), BlogSupportFinder.Relevant(post.Markdown, subject), IsOwnPost: true)),
+            ],
+        };
 
     public static BlogCheckBasis Style(string? voiceProfile, IEnumerable<(string Title, string Text)> ownTexts)
     {
@@ -264,21 +281,26 @@ public static class BlogCheckBases
         new(string.IsNullOrWhiteSpace(moral) ? [] : [new BlogBasisText("M1", "MORAL.md", moral.Trim())],
             "MORAL.md is empty. Write it under Library, Guidance, rules, and moral.");
 
+    public const int PostsPerCheck = 3;
+
     /// <summary>
-    /// Passages from memory about the subject of the draft. Output that only a model wrote, this article,
-    /// and its own sources stay out: they do not show how the author thinks.
+    /// The author's published posts, and passages from memory, about the subject of the draft. Output that only
+    /// a model wrote, this article, and its own sources stay out: they do not show how the author thinks. An
+    /// attached post of the author does.
     /// </summary>
-    public static BlogCheckBasis Thinking(LibraryStore store, string draft, int maxCharacters, IEnumerable<string> ownItemIds)
+    public static BlogCheckBasis Thinking(LibraryStore store, string draft, int maxCharacters, IEnumerable<string> ownItemIds, IEnumerable<string>? attachedItemIds = null)
     {
         var skip = new HashSet<string>(ownItemIds, StringComparer.OrdinalIgnoreCase);
         var excluded = new List<string>();
+        BlogCheckBasis posts = WithPosts(new BlogCheckBasis([]), PublishedPosts.Find(store, draft, PostsPerCheck, skip), draft);
+        skip.UnionWith(attachedItemIds ?? []);
         foreach (LibraryProject project in store.ListProjects())
         {
             foreach (LibraryItem item in project.Items)
             {
                 bool modelOnly = item.CreatedBy is LibraryCreatedBy.Research or LibraryCreatedBy.RedTeam or LibraryCreatedBy.Summarize ||
                                  item.Kind is LibraryItemKind.Research or LibraryItemKind.RedTeam or LibraryItemKind.Summarize;
-                if (modelOnly || skip.Contains(item.Id) || (item.LinkedItemId is not null && skip.Contains(item.LinkedItemId)))
+                if (modelOnly || item.Publication is not null || skip.Contains(item.Id) || (item.LinkedItemId is not null && skip.Contains(item.LinkedItemId)))
                 {
                     excluded.Add(GeometricMemoryMath.NodeId(project.Id, item.Id));
                 }
@@ -298,7 +320,7 @@ public static class BlogCheckBases
             .Select((h, i) => new BlogBasisText($"K{i + 1}", $"{h.Node.Title} ({KindName(h.Node.Kind)}, {h.Node.ProjectName})", h.Excerpt.Trim()))
             .ToList();
         return new BlogCheckBasis(
-            texts,
+            [.. posts.Texts, .. texts],
             "Memory and the library hold nothing of yours about this subject. Notes, articles, and discussions that you save are used here. " +
             "Private projects are left out.");
     }
@@ -371,6 +393,7 @@ public static class BlogReplyParser
                     : "The model named a source that Folio did not give it. Judge this one yourself."
                 : quote.Length == 0 ? "The model gave no quote from this source. Read it before you rely on it."
                 : !PassageFinder.Contains(support.Text, InText(support.Text, quote)) ? "Folio cannot find this quote in the source. Do not rely on it."
+                : support.Source?.Publication is not null ? "This is your own post. It shows what you wrote earlier; it does not prove that the claim is right."
                 : string.Empty;
             solutions.Add((text, Field(block, "why") ?? string.Empty, support, quote, warning, Field(block, "old") ?? string.Empty));
         }

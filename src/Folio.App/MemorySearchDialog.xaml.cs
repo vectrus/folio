@@ -48,7 +48,7 @@ public partial class MemorySearchDialog : Window
                     _memory.Load().Nodes
                         .OrderBy(n => n.Title, StringComparer.OrdinalIgnoreCase)
                         .Take(40)
-                        .Select(n => new GeometricMemoryHit(n, 0, n.Blurb, Sources: _memory.SourcesOf(_store, n)))
+                        .Select(n => new GeometricMemoryHit(n, 0, n.Blurb, Sources: _memory.SourcesOf(_store, n), Publication: _memory.FactsFor(n.ItemId)?.Publication))
                         .ToList(),
                     string.Empty,
                     "Showing stored memory items.")
@@ -189,6 +189,7 @@ public partial class MemorySearchDialog : Window
         public string DisplayLabel =>
             (Hit.Similarity > 0 ? $"{Hit.Similarity:0.000}  " : string.Empty) +
             $"{Hit.Node.Title}  ·  {Hit.Node.ProjectName}" +
+            (Hit.Publication is { } post ? "  ·  your published post" + (post.Language is { } language ? ", " + language : string.Empty) : string.Empty) +
             (Hit.Sources?.Label is { } label ? "  ·  " + label : string.Empty);
     }
 }

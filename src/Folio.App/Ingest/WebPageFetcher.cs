@@ -168,7 +168,7 @@ public sealed class WebPageFetcher : IWebPageFetcher, IDisposable
         contentType = contentType.Trim().ToLowerInvariant();
         return contentType.StartsWith("text/", StringComparison.Ordinal)
                || contentType.Contains("html", StringComparison.Ordinal)
-               || contentType is "application/xhtml+xml" or "application/xml";
+               || contentType is "application/xhtml+xml" or "application/xml" or "application/rss+xml" or "application/atom+xml";
     }
 
     private static string DecodeBody(byte[] bytes, string? charset)

@@ -67,7 +67,7 @@ internal static class GeometricMemoryAnalyzer
         AddOrphans(lines, nodes);
         AddNearDuplicates(lines, library, index, nodes);
         AddGaps(lines, index, nodes);
-        AddSourceBalance(lines, nodes);
+        AddSourceBalance(lines, nodes, memory);
         AddHealth(lines, library, memory, index);
 
         return new GeometricMemoryAnalysisReport
@@ -276,12 +276,13 @@ internal static class GeometricMemoryAnalyzer
         }
     }
 
-    private static void AddSourceBalance(List<GeometricMemoryAnalysisLine> lines, List<GeometricMemoryNode> nodes)
+    private static void AddSourceBalance(
+        List<GeometricMemoryAnalysisLine> lines, List<GeometricMemoryNode> nodes, GeometricMemoryStore memory)
     {
         foreach (var group in nodes.GroupBy(n => n.ClusterId ?? n.Id, StringComparer.OrdinalIgnoreCase)
                      .OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase))
         {
-            int sources = group.Count(GeometricMemoryPassages.IsOriginalSource);
+            int sources = group.Count(n => GeometricMemoryPassages.IsOriginalSource(n, memory.FactsFor(n.ItemId)?.Publication));
             int modelMade = group.Count() - sources;
             string label = group.Select(n => n.ClusterLabel).FirstOrDefault(s => !string.IsNullOrWhiteSpace(s))
                            ?? group.First().Title;

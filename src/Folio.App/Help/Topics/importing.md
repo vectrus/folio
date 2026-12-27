@@ -12,6 +12,18 @@
 
 Use **File → Import**, or **Open a document** and **Import from the web** on the start screen.
 
+## Posts from your own website
+
+**Library → Import published posts from my website…** is for texts that you wrote yourself.
+
+1. Enter the address of your website and press **Find posts**. Folio reads the list of pages that the site publishes for search engines, and its feed. A page counts as a post when it states its date of publication.
+2. Look at the list. Clear a check mark to leave a post out. Each language version is a post of its own.
+3. Press **Add to library**. The posts go to **Published articles**, with their address and date.
+
+Import again later to add only the new posts. Folio does not change or remove a post that is already in your library. If a page could not be read, the window names it and says why; try again, or use **File → Import from URL** for that page.
+
+[What sessions do with your posts](help:library)
+
 ## What to expect from a PDF
 
 A PDF stores letters at positions on a page, not sentences. Folio works out the words, lines and paragraphs from those positions. It leaves out page numbers and titles that repeat on every page.

@@ -8,10 +8,11 @@ internal sealed record GeometricMemoryItemFacts(
     string Title,
     DateTimeOffset Added,
     DateTimeOffset? Changed,
-    string? ReplacedByItemId)
+    string? ReplacedByItemId,
+    ArticlePublication? Publication = null)
 {
     /// <summary>When the text last became what it is now, as far as Folio knows.</summary>
-    public DateTimeOffset Latest => Changed ?? Added;
+    public DateTimeOffset Latest => Changed ?? Publication?.Date ?? Added;
 }
 
 internal static class GeometricMemoryTime
@@ -23,14 +24,16 @@ internal static class GeometricMemoryTime
     public static readonly TimeSpan MinDifference = TimeSpan.FromDays(1);
 
     public const string PromptNote =
-        "Dates say when an item was added or changed in Folio, not when its text was written. Newer does not mean right.";
+        "Dates say when an item was added or changed in Folio, not when its text was written, except for published posts. Newer does not mean right.";
 
     public static string Day(DateTimeOffset time) =>
         time.ToLocalTime().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
     /// <summary>"added 2025-02-03, changed 2026-01-05"</summary>
     public static string Label(GeometricMemoryItemFacts facts) =>
-        facts.Changed is { } changed && Day(changed) != Day(facts.Added)
+        facts.Publication is { } publication
+            ? "published " + Day(publication.Date)
+            : facts.Changed is { } changed && Day(changed) != Day(facts.Added)
             ? $"added {Day(facts.Added)}, changed {Day(changed)}"
             : "added " + Day(facts.Added);
 
@@ -47,7 +50,8 @@ internal static class GeometricMemoryTime
                     item.Title,
                     item.CreatedUtc,
                     item.ChangedUtc,
-                    item.ReplacedByItemId);
+                    item.ReplacedByItemId,
+                    item.Publication);
             }
         }
 

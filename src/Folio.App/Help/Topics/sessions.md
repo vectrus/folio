@@ -47,10 +47,10 @@ Sources from a private library project stay there. The research remembers which 
    Select a passage and right-click it to discuss only that part, or to have it rewritten in five versions. Ctrl+Z undoes a change.
    If a passage occurs more than once, Folio asks above the article: **Change all**, or **One by one** with yes or no for each place. If the passage has changed since, Folio selects the closest one. Use that place, select another piece, or ask for a new proposal.
 4. Under **Checks**, run the checks you want, and run them again after editing:
-   - **Facts**: against the attached sources.
-   - **Style**: against your voice profile and your own texts.
-   - **Moral**: against MORAL.md.
-   - **How I think**: against your own notes, articles, and discussions. Private projects are left out.
+   - **Facts**: against the attached sources and your published posts. A post of your own does not prove a fact, and the remark says so.
+   - **Style**: against your voice profile, your own texts, and your published posts.
+   - **Moral**: against MORAL.md, with your published posts as context.
+   - **How I think**: against your published posts, notes, articles, and discussions. Private projects are left out.
 
    Under a remark, **Find a source or solution** looks in your library and, when Web search is on, on the web and in older books from Project Gutenberg, and proposes ways to solve it. Folio checks that the quoted words are really in the source. Accept a solution, and its source goes to **Sources** too. Other remarks have **Help me solve this**.
 
@@ -68,7 +68,7 @@ Sources from a private library project stay there. The research remembers which 
 7. **Save article draft** puts only the article in the library project **Article drafts** and opens it as a tab. Save in that tab writes to the same article.
 8. When it is out, choose **Library → Mark current article as published…**. Fill in where, the web address, and the date. The article moves to **Published articles**.
 
-Folio does not post anything to a website. It records where the article went. **Back to draft**, in the menu of a library item, undoes it.
+Folio does not post anything to a website. It records where the article went. Did you publish posts before? **Library → Import published posts from my website…** adds them. **Back to draft**, in the menu of a library item, undoes it.
 
 ## Change one passage
 

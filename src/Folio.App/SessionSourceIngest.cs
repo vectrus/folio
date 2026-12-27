@@ -212,9 +212,11 @@ public static class SessionSourceIngest
             hit.Node.Title,
             SessionSourceKind.Memory,
             markdown,
+            url: hit.Publication?.Url,
             hint: hit.Node.Id,
             libraryProjectId: hit.Node.ProjectId,
-            libraryItemId: hit.Node.ItemId);
+            libraryItemId: hit.Node.ItemId,
+            publication: hit.Publication);
     }
 
     public static bool TrySaveToMemory(

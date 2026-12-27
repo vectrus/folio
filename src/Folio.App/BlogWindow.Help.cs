@@ -130,7 +130,11 @@ public partial class BlogWindow
                 BlogSupportFinder finder = SupportFinderForTests ?? BlogSupportFinder.Create(settings);
                 var provider = _window.WebProviderCombo.SelectedItem is WebSearchProviderKind kind ? kind : WebSearchProviderKind.Both;
                 _window.StatusText.Text = "Searching the web…";
-                await Look("the web", () => finder.FromWebAsync(provider, _queries, subject, cancellation));
+                await Look("the web", async () =>
+                {
+                    IReadOnlyList<BlogSupport> pages = await finder.FromWebAsync(provider, _queries, subject, cancellation);
+                    return await Task.Run(() => BlogSupportFinder.MarkOwnPosts(LibraryStore.FromSettings(settings), pages), cancellation);
+                });
                 var (books, places) = await finder.FromBooksAsync(
                     new BookSearch(_books, _queries, _window.SelectedLanguage), status => _window.StatusText.Text = status, cancellation);
                 supports.AddRange(books);
