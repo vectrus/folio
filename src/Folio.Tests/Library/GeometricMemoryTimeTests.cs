@@ -126,7 +126,7 @@ public class GeometricMemoryTimeTests
             memory.EnsureCurrent(store);
             Assert.Equal("added 2024-01-08, changed " + today, GeometricMemoryTime.Label(memory.FactsFor(old.Id)!));
 
-            string file = Path.Combine(store.Root, "projects", project.Id, "files", newer.Id + ".md");
+            string file = store.GetItemTextPath(project.Id, newer.Id);
             File.WriteAllText(file, NewRate + " Edited elsewhere.");
             File.SetLastWriteTimeUtc(file, new DateTime(2026, 3, 4, 12, 0, 0, DateTimeKind.Utc));
             foreach (int _ in new[] { 1, 2 })

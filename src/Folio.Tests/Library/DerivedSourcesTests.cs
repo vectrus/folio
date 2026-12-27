@@ -54,7 +54,7 @@ public class DerivedSourcesTests
         WithSummary((store, memory, project, source, summary) =>
         {
             File.WriteAllText(
-                Path.Combine(store.Root, "projects", project.Id, "files", source.Id + ".md"),
+                store.GetItemTextPath(project.Id, source.Id),
                 Report + " Edited elsewhere.");
             Assert.Equal(DerivedSourceState.Changed, Status(store, summary)!.State);
         });
@@ -197,7 +197,7 @@ public class DerivedSourcesTests
     /// <summary>Makes the item look as if an earlier Folio had saved it.</summary>
     private static void ForgetHashes(LibraryStore store, string projectId, string itemId)
     {
-        string path = Path.Combine(store.Root, "projects", projectId, "project.json");
+        string path = Path.Combine(store.GetProjectDirectory(projectId), "project.json");
         var json = JsonNode.Parse(File.ReadAllText(path))!;
         Assert.True(json["Items"]!.AsArray().First(i => (string?)i!["Id"] == itemId)!.AsObject().Remove("SourceHashes"));
         File.WriteAllText(path, json.ToJsonString());

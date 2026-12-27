@@ -14,10 +14,8 @@ public static class ReadAloudService
         IProgress<(int Done, int Total)>? progress = null,
         CancellationToken cancellationToken = default)
     {
-        if (!VoiceRecording.IsReady)
-        {
-            throw new InvalidOperationException("Record your voice first, and confirm that it is yours.");
-        }
+        VoiceClip example = VoiceRecording.ExampleOrOther(language)
+            ?? throw new InvalidOperationException("Record your voice first, in Settings > My voice.");
 
         SpeechServerInfo info = await server.FindAsync(cancellationToken)
             ?? throw new InvalidOperationException("No speech server answers on this computer. See Help > Style and voice.");
@@ -28,8 +26,8 @@ public static class ReadAloudService
                 "in its config.yaml and start it again.");
         }
 
-        string name = VoiceRecording.ServerFileName;
-        await server.SendRecordingAsync(VoiceRecording.FilePath, name, cancellationToken);
+        string name = VoiceRecording.ServerFileName(example);
+        await server.SendRecordingAsync(VoiceRecording.FileOf(example), name, cancellationToken);
         return await ReadAsync(
             markdown,
             part => server.SpeakAsync(part, name, language, cancellationToken),

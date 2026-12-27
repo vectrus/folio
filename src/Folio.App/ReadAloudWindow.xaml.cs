@@ -36,6 +36,7 @@ public partial class ReadAloudWindow : Window
         LanguageCombo.Items.Add("Nederlands");
         LanguageCombo.Items.Add("English");
         LanguageCombo.SelectedIndex = (language ?? GuessLanguage(spoken)) == "en" ? 1 : 0;
+        LanguageCombo.SelectionChanged += (_, _) => RefreshChoice();
         _player.MediaEnded += (_, _) => SetPlaying(false);
         FillVoices();
     }
@@ -84,7 +85,13 @@ public partial class ReadAloudWindow : Window
         }
         else if (!VoiceRecording.IsReady && _audioPath is null && _cts is null)
         {
-            StatusText.Text = "These are Windows voices. Choose My voice to record your own.";
+            StatusText.Text = "These are Windows voices. Choose My voice to record your own in Settings.";
+        }
+        else if (_audioPath is null && _cts is null)
+        {
+            StatusText.Text = UsesOwnVoice && VoiceRecording.ExampleFor(SelectedLanguage) is null
+                ? "You have no recording in this language yet, so your other language may be heard as an accent."
+                : string.Empty;
         }
     }
 
@@ -94,7 +101,9 @@ public partial class ReadAloudWindow : Window
 
     private void Voice_Click(object sender, RoutedEventArgs e)
     {
-        new VoiceWindow(SelectedLanguage, showVoice: true) { Owner = this }.ShowDialog();
+        var settings = new SettingsWindow { Owner = this };
+        settings.ShowMyVoice(SelectedLanguage);
+        settings.ShowDialog();
         FillVoices();
     }
 

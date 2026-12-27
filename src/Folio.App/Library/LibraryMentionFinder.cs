@@ -95,25 +95,46 @@ public static class LibraryMentionFinder
         return null;
     }
 
-    public static (LibraryProject Project, LibraryItem Item)? FindProjectItemByTitle(LibraryStore store, string title)
+    /// <summary>The first item with this title. When several share it, one that also has this text goes first.</summary>
+    public static (LibraryProject Project, LibraryItem Item)? FindProjectItemByTitle(
+        LibraryStore store,
+        string title,
+        string? markdown = null)
     {
         if (string.IsNullOrWhiteSpace(title))
         {
             return null;
         }
 
+        (LibraryProject Project, LibraryItem Item)? first = null;
         foreach (var project in store.ListProjects())
         {
-            var match = project.Items.FirstOrDefault(i =>
-                string.Equals(i.Title, title.Trim(), StringComparison.OrdinalIgnoreCase) &&
-                string.IsNullOrWhiteSpace(i.Audience));
-            if (match is not null)
+            foreach (var item in project.Items.Where(i =>
+                         string.Equals(i.Title, title.Trim(), StringComparison.OrdinalIgnoreCase) &&
+                         string.IsNullOrWhiteSpace(i.Audience)))
             {
-                return (project, match);
+                if (markdown is null || HasText(store, project.Id, item.Id, markdown))
+                {
+                    return (project, item);
+                }
+
+                first ??= (project, item);
             }
         }
 
-        return null;
+        return first;
+    }
+
+    private static bool HasText(LibraryStore store, string projectId, string itemId, string markdown)
+    {
+        try
+        {
+            return LibraryContentIdentity.SameContent(store.ReadItemMarkdown(projectId, itemId), markdown);
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     private static bool IsMentioned(

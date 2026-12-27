@@ -17,6 +17,17 @@ public static class LibraryItemSaver
         changedOutside = false;
         target = Resolve(store, target) ?? target;
         LibraryItem? item = Find(store, target);
+        LibraryProject? project = item is null ? null : store.GetProject(target.ProjectId);
+        if (project is not null && item is not null &&
+            store.GetDocumentPath(project, item) is { } own &&
+            LibraryStore.IsMarkdownFile(own) &&
+            (LibraryContentIdentity.HintsMatch(item.SourceHint, own) || item.SourceHint is null))
+        {
+            // The item is this file, so saving the item saves the file.
+            changedOutside = File.Exists(own) && !LibraryContentIdentity.HasHash(File.ReadAllText(own), item.ContentHash);
+            return File.Exists(own) ? own : null;
+        }
+
         string? path = item?.SourceHint;
         if (path is null ||
             !Path.IsPathFullyQualified(path) ||
@@ -31,6 +42,20 @@ public static class LibraryItemSaver
             File.ReadAllText(path),
             store.ReadItemMarkdown(target.ProjectId, target.ItemId));
         return path;
+    }
+
+    /// <summary>True when the stored text is no longer the text that was opened.</summary>
+    public static bool ChangedSince(LibraryStore store, LibraryItemRef target, string openedText)
+    {
+        target = Resolve(store, target) ?? target;
+        try
+        {
+            return !LibraryContentIdentity.SameContent(store.ReadItemMarkdown(target.ProjectId, target.ItemId), openedText);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
     }
 
     public static bool Exists(LibraryStore store, LibraryItemRef target) => Resolve(store, target) is not null;
@@ -55,7 +80,8 @@ public static class LibraryItemSaver
         target = Resolve(store, target) ?? target;
         LibraryItem item = Find(store, target)
             ?? throw new InvalidOperationException("This item is no longer in the library.");
-        if (alsoToFile is not null)
+        string own = store.GetItemTextPath(target.ProjectId, target.ItemId);
+        if (alsoToFile is not null && !LibraryContentIdentity.HintsMatch(alsoToFile, own))
         {
             AtomicFile.WriteAllText(alsoToFile, markdown);
         }
@@ -63,7 +89,9 @@ public static class LibraryItemSaver
         store.UpdateMarkdownItem(target.ProjectId, target.ItemId, item.Title, markdown);
     }
 
+    /// <summary>Null for an empty project id as well: older notes name their sources by item id only.</summary>
     private static LibraryItem? Find(LibraryStore store, LibraryItemRef target) =>
-        store.GetProject(target.ProjectId)?.Items.FirstOrDefault(i =>
+        string.IsNullOrWhiteSpace(target.ProjectId) ? null
+        : store.GetProject(target.ProjectId)?.Items.FirstOrDefault(i =>
             string.Equals(i.Id, target.ItemId, StringComparison.OrdinalIgnoreCase));
 }

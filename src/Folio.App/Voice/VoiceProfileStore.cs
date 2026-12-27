@@ -122,6 +122,9 @@ public sealed class VoiceProfileStore(string libraryRoot)
         File.Delete(Path.Combine(SampleFolder(language), Path.GetFileName(sample.FileName)));
 
     /// <summary>The start of several texts, newest first, so one long text does not crowd out the others.</summary>
+    public string ReadSample(string language, WritingSample sample) =>
+        File.ReadAllText(Path.Combine(SampleFolder(language), sample.FileName));
+
     public string BuildSamplesPrompt(string language, int maxCharacters = SamplePromptBudget) =>
         string.Join("\n\n", LoadSamples(language, maxCharacters).Select(s => $"### {s.Title}\n\n{s.Text}"));
 

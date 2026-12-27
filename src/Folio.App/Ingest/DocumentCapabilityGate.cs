@@ -11,7 +11,7 @@ public static class DocumentCapabilityGate
 
     public const string PdfNoTextLayerMessage =
         "This PDF has no usable text layer (image-only or empty text). OCR is not available (OCRmyPDF is not installed or is turned off), so the document cannot be imported. " +
-        "To import scanned PDFs, install OCRmyPDF and Tesseract (see Help → Setup check, or docs/OCR-SETUP.md), then import again.";
+        "To import scanned PDFs, install OCRmyPDF and Tesseract (see Help → Setup check), then import again.";
 
     public static SourceKind Classify(string path)
     {

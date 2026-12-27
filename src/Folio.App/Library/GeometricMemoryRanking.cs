@@ -10,7 +10,7 @@ internal sealed class GeometricMemoryRanking
     public const double K1 = 1.2;
     public const double B = 0.75;
 
-    /// <summary>Weight of BM25 in the combined score; the rest is cosine. Chosen in docs/MEMORY-BENCHMARKS.md.</summary>
+    /// <summary>Weight of BM25 in the combined score; the rest is cosine.</summary>
     public const double Bm25Share = 0.5;
 
     private readonly Dictionary<string, double> _queryWeights = new(StringComparer.Ordinal);

@@ -37,3 +37,6 @@ CrashDumps/
 **/agent-tools/
 **/agent-verify*/
 **/limits-test/
+
+## Local development docs (not for the public repo)
+docs/

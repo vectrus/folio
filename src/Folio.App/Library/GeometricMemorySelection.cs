@@ -2,7 +2,7 @@ namespace Folio.App.Library;
 
 /// <summary>
 /// Decides which hits are worth prompt space. First: is any hit strong enough to answer at all? Then:
-/// which others come close enough to the best one? Values were chosen in docs/MEMORY-BENCHMARKS.md.
+/// which others come close enough to the best one?
 /// </summary>
 internal static class GeometricMemorySelection
 {

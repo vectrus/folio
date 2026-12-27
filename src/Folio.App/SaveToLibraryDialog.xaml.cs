@@ -75,9 +75,7 @@ public partial class SaveToLibraryDialog : Window
 
     private void UpdateStatusForProject(LibraryProject project)
     {
-        StatusText.Text = string.IsNullOrWhiteSpace(project.WorkspaceRootPath)
-            ? $"Library: {_store.Root}\nNo linked folder for this project."
-            : $"Library: {_store.Root}\nWorkspace: {project.WorkspaceRootPath}";
+        StatusText.Text = $"Folder: {project.WorkspaceRootPath}";
     }
 
     private void NewProject_Click(object sender, RoutedEventArgs e)
@@ -88,31 +86,7 @@ public partial class SaveToLibraryDialog : Window
             return;
         }
 
-        string? folder = null;
-        var ask = MessageBox.Show(
-            this,
-            "Link a working folder for this project? (e.g. under Documents)",
-            "Folio",
-            MessageBoxButton.YesNo,
-            MessageBoxImage.Question);
-        if (ask == MessageBoxResult.Yes)
-        {
-            var dialog = new Microsoft.Win32.OpenFolderDialog
-            {
-                Title = "Choose project working folder",
-                InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-            };
-            if (dialog.ShowDialog(this) == true)
-            {
-                folder = dialog.FolderName;
-            }
-            else
-            {
-                return;
-            }
-        }
-
-        var project = _store.CreateProject(name, workspaceRootPath: folder);
+        var project = _store.CreateProject(name);
         ReloadProjects(project.Id);
     }
 

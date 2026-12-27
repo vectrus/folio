@@ -56,85 +56,184 @@ public partial class LibraryWindow : Window
             }
         };
 
-        HeadingText.ToolTip = $"Library catalog: {_store.Root}";
+        HeadingText.ToolTip = $"Library folder: {_store.Root}";
         RootText.ToolTip = HeadingText.ToolTip;
+        _store.SyncFolders();
         ReloadProjects();
+        WatchFolder();
     }
+
+    private LibraryProject? SelectedProject => (ProjectTree.SelectedItem as LibraryFolderNode)?.Project;
 
     private void ReloadProjects(string? selectId = null)
     {
+        selectId ??= SelectedProject?.Id;
+        string? selectedItem = (ItemList.SelectedItem as LibraryItem)?.FileLabel;
+        var closed = Nodes(ProjectTree.Items.OfType<LibraryFolderNode>())
+            .Where(n => !n.IsExpanded)
+            .Select(n => n.Folder)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
         var projects = _store.ListProjects();
-        ProjectList.ItemsSource = projects;
-        RootText.Text = $"{projects.Count} {(projects.Count == 1 ? "project" : "projects")} · {_store.Root}";
-        if (projects.Count == 0)
+        var root = LibraryFolderNode.Build(_store, projects);
+        var nodes = Nodes([root]).ToList();
+        foreach (var node in nodes)
+        {
+            node.IsExpanded = !closed.Contains(node.Folder);
+        }
+
+        var selected = nodes.FirstOrDefault(n =>
+                selectId is not null && string.Equals(n.Project?.Id, selectId, StringComparison.OrdinalIgnoreCase))
+            ?? nodes.FirstOrDefault(n => n.DocumentCount > 0)
+            ?? root;
+        for (var parent = selected.Parent; parent is not null; parent = parent.Parent)
+        {
+            parent.IsExpanded = true;
+        }
+
+        selected.IsSelected = true;
+        ProjectTree.ItemsSource = new[] { root };
+        RootText.Text = _store.Root;
+        ShowFolder(selected, selectedItem);
+    }
+
+    private static IEnumerable<LibraryFolderNode> Nodes(IEnumerable<LibraryFolderNode> nodes) =>
+        nodes.SelectMany(n => Nodes(n.Children).Prepend(n));
+
+    private void ProjectTree_SelectedItemChanged(object sender, RoutedPropertyChangedEventArgs<object> e)
+    {
+        if (e.NewValue is LibraryFolderNode node)
+        {
+            ShowFolder(node, null);
+        }
+    }
+
+    private void ShowFolder(LibraryFolderNode node, string? selectFile)
+    {
+        ProjectTitleText.Text = node.Name;
+        if (node.Project is not { } project)
         {
             ItemList.ItemsSource = null;
-            WorkspaceText.Text = string.Empty;
-            ProjectTitleText.Text = "Library";
-            ShowEmpty("No projects yet", "Create a project, then add a file.", newProject: true);
+            WorkspaceText.Text = node.Folder;
+            ShowEmpty("No documents in the library folder itself", "Add a file, or choose a folder on the left.", newProject: false);
             return;
         }
 
-        if (!string.IsNullOrWhiteSpace(selectId))
+        var items = project.Items.Where(i => !i.IsCompanionCopy).ToList();
+        var sources = new DerivedSources(_store, _store.ListProjects());
+        foreach (var item in items)
         {
-            var match = projects.FirstOrDefault(p =>
-                string.Equals(p.Id, selectId, StringComparison.OrdinalIgnoreCase));
-            if (match is not null)
-            {
-                ProjectList.SelectedItem = match;
-                return;
-            }
+            item.SourceStatus = sources.StatusOf(item.Id);
         }
 
-        ProjectList.SelectedIndex = 0;
-    }
-
-    private void ProjectList_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
-    {
-        if (ProjectList.SelectedItem is LibraryProject project)
+        foreach (string path in _store.ListUnreadFiles(project))
         {
-            var items = project.Items
-                .Where(i => !i.IsCompanionCopy)
-                .OrderByDescending(i => i.CreatedUtc)
-                .ToList();
-            var sources = new DerivedSources(_store, ProjectList.Items.OfType<LibraryProject>());
-            foreach (var item in items)
+            items.Add(new LibraryItem
             {
-                item.SourceStatus = sources.StatusOf(item.Id);
-            }
+                Id = "unread:" + path,
+                Title = Path.GetFileNameWithoutExtension(path),
+                FileName = Path.GetFileName(path),
+                SourceHint = path,
+                Kind = LibraryStore.IsImportableFile(path) ? LibraryItemKind.Source : LibraryItemKind.Other,
+                CreatedUtc = File.GetLastWriteTimeUtc(path),
+                IsUnread = true,
+            });
+        }
 
-            ItemList.ItemsSource = items;
-            ProjectTitleText.Text = project.Name;
-            WorkspaceText.Text = string.IsNullOrWhiteSpace(project.WorkspaceRootPath)
-                ? "No linked folder"
-                : $"Linked to {project.WorkspaceRootPath}";
-            WorkspaceText.Text += project.Sharing switch
-            {
-                ProjectSharing.ThisProjectOnly => "  ·  Private: only sessions that attach it",
-                ProjectSharing.LocalModelsOnly => "  ·  Private: only models on this computer",
-                _ => string.Empty,
-            };
-            foreach (var choice in SharingMenu.Items.OfType<System.Windows.Controls.MenuItem>())
-            {
-                choice.IsChecked = (string)choice.Tag == project.Sharing.ToString();
-            }
+        items = items.OrderBy(i => i.FileLabel, StringComparer.CurrentCultureIgnoreCase).ToList();
+        ItemList.ItemsSource = items;
+        if (selectFile is not null)
+        {
+            ItemList.SelectedItem = items.FirstOrDefault(i => string.Equals(i.FileLabel, selectFile, StringComparison.OrdinalIgnoreCase));
+        }
 
-            WorkspaceText.ToolTip = WorkspaceText.Text;
-            if (items.Count == 0)
-            {
-                ShowEmpty("This project has no items yet", "Add a file to start. Research and red-team can use these items.", newProject: false);
-            }
-            else
-            {
-                EmptyProjectPanel.Visibility = Visibility.Collapsed;
-                ItemList.Visibility = Visibility.Visible;
-            }
+        WorkspaceText.Text = project.WorkspaceRootPath + project.Sharing switch
+        {
+            ProjectSharing.ThisProjectOnly => "  ·  Private: only sessions that attach it",
+            ProjectSharing.LocalModelsOnly => "  ·  Private: only models on this computer",
+            _ => string.Empty,
+        };
+        foreach (var choice in SharingMenu.Items.OfType<System.Windows.Controls.MenuItem>())
+        {
+            choice.IsChecked = (string)choice.Tag == project.Sharing.ToString();
+        }
+
+        WorkspaceText.ToolTip = WorkspaceText.Text;
+        if (items.Count == 0)
+        {
+            ShowEmpty("No documents in this folder", "Add a file here, or put one in the folder with Explorer.", newProject: false);
         }
         else
         {
-            ItemList.ItemsSource = null;
-            WorkspaceText.Text = string.Empty;
+            EmptyProjectPanel.Visibility = Visibility.Collapsed;
+            ItemList.Visibility = Visibility.Visible;
         }
+    }
+
+    // ---- Changes made outside Folio ----
+
+    private FileSystemWatcher? _watcher;
+    private readonly System.Windows.Threading.DispatcherTimer _diskTimer = new() { Interval = TimeSpan.FromMilliseconds(600) };
+
+    private void WatchFolder()
+    {
+        _diskTimer.Tick += async (_, _) =>
+        {
+            _diskTimer.Stop();
+            try
+            {
+                await Task.Run(() => _store.SyncFolders());
+                if (_watcher is not null)
+                {
+                    ReloadProjects();
+                }
+            }
+            catch (Exception ex)
+            {
+                CrashLog.Write("LibraryWindow.SyncFolders", ex);
+            }
+        };
+        Closed += (_, _) =>
+        {
+            _diskTimer.Stop();
+            _watcher?.Dispose();
+            _watcher = null;
+        };
+        try
+        {
+            _watcher = new FileSystemWatcher(_store.Root)
+            {
+                IncludeSubdirectories = true,
+                NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite | NotifyFilters.Size,
+            };
+            _watcher.Created += (_, e) => OnDiskChange(e.FullPath);
+            _watcher.Deleted += (_, e) => OnDiskChange(e.FullPath);
+            _watcher.Changed += (_, e) => OnDiskChange(e.FullPath);
+            _watcher.Renamed += (_, e) => OnDiskChange(e.FullPath);
+            _watcher.Error += (_, _) => OnDiskChange(null);
+            _watcher.EnableRaisingEvents = true;
+        }
+        catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException)
+        {
+            // Some network folders cannot be watched. The folder is still read when the window opens.
+            CrashLog.Write("LibraryWindow.WatchFolder", ex);
+        }
+    }
+
+    private void OnDiskChange(string? path)
+    {
+        if (path is not null && _store.IsOwnFile(path))
+        {
+            return;
+        }
+
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (_watcher is not null)
+            {
+                _diskTimer.Stop();
+                _diskTimer.Start();
+            }
+        });
     }
 
     private void ShowEmpty(string title, string detail, bool newProject)
@@ -188,90 +287,96 @@ public partial class LibraryWindow : Window
 
     private void NewProject_Click(object sender, RoutedEventArgs e)
     {
-        string? name = SaveToLibraryDialog.PromptText(this, "New project", "Project name:", "New project");
+        string parent = (ProjectTree.SelectedItem as LibraryFolderNode)?.Folder ?? _store.Root;
+        string? name = SaveToLibraryDialog.PromptText(
+            this, "New folder", $"New folder in \"{Path.GetFileName(Path.TrimEndingDirectorySeparator(parent))}\":", "New project");
         if (string.IsNullOrWhiteSpace(name))
         {
             return;
         }
 
-        string? folder = null;
-        var ask = MessageBox.Show(
-            this,
-            "Link a working folder now? (recommended — e.g. a folder under Documents)",
-            "Folio",
-            MessageBoxButton.YesNo,
-            MessageBoxImage.Question);
-        if (ask == MessageBoxResult.Yes)
-        {
-            folder = BrowseFolder(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments));
-            if (folder is null)
-            {
-                return;
-            }
-        }
-
-        var project = _store.CreateProject(name, workspaceRootPath: folder);
-        ReloadProjects(project.Id);
+        RunOnItem(() => ReloadProjects(_store.CreateProjectIn(parent, name).Id));
     }
 
     private void RenameProject_Click(object sender, RoutedEventArgs e)
     {
-        if (ProjectList.SelectedItem is not LibraryProject project)
+        if (SelectedProject is not { } project)
         {
             return;
         }
 
-        string? name = SaveToLibraryDialog.PromptText(this, "Rename project", "New name:", project.Name);
+        string? name = SaveToLibraryDialog.PromptText(this, "Rename folder", "New name:", project.Name);
         if (string.IsNullOrWhiteSpace(name))
         {
             return;
         }
 
-        _store.RenameProject(project.Id, name);
-        ReloadProjects(project.Id);
+        RunOnItem(() =>
+        {
+            _store.RenameProject(project.Id, name);
+            ReloadProjects(project.Id);
+        });
     }
 
-    private void LinkFolder_Click(object sender, RoutedEventArgs e)
+    private void RenameItem_Click(object sender, RoutedEventArgs e)
     {
-        if (ProjectList.SelectedItem is not LibraryProject project)
-        {
-            MessageBox.Show(this, "Select a project first.", "Folio",
-                MessageBoxButton.OK, MessageBoxImage.Information);
-            return;
-        }
-
-        string start = !string.IsNullOrWhiteSpace(project.WorkspaceRootPath) && Directory.Exists(project.WorkspaceRootPath)
-            ? project.WorkspaceRootPath!
-            : Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
-
-        string? folder = BrowseFolder(start);
-        if (folder is null)
+        if (SelectedProject is not { } project || ItemList.SelectedItem is not LibraryItem item)
         {
             return;
         }
 
-        _store.SetProjectWorkspaceRoot(project.Id, folder);
-        ReloadProjects(project.Id);
-        MessageBox.Show(
-            this,
-            $"Linked \"{project.Name}\" to:\n{folder}\n\nagent.json will sync into that folder for other agents.",
-            "Folio",
-            MessageBoxButton.OK,
-            MessageBoxImage.Information);
+        string? name = SaveToLibraryDialog.PromptText(this, "Rename document", "New name:", Path.GetFileNameWithoutExtension(item.FileLabel));
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            return;
+        }
+
+        RunOnItem(() =>
+        {
+            if (item.IsUnread)
+            {
+                _store.RenameUnreadFile(item.SourceHint!, name);
+            }
+            else
+            {
+                _store.RenameItem(project.Id, item.Id, name);
+            }
+
+            ReloadProjects(project.Id);
+        });
+    }
+
+    private void MoveMenu_Opened(object sender, RoutedEventArgs e)
+    {
+        MoveMenu.Items.Clear();
+        if (SelectedProject is not { } project || ItemList.SelectedItem is not LibraryItem item)
+        {
+            return;
+        }
+
+        foreach (var target in _store.ListProjects().Where(p => p.Id != project.Id))
+        {
+            var choice = new System.Windows.Controls.MenuItem { Header = new System.Windows.Controls.TextBlock { Text = target.DisplayLabel } };
+            choice.Click += (_, _) => RunOnItem(() => MoveTo(project, item, target));
+            MoveMenu.Items.Add(choice);
+        }
+    }
+
+    private void ItemMenu_Opened(object sender, RoutedEventArgs e)
+    {
+        MoveMenu_Opened(sender, e);
+        // Moving a linked document would move the text it is linked to.
+        MoveMenu.IsEnabled = MoveMenu.Items.Count > 0 && ItemList.SelectedItem is LibraryItem { IsLink: false };
     }
 
     private void OpenFolder_Click(object sender, RoutedEventArgs e)
     {
-        if (ProjectList.SelectedItem is not LibraryProject project)
+        if (SelectedProject is not { } project)
         {
             return;
         }
 
-        string? path = project.WorkspaceRootPath;
-        if (string.IsNullOrWhiteSpace(path) || !Directory.Exists(path))
-        {
-            path = _store.GetProjectDirectory(project.Id);
-        }
+        string path = project.WorkspaceRootPath!;
 
         try
         {
@@ -289,7 +394,7 @@ public partial class LibraryWindow : Window
 
     private void Sharing_Click(object sender, RoutedEventArgs e)
     {
-        if (ProjectList.SelectedItem is not LibraryProject project ||
+        if (SelectedProject is not { } project ||
             sender is not System.Windows.Controls.MenuItem { Tag: string tag } ||
             !Enum.TryParse(tag, out ProjectSharing sharing))
         {
@@ -302,17 +407,17 @@ public partial class LibraryWindow : Window
 
     private void DeleteProject_Click(object sender, RoutedEventArgs e)
     {
-        if (ProjectList.SelectedItem is not LibraryProject project)
+        if (SelectedProject is not { } project)
         {
             return;
         }
 
-        int itemCount = project.Items.Count(i => !i.IsCompanionCopy);
+        int itemCount = _store.ProjectsInFolderOf(project.Id)
+            .Sum(p => p.Items.Count(i => !i.IsCompanionCopy) + _store.ListUnreadFiles(p).Count);
         var confirm = MessageBox.Show(
             this,
-            $"Delete project \"{project.Name}\" and its {itemCount} item(s)?\n\n" +
-            "It moves to the trash. You can restore it from Memory > Trash until you empty the trash. " +
-            "Files in a linked folder stay where they are.",
+            $"Delete the folder \"{project.Name}\" with everything in it ({itemCount} document(s))?\n\n" +
+            "It moves to the trash. You can restore it from Memory > Trash until you empty the trash.",
             "Folio",
             MessageBoxButton.YesNo,
             MessageBoxImage.Warning,
@@ -341,7 +446,7 @@ public partial class LibraryWindow : Window
 
     private async void AddFile_Click(object sender, RoutedEventArgs e)
     {
-        if (ProjectList.SelectedItem is not LibraryProject project)
+        if (SelectedProject is not { } project)
         {
             MessageBox.Show(this, "Select a project first.", "Folio",
                 MessageBoxButton.OK, MessageBoxImage.Information);
@@ -385,15 +490,7 @@ public partial class LibraryWindow : Window
                     continue;
                 }
 
-                string title = Path.GetFileNameWithoutExtension(path);
-                var stored = _store.AddMarkdownItemDetailed(
-                    project.Id,
-                    title,
-                    result.Markdown!,
-                    LibraryItemKind.Source,
-                    sourceHint: path,
-                    createdBy: LibraryCreatedBy.Ingest,
-                    assets: result.Assets);
+                var stored = _store.AddDocument(project.Id, path, result.Markdown!, result.Assets);
                 if (stored.Reused)
                 {
                     reused++;
@@ -440,6 +537,64 @@ public partial class LibraryWindow : Window
 
     private void OpenItem_Click(object sender, RoutedEventArgs e) => OpenSelectedItem();
 
+    /// <summary>
+    /// The selected document with its text. A PDF or Word file that was put in the folder is read first.
+    /// Null when there is nothing to read.
+    /// </summary>
+    private async Task<(LibraryProject Project, LibraryItem Item)?> ReadSelectedAsync()
+    {
+        if (SelectedItem() is not { } selected)
+        {
+            return null;
+        }
+
+        var (project, item) = selected;
+        if (!item.IsUnread)
+        {
+            return selected;
+        }
+
+        string path = item.SourceHint!;
+        if (!LibraryStore.IsImportableFile(path))
+        {
+            if (!ExternalLinks.TryOpenFile(path))
+            {
+                MessageBox.Show(this, $"Folio cannot read {item.FileLabel}. Use Open folder to open it with another program.", "Folio",
+                    MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+
+            return null;
+        }
+
+        try
+        {
+            var result = await ImportProgressWindow.RunAsync(
+                this,
+                $"Reading {item.FileLabel}",
+                (progress, ct) => DocumentIngestService.IngestAsync(path, progress, ct));
+            if (!result.Success || string.IsNullOrWhiteSpace(result.Markdown))
+            {
+                MessageBox.Show(this, result.ErrorMessage ?? "No text was found in this document.", "Folio",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                return null;
+            }
+
+            var stored = _store.AddDocument(project.Id, path, result.Markdown, result.Assets);
+            ReloadProjects(project.Id);
+            return (project, stored.Item);
+        }
+        catch (OperationCanceledException)
+        {
+            return null;
+        }
+        catch (Exception ex)
+        {
+            CrashLog.Write("LibraryWindow.ReadSelected", ex);
+            MessageBox.Show(this, ex.Message, "Folio", MessageBoxButton.OK, MessageBoxImage.Error);
+            return null;
+        }
+    }
+
     private void ItemList_MouseDoubleClick(object sender, MouseButtonEventArgs e)
     {
         // The selected row holds its own buttons; a quick double click on one must not also open the item.
@@ -456,10 +611,9 @@ public partial class LibraryWindow : Window
         OpenSelectedItem();
     }
 
-    private void OpenSelectedItem()
+    private async void OpenSelectedItem()
     {
-        if (ProjectList.SelectedItem is not LibraryProject project ||
-            ItemList.SelectedItem is not LibraryItem item)
+        if (await ReadSelectedAsync() is not var (project, item))
         {
             return;
         }
@@ -484,7 +638,7 @@ public partial class LibraryWindow : Window
 
     private void RemoveItem_Click(object sender, RoutedEventArgs e)
     {
-        if (ProjectList.SelectedItem is not LibraryProject project ||
+        if (SelectedProject is not { } project ||
             ItemList.SelectedItem is not LibraryItem item)
         {
             return;
@@ -525,7 +679,7 @@ public partial class LibraryWindow : Window
 
     private void Discuss_Click(object sender, RoutedEventArgs e)
     {
-        if (ProjectList.SelectedItem is not LibraryProject project ||
+        if (SelectedProject is not { } project ||
             ItemList.SelectedItem is not LibraryItem item)
         {
             MessageBox.Show(this, "Select a project item first.", "Folio",
@@ -556,7 +710,7 @@ public partial class LibraryWindow : Window
     public Action<ArticleInput, Window, LibraryItemRef?>? WriteArticle { get; init; }
 
     private (LibraryProject Project, LibraryItem Item)? SelectedItem() =>
-        ProjectList.SelectedItem is LibraryProject project && ItemList.SelectedItem is LibraryItem item
+        SelectedProject is { } project && ItemList.SelectedItem is LibraryItem item
             ? (project, item)
             : null;
 
@@ -651,7 +805,7 @@ public partial class LibraryWindow : Window
 
     private void StartSession(string mode)
     {
-        if (ProjectList.SelectedItem is not LibraryProject project)
+        if (SelectedProject is not { } project)
         {
             MessageBox.Show(this, "Select a project first.", "Folio",
                 MessageBoxButton.OK, MessageBoxImage.Information);
@@ -729,13 +883,4 @@ public partial class LibraryWindow : Window
 
     private void Close_Click(object sender, RoutedEventArgs e) => Close();
 
-    private static string? BrowseFolder(string initialDirectory)
-    {
-        var dialog = new OpenFolderDialog
-        {
-            Title = "Choose project working folder",
-            InitialDirectory = initialDirectory,
-        };
-        return dialog.ShowDialog() == true ? dialog.FolderName : null;
-    }
 }

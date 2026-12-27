@@ -404,7 +404,7 @@ public static class ResearchSourceFinder
             ? null
             : store.ListProjects()
                 .SelectMany(p => p.Items
-                    .Where(i => LibraryContentIdentity.HintsMatch(i.SourceHint, filePath))
+                    .Where(i => store.IsSourceOf(p, i, filePath))
                     .Select(i => new LibraryItemRef(p.Id, i.Id)))
                 .FirstOrDefault();
 

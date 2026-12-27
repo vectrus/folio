@@ -37,7 +37,7 @@ public sealed class NoOcrEngine : IPdfOcrEngine
 /// <summary>
 /// OCR through an installed OCRmyPDF (which drives Tesseract and Ghostscript). Folio bundles nothing:
 /// quality depends on the Tesseract language data you installed (use tessdata_best).
-/// See docs/OCR-SETUP.md.
+/// See Help → Setup check.
 /// </summary>
 public sealed class OcrmypdfEngine : IPdfOcrEngine, IOcrProgressSource
 {

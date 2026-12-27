@@ -151,4 +151,155 @@ public class ResearchDossierStoreTests
             }
         }
     }
+
+    [Fact]
+    public void Save_ADifferentDocumentWithTheSameTitle_GetsItsOwnItem() => WithStore(store =>
+    {
+        var project = store.CreateProject("Drafts");
+        var source = store.AddMarkdownItem(project.Id, "Untitled", "A source that I added myself.", LibraryItemKind.Source);
+
+        var first = Save(store, project.Id, "About bread.", "First notes.");
+        var second = Save(store, project.Id, "About rivers.", "Second notes.");
+
+        Assert.Equal(3, new[] { source.Id, first.OriginalItemId, second.OriginalItemId }.Distinct().Count());
+        Assert.Equal("A source that I added myself.", store.ReadItemMarkdown(project.Id, source.Id));
+        Assert.Equal("About bread.", store.ReadItemMarkdown(project.Id, first.OriginalItemId!));
+        Assert.Equal("About rivers.", store.ReadItemMarkdown(project.Id, second.OriginalItemId!));
+    });
+
+    [Fact]
+    public void Save_TheSameSessionAgain_UpdatesItsOwnOriginal_AlsoAfterOtherResearch() => WithStore(store =>
+    {
+        var project = store.CreateProject("Drafts");
+        var first = Save(store, project.Id, "About bread.", "First notes.");
+        var second = Save(store, project.Id, "About rivers.", "Second notes.");
+        int items = store.GetProject(project.Id)!.Items.Count;
+
+        Save(store, project.Id, "About rivers, longer.", "Second notes.", second.NotesItemId);
+        var again = Save(store, project.Id, "About bread, longer.", "First notes.", first.NotesItemId);
+        Save(store, project.Id, "About bread, longer.", "First notes, more.", first.NotesItemId);
+
+        Assert.Equal(first.OriginalItemId, again.OriginalItemId);
+        Assert.Equal("About bread, longer.", store.ReadItemMarkdown(project.Id, first.OriginalItemId!));
+        Assert.Equal("About rivers, longer.", store.ReadItemMarkdown(project.Id, second.OriginalItemId!));
+        Assert.Equal(items, store.GetProject(project.Id)!.Items.Count);
+    });
+
+    [Fact]
+    public void Continue_OneOfTwoDocumentsWithTheSameTitle_RestoresItsOwnNotes() => WithStore(store =>
+    {
+        var project = store.CreateProject("Drafts");
+        var first = Save(store, project.Id, "About bread.", "First notes.");
+        var second = Save(store, project.Id, "About rivers.", "Second notes.");
+
+        foreach (var (saved, text, notes) in new[] { (first, "About bread.", "First notes."), (second, "About rivers.", "Second notes.") })
+        {
+            var open = ResearchDossierStore.TryLoadForOpenDocument(store, "Untitled", text)!;
+            Assert.False(open.DiffersFromLibrary);
+            Assert.Equal(saved.OriginalItemId, open.Dossier.OriginalItemId);
+            Assert.Equal(saved.NotesItemId, open.Dossier.NotesItemId);
+            Assert.Equal(notes, open.PriorNotes);
+
+            var fromNotes = ResearchDossierStore.LoadForContinue(store, project.Id, saved.NotesItemId);
+            Assert.Equal(text, fromNotes.DocumentMarkdown);
+        }
+    });
+
+    [Fact]
+    public void Save_ContinuedFromAnUnrelatedItem_LeavesTheOriginalOfTheNotesAlone() => WithStore(store =>
+    {
+        // An open tab only shares its title with a source, and the project offers the notes of other research.
+        var project = store.CreateProject("Drafts");
+        var other = Save(store, project.Id, "About bread.", "First notes.", title: "Bread");
+        var source = store.AddMarkdownItem(project.Id, "Untitled", "A source that I added myself.", LibraryItemKind.Source);
+
+        var load = ResearchDossierStore.TryLoadForOpenDocument(store, "Untitled", "About rivers.")!;
+        var saved = Save(store, project.Id, load.DocumentMarkdown, "More notes.", load.Dossier.NotesItemId,
+            continuedFrom: load.Dossier.OriginalItemId);
+
+        Assert.Equal("About rivers.", store.ReadItemMarkdown(project.Id, saved.OriginalItemId!));
+        Assert.Equal("About bread.", store.ReadItemMarkdown(project.Id, other.OriginalItemId!));
+        Assert.Equal("A source that I added myself.", store.ReadItemMarkdown(project.Id, source.Id));
+    });
+
+    [Theory]
+    [InlineData(ProjectSharing.ThisProjectOnly, false)]
+    [InlineData(ProjectSharing.ThisProjectOnly, true)]
+    [InlineData(ProjectSharing.LocalModelsOnly, false)]
+    [InlineData(ProjectSharing.LocalModelsOnly, true)]
+    public void Save_PrivateSource_StaysInItsOwnProject_AndContinueFindsItThere(ProjectSharing sharing, bool changed) => WithStore(store =>
+    {
+        const string url = "https://example.com/zeppelin";
+        var hidden = store.CreateProject("Hidden");
+        var item = store.AddMarkdownItem(hidden.Id, "Zeppelin diary", "Zeppelin words.", LibraryItemKind.Note, sourceHint: url);
+        var project = store.CreateProject("Open");
+
+        // Attached while the project was still shared, and made private during the session.
+        var source = LibraryMentionFinder.ToSource(hidden.Id, item, "Zeppelin words.");
+        store.SetProjectSharing(hidden.Id, sharing);
+        if (changed)
+        {
+            store.UpdateMarkdownItem(hidden.Id, item.Id, "Zeppelin diary", "Zeppelin words, edited. See https://example.com/zeppelin-two.");
+        }
+
+        var saved = ResearchDossierStore.Save(
+            store, project.Id, "Doc", "My document.", "Notes.", [source],
+            [new WebSearchHit("Zeppelin diary", url, "", "session")], "Research");
+
+        Assert.Contains(item.Id, saved.SourceItemIds);
+        AssertNothingPrivateIn(project);
+
+        var load = ResearchDossierStore.LoadForContinue(store, project.Id);
+        var restored = Assert.Single(load.Sources, s => s.LibraryItemId == item.Id);
+        Assert.Equal(hidden.Id, restored.LibraryProjectId);
+        Assert.Equal(changed ? "Zeppelin words, edited. See https://example.com/zeppelin-two." : "Zeppelin words.", restored.Markdown);
+        Assert.Equal(sharing == ProjectSharing.LocalModelsOnly, restored.LocalOnly);
+
+        // Saving the continued session keeps the source out as well.
+        ResearchDossierStore.Save(store, project.Id, "Doc", "My document.", "Notes.", [restored], load.FurtherReading, "Research", saved.NotesItemId);
+        AssertNothingPrivateIn(project);
+
+        void AssertNothingPrivateIn(LibraryProject target)
+        {
+            Assert.Equal(2, store.GetProject(target.Id)!.Items.Count);
+            foreach (string file in Directory.GetFiles(store.GetProjectDirectory(target.Id), "*", SearchOption.AllDirectories))
+            {
+                Assert.DoesNotContain("zeppelin", File.ReadAllText(file), StringComparison.OrdinalIgnoreCase);
+            }
+        }
+    });
+
+    [Fact]
+    public void Save_SourceFromASharedProject_IsStillKeptWithTheResearch() => WithStore(store =>
+    {
+        var shared = store.CreateProject("Shared");
+        var item = store.AddMarkdownItem(shared.Id, "Letter", "Shared words.", LibraryItemKind.Source);
+        var project = store.CreateProject("Open");
+        ResearchDossierStore.Save(
+            store, project.Id, "Doc", "My document.", "Notes.",
+            [LibraryMentionFinder.ToSource(shared.Id, item, "Shared words.")], [], "Research");
+        Assert.Contains(store.GetProject(project.Id)!.Items, i => i.Title == "Letter");
+    });
+
+    private static ResearchDossier Save(
+        LibraryStore store, string projectId, string text, string notes, string? notesItemId = null,
+        string title = "Untitled", string? continuedFrom = null) =>
+        ResearchDossierStore.Save(store, projectId, title, text, notes, [], [], "Research", notesItemId, continuedFrom);
+
+    private static void WithStore(Action<LibraryStore> test)
+    {
+        string root = Path.Combine(Path.GetTempPath(), "Folio-dossier-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            test(new LibraryStore(root));
+        }
+        finally
+        {
+            GeometricMemoryStore.ResetSnapshotsForTests(root);
+            if (Directory.Exists(root))
+            {
+                Directory.Delete(root, recursive: true);
+            }
+        }
+    }
 }

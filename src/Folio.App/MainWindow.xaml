@@ -66,7 +66,7 @@
                 <Separator />
                 <MenuItem Header="_Quick note..." Click="QuickNoteMenuItem_Click" InputGestureText="Ctrl+Shift+N" />
                 <MenuItem Header="_Blog post..." Click="BlogMenuItem_Click" />
-                <MenuItem Header="St_yle and voice..." Click="VoiceMenuItem_Click" />
+                <MenuItem Header="Writing st_yle..." Click="VoiceMenuItem_Click" />
                 <MenuItem Header="Read a_loud..." Click="ReadAloudMenuItem_Click" />
             </MenuItem>
             <MenuItem Header="_Library">

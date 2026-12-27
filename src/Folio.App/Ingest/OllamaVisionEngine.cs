@@ -11,7 +11,7 @@ namespace Folio.App.Ingest;
 /// OCR with a local vision model served by Ollama (for example qwen2.5vl). Pages are rendered to PNG with
 /// Ghostscript, sent one at a time to the model, and the answers are joined into Markdown. Nothing leaves
 /// the machine. A vision model can invent or "fix" text, so the output is labelled and must be checked
-/// against the original. See docs/OCR-SETUP.md.
+/// against the original. See Help → Setup check.
 /// </summary>
 public sealed class OllamaVisionEngine : IPdfOcrEngine, IOcrProgressSource
 {

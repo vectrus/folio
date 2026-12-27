@@ -25,7 +25,7 @@
                       Margin="0,0,0,12" Checked="Include_Changed" Unchecked="Include_Changed" />
             <TextBlock DockPanel.Dock="Top" Text="Project" Margin="0,0,0,4" />
             <ComboBox x:Name="ProjectCombo" DockPanel.Dock="Top" MinHeight="28" Margin="0,0,0,12"
-                      DisplayMemberPath="Name" SelectionChanged="ProjectCombo_SelectionChanged" />
+                      DisplayMemberPath="DisplayLabel" SelectionChanged="ProjectCombo_SelectionChanged" />
             <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4">
                 <Button DockPanel.Dock="Right" Content="Select all" MinWidth="90" Click="SelectAll_Click" Margin="8,0,0,0" />
                 <TextBlock Text="Items" VerticalAlignment="Center" />

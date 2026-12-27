@@ -117,7 +117,7 @@ public class SettingsMilestoneTests
         RunSta(() =>
         {
             var window = new SettingsWindow();
-            foreach (string tab in new[] { "Connections", "Models", "Answers", "Limits", "Library and search" })
+            foreach (string tab in new[] { "Connections", "Models", "Answers", "Limits", "Library and search", "My voice" })
             {
                 window.SelectTabForTests(tab);
                 window.UpdateLayout();

@@ -71,10 +71,10 @@ public class LibraryStoreTests
     }
 
     [Fact]
-    public void LinkedWorkspace_WritesAgentJsonAndProjectLink()
+    public void ProjectFolder_HoldsAgentJsonAndMarker()
     {
         string root = Path.Combine(Path.GetTempPath(), "Folio-lib-" + Guid.NewGuid().ToString("N"));
-        string workspace = Path.Combine(Path.GetTempPath(), "Folio-ws-" + Guid.NewGuid().ToString("N"));
+        string workspace = Path.Combine(root, "Topics", "DocsTopic");
         try
         {
             var store = new LibraryStore(root);
@@ -94,7 +94,6 @@ public class LibraryStoreTests
             Assert.StartsWith(Path.GetFullPath(workspace), Path.GetFullPath(path), StringComparison.OrdinalIgnoreCase);
             Assert.Equal(path, item.SourceHint);
             Assert.Contains(store.GetProject(project.Id)!.Items, i => i.Id == item.Id);
-            Assert.True(File.Exists(Path.Combine(workspace, "provenance.jsonl")));
         }
         finally
         {

@@ -1,17 +1,22 @@
 # Library and memory
 
-## Projects
+## Folders and projects
 
-**Library → Library…** keeps documents, notes and sources together in projects. Folio stores copies as Markdown; your original files stay where they are.
+**Library → Library…** shows the library folder on your disk, with the same folders and the same file names. Every folder is a project. What you add, rename, move or delete in Folio also happens in the folder, and the other way around.
 
-- **Link folder…** connects a project to a folder of your own, for example under Documents.
-- Open an item, change it, and choose **Save**: Folio overwrites that item, and its Markdown file if it has one. **Save As…** makes a new file.
-- The same text is stored once. A second project gets a link to it.
-- Delete moves an item or a whole project to the trash. It is gone only when you empty the trash under **Geometric memory → Trash…**.
+- Put a Markdown file in the folder with Explorer or another program, and Folio lists it. An open Library window follows within a few seconds.
+- A PDF or Word file is listed as **not read yet** until you open it. Folio then keeps the text it read in its own records, and your file stays as it is. Memory cannot search a file that is not read yet.
+- Open an item, change it, and choose **Save**: Folio overwrites that file. If the file was changed elsewhere in the meantime, Folio asks first. **Save As…** makes a new file.
+- Drag a document from the list to a folder on the left to move it, or right-click it and choose **Move to**. A **linked** document stays where it is. Folio asks first when a document would leave a private folder for one that more sessions or models can read.
+- A file that you import from outside the library is copied into it. The original stays where it is.
+- Save the same text in a second project, and that folder gets its own copy, which follows the first. Change the copy on disk, and it becomes a document of its own.
+- Delete a file in Explorer, and it leaves the library too. It is then in the Windows Recycle Bin, not in Folio's trash. Put it back within 90 days and Folio recognises it.
+- Folio keeps its own records in the hidden folder `.folio`, and small hidden files in each project folder. Leave those alone.
+- Delete in Folio moves an item or a whole project to the trash. It is gone only when you empty the trash under **Geometric memory → Trash…**.
 - When you import a newer version of the same file or page, the earlier text goes to the trash as well. The last five versions stay.
-- **Who may read this project** decides what other sessions see. Memory normally looks in every project. A private project is read only by sessions that attach it. With **Only models on this computer**, Folio also refuses to send its text to an online model. Discuss and Blog post recognise such a document in a tab as well. The other sessions do not.
+- **Who may read this project** decides what other sessions see. A new folder inside a private one starts out private as well. Memory normally looks in every project. A private project is read only by sessions that attach it. With **Only models on this computer**, Folio also refuses to send its text to an online model. Discuss and Blog post recognise such a document in a tab as well. The other sessions do not.
 
-The library is in `%AppData%\Folio\Library`. You can choose another folder in Settings, for example one that is backed up.
+The library is in `%AppData%\Folio\Library`, unless you chose another folder. You can choose another folder in Settings, for example one that is backed up.
 
 ## Geometric memory
 

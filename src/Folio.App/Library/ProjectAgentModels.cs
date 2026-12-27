@@ -4,14 +4,14 @@ namespace Folio.App.Library;
 
 /// <summary>
 /// Compact on-disk handoff for agents. Read <c>agent.json</c> first; open
-/// <c>files/*.md</c> by id only when needed. Do not dump the whole project.
+/// the document of an item only when needed. Do not dump the whole project.
 /// </summary>
 public sealed class ProjectAgentManifest
 {
     public int SchemaVersion { get; set; } = 1;
 
     public string ReadMeFirst { get; set; } =
-        "Read agent.json only. Open files/<id>.md by id when needed. Prefer focusItemIds. Do not dump the project. Also read library guidance/FOLIO.md, RULES.md, and MORAL.md.";
+        "Read agent.json only. Open an item by its file when needed. Prefer focusItemIds. Do not dump the project. Also read library guidance/FOLIO.md, RULES.md, and MORAL.md.";
 
     public string ProjectId { get; set; } = string.Empty;
     public string Name { get; set; } = string.Empty;
@@ -35,6 +35,9 @@ public sealed class ProjectAgentItem
     public string Title { get; set; } = string.Empty;
     public LibraryItemKind Kind { get; set; } = LibraryItemKind.Other;
     public int Chars { get; set; }
+
+    /// <summary>The document in the project folder.</summary>
+    public string? File { get; set; }
     public string? Source { get; set; }
     public List<string> From { get; set; } = new();
     public string Blurb { get; set; } = string.Empty;

@@ -46,7 +46,10 @@ public class GeometricMemoryG2Tests
             var project = store.CreateProject("Skip");
             store.AddMarkdownItem(project.Id, "Keep", "photosynthesis chlorophyll sunlight", LibraryItemKind.Source);
             var broken = store.AddMarkdownItem(project.Id, "Broken", "temporary body about rivers", LibraryItemKind.Source);
-            File.Delete(FindMarkdown(root, broken.Id));
+            // A document that is gone leaves the library. One that another program holds is only unreadable.
+            using var held = new FileStream(FindMarkdown(root, broken.Id), FileMode.Open, FileAccess.Read, FileShare.None);
+            File.Delete(Path.Combine(root, "memory", "memory.json"));
+            GeometricMemoryStore.ResetSnapshotsForTests(root);
 
             var memory = GeometricMemoryStore.ForLibrary(store);
             memory.Query(store, "photosynthesis chlorophyll", maxCharacters: 4_000);
@@ -224,7 +227,8 @@ public class GeometricMemoryG2Tests
 
     private static string FindMarkdown(string root, string itemId)
     {
-        return Directory.GetFiles(root, itemId + ".md", SearchOption.AllDirectories).Single();
+        var store = new LibraryStore(root);
+        return store.GetItemTextPath(store.ListProjects().Single(p => p.Items.Any(i => i.Id == itemId)).Id, itemId);
     }
 
     private static string NewRoot() =>

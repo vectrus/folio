@@ -13,8 +13,8 @@
   -Languages           Tesseract language codes, default nld, eng.
 
 .EXAMPLE
-  powershell -ExecutionPolicy Bypass -File docs\check-ocr.ps1
-  powershell -ExecutionPolicy Bypass -File docs\check-ocr.ps1 -FixPath -DownloadBestData
+  powershell -ExecutionPolicy Bypass -File check-ocr.ps1
+  powershell -ExecutionPolicy Bypass -File check-ocr.ps1 -FixPath -DownloadBestData
 #>
 param(
     [switch]$FixPath,
@@ -71,7 +71,7 @@ if (-not $tess) {
 # --- Ghostscript ---
 $gs = Find-Exe @('gswin64c', 'gswin32c') @('C:\Program Files\gs\gs*\bin\gswin64c.exe', 'C:\Program Files (x86)\gs\gs*\bin\gswin32c.exe', "$env:LOCALAPPDATA\Programs\gs\gs*\bin\gswin64c.exe")
 if (-not $gs) {
-    Say 'MISSING' 'Ghostscript (not in winget). See step 3 of docs\OCR-SETUP.md for a one-command install.'
+    Say 'MISSING' 'Ghostscript (not in winget). Install the 64-bit version from https://ghostscript.com/releases/gsdnld.html, or use Help > Setup check in Folio.'
     $ok = $false
 } elseif ($gs.OnPath) {
     Say 'OK' "Ghostscript: $($gs.Path)"

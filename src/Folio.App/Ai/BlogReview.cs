@@ -158,7 +158,7 @@ public static class BlogCheckBases
             texts.Add(new BlogBasisText($"V{texts.Count + 1}", "Your text: " + title, text));
         }
 
-        return new BlogCheckBasis(texts, "There is no voice profile and no text of your own. Add them with Style and voice.");
+        return new BlogCheckBasis(texts, "There is no voice profile and no text of your own. Add them with Writing style.");
     }
 
     public static BlogCheckBasis Moral(string? moral) =>

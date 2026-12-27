@@ -65,18 +65,26 @@ public sealed class LibraryProject
     public List<string> FocusItemIds { get; set; } = new();
 
     /// <summary>
-    /// Optional linked working folder (e.g. Documents\MyTopic). User files and a
-    /// copy of agent.json live here; the library catalog stays under Library root.
+    /// The folder of this project, inside the library. The documents live here under their own names,
+    /// and the project has the name of the folder.
     /// </summary>
     public string? WorkspaceRootPath { get; set; }
 
     public List<LibraryItem> Items { get; set; } = new();
 
+    /// <summary>Items whose document is gone from the folder. They come back when it turns up again.</summary>
+    public List<LibraryItem> MissingItems { get; set; } = new();
+
+    /// <summary>When the folder itself was found to be gone. The library does not list the project then.</summary>
+    public DateTimeOffset? FolderMissingUtc { get; set; }
+
+    /// <summary>The folder inside the library, such as "projects\Tesla". Filled in when the project is loaded.</summary>
     [JsonIgnore]
-    public string DisplayLabel =>
-        string.IsNullOrWhiteSpace(WorkspaceRootPath)
-            ? Name
-            : $"{Name}  ·  {WorkspaceRootPath}";
+    public string Location { get; set; } = string.Empty;
+
+    /// <summary>Name for a list of projects. Folders in other folders show where they are.</summary>
+    [JsonIgnore]
+    public string DisplayLabel => string.IsNullOrEmpty(Location) ? Name : Location;
 }
 
 public sealed class LibraryItem
@@ -93,6 +101,28 @@ public sealed class LibraryItem
     public string? ReplacedByItemId { get; set; }
 
     public string? SourceHint { get; set; }
+
+    /// <summary>Name of the document in the project folder.</summary>
+    public string? FileName { get; set; }
+
+    /// <summary>Last write time and size of the document when Folio last read it.</summary>
+    public long? FileTicks { get; set; }
+
+    public long? FileLength { get; set; }
+
+    /// <summary>SHA-256 of a PDF or Word document, to see whether the text that was read still belongs to it.</summary>
+    public string? FileHash { get; set; }
+
+    /// <summary>When the document was found to be gone from the folder.</summary>
+    public DateTimeOffset? MissingUtc { get; set; }
+
+    /// <summary>A file in the folder that Folio has not read. Only the library window makes such rows.</summary>
+    [JsonIgnore]
+    public bool IsUnread { get; set; }
+
+    /// <summary>The name as it is in the folder.</summary>
+    [JsonIgnore]
+    public string FileLabel => FileName ?? Title;
 
     /// <summary>Parent library item ids this was derived from.</summary>
     public List<string> DerivedFromItemIds { get; set; } = new();
@@ -199,6 +229,9 @@ public sealed class TrashRecord
 
     /// <summary>A whole deleted project.</summary>
     public bool IsProject { get; set; }
+
+    /// <summary>Where the folder of a deleted project was, inside the library.</summary>
+    public string? Folder { get; set; }
 
     [JsonIgnore]
     public string DisplayLabel =>

@@ -13,6 +13,18 @@ public sealed class ResearchDossier
     public string Mode { get; set; } = "Research";
     public string? OriginalItemId { get; set; }
     public string? NotesItemId { get; set; }
+
+    /// <summary>
+    /// The researched document for each notes item in this project. The other fields describe only the last save.
+    /// </summary>
+    public Dictionary<string, string>? OriginalByNotes { get; set; }
+
+    /// <summary>The document that these notes were recorded with, or null when that is not known.</summary>
+    public string? OriginalFor(string? notesItemId) =>
+        string.IsNullOrWhiteSpace(notesItemId) ? null
+        : OriginalByNotes?.GetValueOrDefault(notesItemId) ??
+          (string.Equals(NotesItemId, notesItemId, StringComparison.OrdinalIgnoreCase) ? OriginalItemId : null);
+
     public List<string> SourceItemIds { get; set; } = new();
     public List<ResearchDossierLink> FurtherReading { get; set; } = new();
     public DateTimeOffset UpdatedUtc { get; set; } = DateTimeOffset.UtcNow;

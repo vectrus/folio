@@ -94,6 +94,7 @@ public static class ProjectAgentSync
                 Title = i.Title,
                 Kind = i.Kind,
                 Chars = i.CharCount,
+                File = i.FileName,
                 Source = i.SourceHint,
                 From = i.DerivedFromItemIds?.ToList() ?? new List<string>(),
                 Blurb = i.Blurb ?? string.Empty,
@@ -142,7 +143,8 @@ public static class ProjectAgentSync
     public static void WriteManifest(string projectDirectory, ProjectAgentManifest manifest)
     {
         Directory.CreateDirectory(projectDirectory);
-        File.WriteAllText(
+        // Replaces the file instead of writing in it: Windows refuses to write in a hidden file.
+        AtomicFile.WriteAllText(
             AgentJsonPath(projectDirectory),
             JsonSerializer.Serialize(manifest, JsonOptions));
     }
