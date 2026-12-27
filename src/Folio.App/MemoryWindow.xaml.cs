@@ -32,6 +32,7 @@ public partial class MemoryWindow : Window
     private string? _selectedEdgeKey;
     private bool _listHiddenByUser;
     private bool _analysisOpen;
+    private bool _dreamOpen;
     private bool _closestSync;
     private MemoryPalette _projectColors = MemoryPalette.ByProject([]);
     private MemoryPalette _themeColors = MemoryPalette.ByTheme([]);
@@ -54,6 +55,9 @@ public partial class MemoryWindow : Window
         AnalyzeHost.Attach(_store, _memory, SelectNodes, _openMarkdown, _addToSession, this);
         AnalyzeHost.CloseRequested += (_, _) => CloseAnalysis_Click(this, new RoutedEventArgs());
         AnalyzeHost.LibraryChanged += async (_, _) => await ReloadAsync(rebuildIfStale: true);
+        DreamHost.Attach(_store, _memory, SelectNodes);
+        DreamHost.CloseRequested += (_, _) => CloseDream();
+        DreamHost.LibraryChanged += async (_, _) => await ReloadAsync(rebuildIfStale: true);
         Loaded += async (_, _) =>
         {
             if (ActualWidth < 1100)
@@ -64,7 +68,11 @@ public partial class MemoryWindow : Window
             await InitializeMapAsync();
             await ReloadAsync(rebuildIfStale: true);
         };
-        Closed += (_, _) => DisposeMap();
+        Closed += (_, _) =>
+        {
+            DreamHost.Stop();
+            DisposeMap();
+        };
     }
 
     private void Reload(bool rebuildIfStale) =>
@@ -530,7 +538,7 @@ public partial class MemoryWindow : Window
 
     private void ShowRightPanel(bool show)
     {
-        if (_analysisOpen)
+        if (_analysisOpen || _dreamOpen)
         {
             return;
         }
@@ -866,8 +874,36 @@ public partial class MemoryWindow : Window
         }
     }
 
+    private async void Dream_Click(object sender, RoutedEventArgs e)
+    {
+        if (_analysisOpen)
+        {
+            CloseAnalysis_Click(sender, e);
+        }
+
+        _dreamOpen = true;
+        DreamHost.Visibility = Visibility.Visible;
+        DetailPanel.Visibility = Visibility.Collapsed;
+        HideList();
+        RightColumn.Width = new GridLength(428);
+        await DreamHost.DreamAsync();
+    }
+
+    private void CloseDream()
+    {
+        DreamHost.Stop();
+        _dreamOpen = false;
+        DreamHost.Visibility = Visibility.Collapsed;
+        RestoreAfterReport();
+    }
+
     private async void Analyze_Click(object sender, RoutedEventArgs e)
     {
+        if (_dreamOpen)
+        {
+            CloseDream();
+        }
+
         _analysisOpen = true;
         AnalyzeHost.Visibility = Visibility.Visible;
         DetailPanel.Visibility = Visibility.Collapsed;
@@ -885,13 +921,18 @@ public partial class MemoryWindow : Window
     {
         _analysisOpen = false;
         AnalyzeHost.Visibility = Visibility.Collapsed;
+        ApplyMapColor("project");
+        RestoreAfterReport();
+    }
+
+    private void RestoreAfterReport()
+    {
         if (!_listHiddenByUser && ActualWidth >= 1100)
         {
             ShowList();
         }
 
         _highlightIds = Array.Empty<string>();
-        ApplyMapColor("project");
         ShowDetails(NodeList.SelectedItem as GeometricMemoryNode);
         PushMapGraph();
         UpdateChrome();
@@ -1010,13 +1051,20 @@ public partial class MemoryWindow : Window
                 return;
             }
 
+            if (_dreamOpen)
+            {
+                CloseDream();
+                e.Handled = true;
+                return;
+            }
+
             Close();
         }
     }
 
     private void Window_SizeChanged(object sender, SizeChangedEventArgs e)
     {
-        if (e.NewSize.Width < 1100 && !_analysisOpen && !_listHiddenByUser)
+        if (e.NewSize.Width < 1100 && !_analysisOpen && !_dreamOpen && !_listHiddenByUser)
         {
             HideList();
         }
@@ -1054,6 +1102,10 @@ public partial class MemoryWindow : Window
     internal bool AnalysisOpenForTests => _analysisOpen;
     internal bool AddToSessionVisibleForTests => AnalyzeHost.AddToSessionVisible;
     internal MemoryAnalyzePanel AnalyzePanelForTests => AnalyzeHost;
+    internal MemoryDreamPanel DreamPanelForTests => DreamHost;
+    internal void StartDreamForTests() => Dream_Click(this, new RoutedEventArgs());
+    internal void CloseDreamForTests() => CloseDream();
+    internal bool DreamOpenForTests => _dreamOpen;
     internal FrameworkElement MapSurfaceForTests => MapSurface;
     internal ColumnDefinition RightColumnForTests => RightColumn;
     internal ColumnDefinition ListColumnForTests => ListColumn;

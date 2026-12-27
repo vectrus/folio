@@ -223,7 +223,13 @@ public sealed class LibraryStore
                 Note = sharing.ToString(),
             });
         }
+
+        TrySyncMemory(() => GeometricMemoryStore.ForLibrary(this).RefreshBrief());
     }
+
+    /// <summary>True when any session may read the project. False when its setting cannot be read.</summary>
+    internal bool IsShared(string projectId) =>
+        TryLoadProject(projectId) is { Sharing: ProjectSharing.Shared };
 
     /// <summary>Projects whose text stays out of sessions about something else.</summary>
     public IReadOnlyList<string> ListPrivateProjectIds(string? currentProjectId = null) =>

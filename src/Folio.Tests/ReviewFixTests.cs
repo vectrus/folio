@@ -335,6 +335,48 @@ public class ReviewFixTests : IDisposable
         Assert.NotEmpty(LibraryMentionFinder.FindRelatedSources(store, "See the Comet dossier.", [], secret.Id));
     }
 
+    [Theory]
+    [InlineData(ProjectSharing.ThisProjectOnly)]
+    [InlineData(ProjectSharing.LocalModelsOnly)]
+    public void PrivateProject_StaysOutOfTheMemoryBrief(ProjectSharing sharing)
+    {
+        var store = new LibraryStore(_root);
+        var memory = GeometricMemoryStore.ForLibrary(store);
+        var open = store.CreateProject("Open");
+        var secret = store.CreateProject("Secretproject");
+        store.AddMarkdownItem(open.Id, "Harbour notes", "The harbour crane lifts containers beside the quay.", LibraryItemKind.Source);
+        store.AddMarkdownItem(secret.Id, "Comet dossier", "Comet tail dust measurements with spectrometer readings.", LibraryItemKind.Source);
+        string Brief() => File.ReadAllText(memory.BriefPath);
+        void AssertPrivate()
+        {
+            string brief = Brief();
+            Assert.Contains("Harbour notes", brief);
+            Assert.Contains("- Nodes: 1", brief);
+            foreach (string word in new[] { "Comet", "Secretproject", "spectrometer", secret.Id })
+            {
+                Assert.DoesNotContain(word, brief, StringComparison.OrdinalIgnoreCase);
+            }
+        }
+
+        Assert.Contains("Comet dossier", Brief());
+
+        // At once, and after each way the brief is written again.
+        store.SetProjectSharing(secret.Id, sharing);
+        AssertPrivate();
+        store.AddMarkdownItem(secret.Id, "Comet diary", "Another comet observation from the mountain.", LibraryItemKind.Source);
+        AssertPrivate();
+        store.RenameProject(secret.Id, "Secretproject two");
+        AssertPrivate();
+        memory.Rebuild(store);
+        AssertPrivate();
+
+        // Memory itself still has the items, so sessions in that project can use them.
+        Assert.Equal(3, memory.Load().NodeCount);
+
+        store.SetProjectSharing(secret.Id, ProjectSharing.Shared);
+        Assert.Contains("Comet dossier", Brief());
+    }
+
     [Fact]
     public async Task LocalOnlyText_NeverReachesAnOnlineModel()
     {

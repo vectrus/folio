@@ -54,6 +54,8 @@ public class GeometricMemoryBenchmarkTests
             var store = GeometricMemorySyntheticLibrary.Create(root, itemCount);
             swCreate.Stop();
 
+            // Without this the "cold" load only returns the snapshot that is already in memory.
+            GeometricMemoryStore.ResetSnapshotsForTests(root);
             var memory = GeometricMemoryStore.ForLibrary(store);
             var swLoad = Stopwatch.StartNew();
             var loaded = memory.Load();

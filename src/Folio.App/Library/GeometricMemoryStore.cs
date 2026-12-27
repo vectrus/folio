@@ -473,7 +473,11 @@ public sealed class GeometricMemoryStore
         SaveUnlocked(index);
     }
 
-    private void RebuildUnlocked(LibraryStore library, CancellationToken cancellationToken)
+    private void RebuildUnlocked(LibraryStore library, CancellationToken cancellationToken) =>
+        SaveUnlocked(BuildSnapshot(library, cancellationToken));
+
+    /// <summary>A fresh index of the library that is not saved and not shared.</summary>
+    internal static GeometricMemoryIndex BuildSnapshot(LibraryStore library, CancellationToken cancellationToken = default)
     {
         var scan = ScanLibrary(library, current: null, cancellationToken);
         var index = new GeometricMemoryIndex
@@ -493,7 +497,26 @@ public sealed class GeometricMemoryStore
         }
 
         RecomputeGeometry(index);
-        SaveUnlocked(index);
+        return index;
+    }
+
+    /// <summary>A copy of the index as it would be without these items.</summary>
+    internal static GeometricMemoryIndex Without(GeometricMemoryIndex index, IReadOnlySet<string> nodeIds)
+    {
+        var copy = CloneIndex(index);
+        copy.Nodes.RemoveAll(n => nodeIds.Contains(n.Id));
+        copy.Passages.RemoveAll(p => nodeIds.Contains(p.NodeId));
+        RecomputeGeometry(copy);
+        return copy;
+    }
+
+    /// <summary>Searches an index that is not the saved one. Returns node ids, best first.</summary>
+    internal Func<string, int, IReadOnlyList<string>> OpenSnapshot(LibraryStore library, GeometricMemoryIndex index)
+    {
+        var postings = BuildPostings(index);
+        return (text, topK) => QuerySnapshot(
+                library, index, text, 4_000, topK, null, null, null, 180, 180, postings, withExcerpts: false)
+            .Hits.Select(h => h.Node.Id).ToList();
     }
 
     private static LibraryScan ScanLibrary(
@@ -804,7 +827,9 @@ public sealed class GeometricMemoryStore
         IReadOnlyCollection<string>? excludeProjectIds,
         string? mentionText,
         int excerptChars,
-        int mentionedExcerptChars)
+        int mentionedExcerptChars,
+        Dictionary<string, List<string>>? snapshotPostings = null,
+        bool withExcerpts = true)
     {
         if (index.Nodes.Count == 0 || maxCharacters <= 0)
         {
@@ -826,7 +851,8 @@ public sealed class GeometricMemoryStore
         var queryTf = GeometricMemoryMath.BuildMemoryTermFrequency(focusedQuery);
         var queryVec = GeometricMemoryMath.Weight(queryTf, index.Idf);
         var passageQueryVec = GeometricMemoryMath.Weight(queryTf, passageIdf);
-        var postings = _state.Postings ?? BuildPostings(index);
+        var ranking = new GeometricMemoryRanking(queryTf, passageIdf, index.Passages);
+        var postings = snapshotPostings ?? _state.Postings ?? BuildPostings(index);
         var candidateIds = CandidateIds(queryTf.Keys, postings);
         foreach (var node in index.Nodes)
         {
@@ -865,6 +891,8 @@ public sealed class GeometricMemoryStore
             GeometricMemoryPassage? bestPassage = null;
             double bestPassageScore = 0;
             double secondPassageScore = 0;
+            double bestBm25 = 0;
+            double bestCombined = 0;
             if (passagesByNode.TryGetValue(node.Id, out var passages))
             {
                 foreach (var passage in passages)
@@ -872,11 +900,19 @@ public sealed class GeometricMemoryStore
                     double passageScore = GeometricMemoryMath.Cosine(
                         passageQueryVec,
                         GeometricMemoryMath.Weight(passage.Tf, passageIdf));
+                    double bm25 = ranking.Score(passage);
+                    bestBm25 = Math.Max(bestBm25, bm25);
+                    double combined = GeometricMemoryRanking.Combine(passageScore, bm25);
+                    if (combined > bestCombined)
+                    {
+                        bestCombined = combined;
+                        bestPassage = passage;
+                    }
+
                     if (passageScore > bestPassageScore)
                     {
                         secondPassageScore = bestPassageScore;
                         bestPassageScore = passageScore;
-                        bestPassage = passage;
                     }
                     else if (passageScore > secondPassageScore)
                     {
@@ -891,6 +927,7 @@ public sealed class GeometricMemoryStore
                 score = Math.Max(score, Math.Min(1, bestPassageScore + (0.04 * secondPassageScore)));
             }
 
+            score = GeometricMemoryRanking.Combine(score, bestBm25);
             if (TitleMentioned(node, mentionText, index.Idf))
             {
                 score = Math.Max(score, 0.42);
@@ -919,6 +956,14 @@ public sealed class GeometricMemoryStore
             excludeNodes,
             excludeProjects,
             Math.Max(1, topK));
+
+        if (!withExcerpts)
+        {
+            return new GeometricMemoryQueryResult(
+                selected.Select(s => new GeometricMemoryHit(s.Node, s.Score, string.Empty)).ToList(),
+                string.Empty,
+                string.Empty);
+        }
 
         int excerptBudget = selected.Count <= 1
             ? Math.Max(excerptChars, mentionedExcerptChars)
@@ -1233,11 +1278,41 @@ public sealed class GeometricMemoryStore
 
         File.Copy(tmp, IndexPath, overwrite: true);
         File.Delete(tmp);
-        File.WriteAllText(BriefPath, FormatBrief(index));
+        WriteBrief(index);
         _state.Index = index;
         _state.Hydrated = true;
         _state.LoadWarning = index.LoadWarning;
         _state.Postings = BuildPostings(index);
+    }
+
+    /// <summary>Writes the brief again, for when a project became private or shared and no text changed.</summary>
+    public void RefreshBrief()
+    {
+        lock (_gate)
+        {
+            if (!File.Exists(IndexPath))
+            {
+                return;
+            }
+
+            HydrateUnlocked();
+            WriteBrief(_state.Index);
+        }
+    }
+
+    /// <summary>
+    /// The brief tells any agent to read it first, so it names shared projects only. A project whose
+    /// setting cannot be read is left out too.
+    /// </summary>
+    private void WriteBrief(GeometricMemoryIndex index)
+    {
+        var library = new LibraryStore(_libraryRoot);
+        var shared = index.Nodes.Select(n => n.ProjectId)
+            .Concat(index.Skipped.Select(s => s.ProjectId))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Where(library.IsShared)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        File.WriteAllText(BriefPath, FormatBrief(index, shared));
     }
 
     private bool TryMigrateBackupUnlocked(GeometricMemoryIndex index)
@@ -1364,6 +1439,7 @@ public sealed class GeometricMemoryStore
             Heading = passage.Heading,
             Start = passage.Start,
             Length = passage.Length,
+            TermTotal = passage.TermTotal,
             Tf = new Dictionary<string, double>(passage.Tf, StringComparer.Ordinal),
         };
 
@@ -1556,26 +1632,28 @@ public sealed class GeometricMemoryStore
         return text[..Math.Max(0, maxCharacters - 15)].TrimEnd() + "\n…(truncated)";
     }
 
-    private static string FormatBrief(GeometricMemoryIndex index)
+    private static string FormatBrief(GeometricMemoryIndex index, IReadOnlySet<string> sharedProjectIds)
     {
+        var nodes = index.Nodes.Where(n => sharedProjectIds.Contains(n.ProjectId)).ToList();
+        int skipped = index.Skipped.Count(s => sharedProjectIds.Contains(s.ProjectId));
         var sb = new StringBuilder();
         sb.AppendLine("# Folio geometric memory");
         sb.AppendLine();
         sb.AppendLine("Common cross-project memory. Read this brief first; open library files by project/item id only when needed.");
         sb.AppendLine("Also read ../guidance/FOLIO.md, RULES.md, and MORAL.md before research or red-team.");
         sb.AppendLine();
-        sb.AppendLine($"- Nodes: {index.NodeCount}");
+        sb.AppendLine($"- Nodes: {nodes.Count}");
         sb.AppendLine($"- Updated: {index.UpdatedUtc:yyyy-MM-dd HH:mm}Z");
-        if (index.Skipped.Count > 0)
+        if (skipped > 0)
         {
-            sb.AppendLine($"- Skipped: {index.Skipped.Count}");
+            sb.AppendLine($"- Skipped: {skipped}");
         }
 
         sb.AppendLine();
         sb.AppendLine("## Map");
         sb.AppendLine();
 
-        foreach (var node in index.Nodes.OrderBy(n => n.ProjectName, StringComparer.OrdinalIgnoreCase)
+        foreach (var node in nodes.OrderBy(n => n.ProjectName, StringComparer.OrdinalIgnoreCase)
                      .ThenBy(n => n.Title, StringComparer.OrdinalIgnoreCase))
         {
             string concepts = node.Concepts.Count > 0 ? $" — {string.Join(", ", node.Concepts)}" : string.Empty;

@@ -17,6 +17,8 @@ The library is in `%AppData%\Folio\Library`. You can choose another folder in Se
 
 **Library → Geometric memory…** shows which texts share words, across all projects. Drag to turn the map, scroll to zoom. The lines show the likeness; the positions are only an overview.
 
+**Dream now** looks for near-duplicates, empty items, and web-shop text, and writes a morning report. Nothing changes until you press **Hide from memory** on a line. A hidden item stays in your library: press **Undo**, or use **More → Show hidden** later. Items that are rare, or that differ only in a number or a word such as "not", are mentioned but never offered for hiding.
+
 It compares words, not meaning. A Dutch and an English text about the same subject connect only through words they share.
 
 ## Guidance

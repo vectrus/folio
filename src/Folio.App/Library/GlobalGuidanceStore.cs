@@ -156,7 +156,9 @@ public sealed class GlobalGuidanceStore
             return;
         }
 
-        if (GlobalGuidanceDefaults.EarlierDefaults.Contains(LibraryContentIdentity.Hash(current)))
+        // The shipped text can be listed as an earlier one too. Writing it again would also replace the backup.
+        if (!LibraryContentIdentity.SameContent(current, contents) &&
+            GlobalGuidanceDefaults.EarlierDefaults.Contains(LibraryContentIdentity.Hash(current)))
         {
             AtomicFile.WriteAllText(path, contents, keepBackup: true);
         }

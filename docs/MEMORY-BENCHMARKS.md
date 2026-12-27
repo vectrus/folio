@@ -112,6 +112,34 @@ Measured on 2026-12-26, Release, temporary libraries only.
 
 Create is slower than the G0 baseline because each item now stores passages. At 200 items, warm query and single-item index stay inside the later budget. At 1,000 items, warm query is 118.3 ms and single-item index is 1,791 ms, both over budget. Load stays inside 1 s.
 
+## Better ranking and evaluation over time (M1, M2)
+
+Measured on 2026-12-27, Release. A query is now scored half by cosine and half by BM25, as a share of the best score that query could reach. Map edges, neighbours, and skill routing still use cosine only.
+
+| Metric | Before | After |
+|---|---|---|
+| Three-word question, right document first (120 questions, invented texts of 1 to 120 passages) | 0.758 | **0.933** |
+| The same on a copy of the maintainer library (109 questions) | 0.761 | **0.972** |
+| Recall@5 / MRR, existing set | 0.978 / 1.000 | 0.978 / 1.000 |
+| Dutch recall@5 / MRR | 0.933 / 1.000 | 0.933 / 1.000 |
+| Long held-out paragraph, right document first (100) | 0.940 | 0.940 |
+| Current note in the top 5 (10 questions) | 1.000 | 1.000 |
+| Current note above its outdated version (5 questions) | 0.200 | 0.200 |
+| Hits that are irrelevant | 0.515 | 0.515 |
+| Nothing returned when there is no answer (8 questions) | 0.500 | 0.500 |
+
+The last three rows did not improve. Memory knows no dates, and it still fills free places with weak hits. Those are proposals M3 and M5.
+
+**Weight.** 0.3, 0.5, 0.7, and 0.85 were tried. More BM25 helps short questions further (0.958 at 0.7), but recall on the existing set then drops to 0.957. So 0.5 it is.
+
+**Threshold.** `MinQuerySimilarity` stays 0.03: 0.06 already lowers Dutch recall to 0.867. The 0.42 title boost and the 0.03 source preference also stay, because the combined score is again between 0 and 1 and no metric asked for a change. They were not swept separately.
+
+**Speed.** On copies of the maintainer library, old and new code in turns, three times: a query went from about 60 ms to 43 ms. Scoring itself takes about 5 ms longer. The gain comes from `guidance/RULES.md`, which was rewritten each time projects were listed and no longer is. The budget of 50 ms at 1,000 items is still missed; that is proposal M6.
+
+**Correction.** The "Load saved index, cold" values of 0.2 ms above measured the index already in memory. The benchmark now clears it first. At 200 items a truly cold load takes 48 ms.
+
+Look for `MEMORY_SHORT` and `MEMORY_TIME` in the output of `GeometricMemoryTimeEvalTests`.
+
 ## Copy-library smoke
 
 A copy of the maintainer library was migrated in a temporary folder. The copy wrote `backups/*-pre-memory-v2`. Hide, restore, delete, trash restore, analyze, query, and session-source conversion ran on that copy only. The published `win-x64` folder contains the local map assets, including `three.module.min.js`.

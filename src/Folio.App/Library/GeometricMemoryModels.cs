@@ -80,6 +80,10 @@ public sealed class GeometricMemoryPassage
     public string Heading { get; set; } = string.Empty;
     public int Start { get; set; }
     public int Length { get; set; }
+
+    /// <summary>Weighted number of terms before <see cref="Tf"/> was normalized to shares.</summary>
+    public double TermTotal { get; set; }
+
     public Dictionary<string, double> Tf { get; set; } = new(StringComparer.Ordinal);
 }
 

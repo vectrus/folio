@@ -98,6 +98,8 @@ Use a **copy** of the library. Do not hide, delete, or rebuild the live library 
 | 44 | Analyze memory… | Themes, bridges, orphans, near-duplicates, and gaps appear. No model call. A gap is phrased as a question | |
 | 45 | Research → Memory map…, analyze, Add to session | Selected nodes arrive as session sources. Start is still required | |
 | 46 | Disconnect the network and repeat map, search, and analyze | Map, search, hide, and analyze still work offline | |
+| 46a | Dream now, with a duplicate, an empty note, and two notes that differ in one number | The first two are suggested. The two notes are only mentioned. Nothing is hidden yet | |
+| 46b | Hide one suggestion, press Undo, then choose Never suggest again and dream again | Undo brings it back. The refused suggestion stays away | |
 
 ## M10 — Model providers (copy of settings)
 

@@ -15,7 +15,7 @@ public static class GeometricMemoryMath
     public const int MaxTermsPerNode = 80;
     public const int MaxConcepts = 8;
     public const double MinQuerySimilarity = 0.03;
-    public const int MemoryTextVersion = 1;
+    public const int MemoryTextVersion = 2;
     public const double RareMentionIdf = 2.6;
     private const double BoilerplateWeight = 0.18;
 
@@ -107,7 +107,13 @@ public static class GeometricMemoryMath
         return NormalizeAndTrim(counts, MaxTermsPerNode);
     }
 
-    public static Dictionary<string, double> BuildMemoryTermFrequency(string? markdown, string? title = null)
+    public static Dictionary<string, double> BuildMemoryTermFrequency(string? markdown, string? title = null) =>
+        BuildMemoryTermFrequency(markdown, title, out _);
+
+    internal static Dictionary<string, double> BuildMemoryTermFrequency(
+        string? markdown,
+        string? title,
+        out double total)
     {
         var counts = new Dictionary<string, double>(StringComparer.Ordinal);
         AddMemoryTokens(counts, title, weight: 2.4);
@@ -127,6 +133,7 @@ public static class GeometricMemoryMath
             }
         }
 
+        total = counts.Values.Sum();
         return NormalizeCounts(counts);
     }
 
@@ -448,6 +455,31 @@ public static class GeometricMemoryMath
             double tokenWeight = Boilerplate.Contains(token) ? weight * BoilerplateWeight : weight;
             counts[token] = counts.TryGetValue(token, out double n) ? n + tokenWeight : tokenWeight;
         }
+    }
+
+    /// <summary>How much of a text is web-shop and menu words, and how many different ones.</summary>
+    internal static (double Share, int Distinct) BoilerplateShare(string? markdown)
+    {
+        int all = 0;
+        int boilerplate = 0;
+        var distinct = new HashSet<string>(StringComparer.Ordinal);
+        foreach (Match match in MemoryTokenRegex.Matches(FoldForMatch(markdown)))
+        {
+            string token = match.Value.Trim('-');
+            if (token.Length < 3 || MemoryStopwords.Contains(token) || token.All(char.IsDigit))
+            {
+                continue;
+            }
+
+            all++;
+            if (Boilerplate.Contains(token))
+            {
+                boilerplate++;
+                distinct.Add(token);
+            }
+        }
+
+        return (all == 0 ? 0 : boilerplate / (double)all, distinct.Count);
     }
 
     private static double IdfOf(IReadOnlyDictionary<string, double> idf, string term) =>

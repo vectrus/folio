@@ -194,7 +194,8 @@ internal static class GeometricMemoryPassages
             Heading = heading ?? string.Empty,
             Start = start,
             Length = length,
-            Tf = GeometricMemoryMath.BuildMemoryTermFrequency(body),
+            Tf = GeometricMemoryMath.BuildMemoryTermFrequency(body, null, out double total),
+            TermTotal = total,
         };
 
     private static List<(int Start, int Length, string Text)> SplitOversized(string text, Block block)
