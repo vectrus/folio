@@ -11,6 +11,7 @@ public partial class ContinueResearchDialog : Window
     public ContinueResearchDialog(string? currentDocumentTitle = null)
     {
         InitializeComponent();
+        Folio.App.Theme.FolioDialogTheme.Apply(this);
         _currentDocumentTitle = currentDocumentTitle;
         Reload();
     }

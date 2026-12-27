@@ -15,6 +15,7 @@ public partial class LinkSearchDialog : Window
     public LinkSearchDialog(string? initialQuery, bool saveToMemory)
     {
         InitializeComponent();
+        Folio.App.Theme.FolioDialogTheme.Apply(this);
         _saveToMemory = saveToMemory;
         QueryBox.Text = initialQuery ?? string.Empty;
         InitProviderCombo();

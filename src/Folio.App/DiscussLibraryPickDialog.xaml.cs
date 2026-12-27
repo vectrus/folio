@@ -16,6 +16,7 @@ public partial class DiscussLibraryPickDialog : Window
     public DiscussLibraryPickDialog()
     {
         InitializeComponent();
+        Folio.App.Theme.FolioDialogTheme.Apply(this);
         _store = LibraryStore.FromSettings();
         _store.EnsureInitialized();
 

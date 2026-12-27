@@ -7,6 +7,7 @@
         MinHeight="620"
         MinWidth="820"
         WindowStartupLocation="CenterOwner"
+        Background="#F3F4F6"
         ShowInTaskbar="False">
     <DockPanel Margin="12">
         <TextBlock x:Name="StatusText" DockPanel.Dock="Bottom" Margin="0,8,0,0"
@@ -58,8 +59,8 @@
         </Border>
 
         <!-- Web search -->
-        <Border DockPanel.Dock="Top" BorderBrush="#DDD" BorderThickness="1" Padding="10" Margin="0,0,0,8" Background="#FAFAFA">
-            <StackPanel>
+        <Expander DockPanel.Dock="Top" Header="Web search" Margin="0,0,0,8">
+            <StackPanel Margin="0,8,0,0">
                 <CheckBox x:Name="WebSearchCheck" Content="Search the web (research, red-team, and rewrite use the results)"
                           IsChecked="True"
                           Checked="WebSearch_Changed" Unchecked="WebSearch_Changed" />
@@ -78,11 +79,11 @@
                 <TextBox x:Name="SearchQueriesBox"
                          AcceptsReturn="True"
                          TextWrapping="Wrap"
-                         Height="48"
+                         MinHeight="48"
                          IsEnabled="False"
                          VerticalScrollBarVisibility="Auto" />
             </StackPanel>
-        </Border>
+        </Expander>
 
         <!-- Results -->
         <TabControl x:Name="ResultTabs">

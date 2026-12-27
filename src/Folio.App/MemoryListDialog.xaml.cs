@@ -13,6 +13,7 @@ public partial class MemoryListDialog : Window
         string? extraLabel = null)
     {
         InitializeComponent();
+        Folio.App.Theme.FolioDialogTheme.Apply(this);
         Title = title;
         HintText.Text = hint;
         AcceptButton.Content = acceptLabel;
@@ -20,6 +21,10 @@ public partial class MemoryListDialog : Window
         {
             ExtraButton.Content = extraLabel;
             ExtraButton.Visibility = Visibility.Visible;
+            if (extraLabel.Contains("trash", StringComparison.OrdinalIgnoreCase))
+            {
+                ExtraButton.Foreground = System.Windows.Media.Brushes.Firebrick;
+            }
         }
 
         var list = items.ToList();

@@ -28,6 +28,7 @@ public partial class CombineDialog : Window
     public CombineDialog(IEnumerable<CombineSource>? openTabs = null)
     {
         InitializeComponent();
+        Folio.App.Theme.FolioDialogTheme.Apply(this);
         _openTabs = openTabs?.ToList() ?? [];
         FileList.ItemsSource = _files;
         Loaded += (_, _) => RefreshAiAvailability();
@@ -35,6 +36,11 @@ public partial class CombineDialog : Window
 
     private void CombineModel_Changed(object sender, SelectionChangedEventArgs e) =>
         RefreshAiAvailability(keepCombo: true);
+
+    private void AiCheck_Changed(object sender, RoutedEventArgs e)
+    {
+        AiOptionsPanel.Visibility = AiCheck.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+    }
 
     private void RefreshAiAvailability(bool keepCombo = false)
     {

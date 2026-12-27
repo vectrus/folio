@@ -14,6 +14,7 @@ public partial class ImportUrlDialog : Window
     public ImportUrlDialog()
     {
         InitializeComponent();
+        Folio.App.Theme.FolioDialogTheme.Apply(this);
         Loaded += (_, _) => UrlBox.Focus();
     }
 

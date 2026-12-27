@@ -15,6 +15,7 @@ public partial class ConvertDialog : Window
     public ConvertDialog(string markdown, string displayName)
     {
         InitializeComponent();
+        Folio.App.Theme.FolioDialogTheme.Apply(this);
 
         _markdown = markdown ?? string.Empty;
         _defaultBaseName = Path.GetFileNameWithoutExtension(

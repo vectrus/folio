@@ -12,9 +12,11 @@ public partial class MemorySearchDialog : Window
     private readonly bool _pickForSession;
     private List<MemoryHitChoice> _hits = new();
 
-    public MemorySearchDialog(string? initialQuery, bool pickForSession)
+    public MemorySearchDialog(string? initialQuery, bool pickForSession, bool openAdd = false)
     {
         InitializeComponent();
+        Folio.App.Theme.FolioDialogTheme.Apply(this);
+        AddMemoryExpander.IsExpanded = openAdd;
         _pickForSession = pickForSession;
         _store = LibraryStore.FromSettings();
         _memory = GeometricMemoryStore.ForLibrary(_store);

@@ -537,7 +537,7 @@ public partial class MemoryWindow : Window
 
     private async void AddNote_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new MemorySearchDialog(SearchBox.Text, pickForSession: false) { Owner = this };
+        var dialog = new MemorySearchDialog(SearchBox.Text, pickForSession: false, openAdd: true) { Owner = this };
         dialog.ShowDialog();
         await ReloadAsync(rebuildIfStale: true);
         await ApplySearchFilterAsync();

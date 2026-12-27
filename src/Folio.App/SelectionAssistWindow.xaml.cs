@@ -33,6 +33,7 @@ public partial class SelectionAssistWindow : Window
         SelectionAssistAction initialAction)
     {
         InitializeComponent();
+        Folio.App.Theme.FolioDialogTheme.Apply(this);
 
         _settings = AppSettings.Load();
         string guidance = string.Empty;
@@ -190,6 +191,7 @@ public partial class SelectionAssistWindow : Window
         RedTeamButton.IsEnabled = !_busy && modelOk;
         StopButton.IsEnabled = _busy;
         AcceptButton.IsEnabled = !_busy && HasDraft;
+        AcceptButton.FontWeight = AcceptButton.IsEnabled ? FontWeights.SemiBold : FontWeights.Normal;
         BuildOnDraftCheck.IsEnabled = !_busy && HasDraft;
         if (!HasDraft)
         {

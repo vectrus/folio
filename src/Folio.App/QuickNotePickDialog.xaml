@@ -6,19 +6,23 @@
         Width="520"
         WindowStartupLocation="CenterOwner"
         ResizeMode="CanResizeWithGrip"
+        Background="#F3F4F6"
         ShowInTaskbar="False"
         MinHeight="320"
         MinWidth="420">
-    <DockPanel Margin="12">
-        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
-            <Button Content="Use as idea" Width="110" Height="30" Margin="0,0,8,0" IsDefault="True" Click="Ok_Click" />
-            <Button Content="Cancel" Width="100" Height="30" IsCancel="True" Click="Cancel_Click" />
-        </StackPanel>
-
-        <TextBlock DockPanel.Dock="Top" Margin="0,0,0,8" Foreground="#666" TextWrapping="Wrap"
-                   Text="Pick a saved quick note. Folio fills the blog brief with that idea. Opening this list starts nothing." />
-
-        <ListBox x:Name="NoteList" DisplayMemberPath="DisplayLabel"
-                 MouseDoubleClick="NoteList_MouseDoubleClick" />
+    <DockPanel>
+        <Border DockPanel.Dock="Bottom" Background="#FFFFFF" BorderBrush="#E3E5E8" BorderThickness="0,1,0,0" Padding="24,12">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Content="Use as idea" MinWidth="110" Margin="0,0,8,0" Background="#0F766E" Foreground="White"
+                        IsDefault="True" Click="Ok_Click" />
+                <Button Content="Cancel" MinWidth="100" IsCancel="True" Click="Cancel_Click" />
+            </StackPanel>
+        </Border>
+        <DockPanel Margin="24">
+            <TextBlock DockPanel.Dock="Top" Text="Use a saved note" FontSize="20" FontWeight="SemiBold" Foreground="#1A2332" Margin="0,0,0,4" />
+            <TextBlock DockPanel.Dock="Top" Margin="0,0,0,8" Foreground="#5C6675" TextWrapping="Wrap"
+                       Text="Pick a saved quick note. Folio fills the blog brief with that idea. Opening this list starts nothing." />
+            <ListBox x:Name="NoteList" DisplayMemberPath="DisplayLabel" MouseDoubleClick="NoteList_MouseDoubleClick" />
+        </DockPanel>
     </DockPanel>
 </Window>

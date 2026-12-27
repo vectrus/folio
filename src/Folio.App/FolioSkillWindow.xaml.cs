@@ -21,6 +21,7 @@ public partial class FolioSkillWindow : Window
         IReadOnlyList<string>? extraTerms = null)
     {
         InitializeComponent();
+        Folio.App.Theme.FolioDialogTheme.Apply(this);
         _service = service ?? throw new ArgumentNullException(nameof(service));
         _documentTitle = documentTitle;
         _documentMarkdown = documentMarkdown;

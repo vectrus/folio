@@ -26,6 +26,7 @@ public partial class SaveToLibraryDialog : Window
         string? sourceHint = null)
     {
         InitializeComponent();
+        Folio.App.Theme.FolioDialogTheme.Apply(this);
         _store = LibraryStore.FromSettings();
         _markdown = markdown ?? string.Empty;
         _derivedFromItemIds = derivedFromItemIds?.ToList() ?? new List<string>();
@@ -165,8 +166,9 @@ public partial class SaveToLibraryDialog : Window
         {
             Title = title,
             Owner = owner,
-            Width = 420,
-            Height = 170,
+            Width = 460,
+            Height = 220,
+            Background = System.Windows.Media.Brushes.WhiteSmoke,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
             ResizeMode = ResizeMode.NoResize,
             ShowInTaskbar = false,
@@ -176,13 +178,14 @@ public partial class SaveToLibraryDialog : Window
         {
             Text = defaultValue,
             Height = 28,
-            Margin = new Thickness(12, 4, 12, 12),
+            MinHeight = 28,
+            Margin = new Thickness(24, 8, 24, 16),
             VerticalContentAlignment = VerticalAlignment.Center,
         };
 
         string? result = null;
-        var ok = new Button { Content = "OK", Width = 90, Height = 28, Margin = new Thickness(0, 0, 8, 0), IsDefault = true };
-        var cancel = new Button { Content = "Cancel", Width = 90, Height = 28, IsCancel = true };
+        var ok = new Button { Content = "OK", MinWidth = 90, Margin = new Thickness(0, 0, 8, 0), IsDefault = true, Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x0F, 0x76, 0x6E)), Foreground = System.Windows.Media.Brushes.White };
+        var cancel = new Button { Content = "Cancel", MinWidth = 90, IsCancel = true };
         ok.Click += (_, _) =>
         {
             result = box.Text;
@@ -199,13 +202,13 @@ public partial class SaveToLibraryDialog : Window
         {
             Orientation = Orientation.Horizontal,
             HorizontalAlignment = HorizontalAlignment.Right,
-            Margin = new Thickness(12, 0, 12, 12),
+            Margin = new Thickness(24, 0, 24, 16),
         };
         buttons.Children.Add(ok);
         buttons.Children.Add(cancel);
 
         var panel = new StackPanel();
-        panel.Children.Add(new TextBlock { Text = prompt, Margin = new Thickness(12, 12, 12, 0) });
+        panel.Children.Add(new TextBlock { Text = prompt, Margin = new Thickness(24, 24, 24, 0), FontSize = 16, FontWeight = FontWeights.SemiBold });
         panel.Children.Add(box);
         panel.Children.Add(buttons);
         dialog.Content = panel;

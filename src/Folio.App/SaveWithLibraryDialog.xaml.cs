@@ -33,6 +33,7 @@ public partial class SaveWithLibraryDialog : Window
         Folio.App.Ingest.ImportedAssets? assets = null)
     {
         InitializeComponent();
+        Folio.App.Theme.FolioDialogTheme.Apply(this);
         _assets = assets;
         _store = LibraryStore.FromSettings();
         _markdown = markdown ?? string.Empty;

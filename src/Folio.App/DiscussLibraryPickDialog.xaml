@@ -6,26 +6,27 @@
         Width="560"
         WindowStartupLocation="CenterOwner"
         ResizeMode="CanResizeWithGrip"
+        Background="#F3F4F6"
         ShowInTaskbar="False"
         MinHeight="400"
         MinWidth="480">
-    <DockPanel Margin="12">
-        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
-            <Button Content="OK" Width="100" Height="30" Margin="0,0,8,0" IsDefault="True" Click="Ok_Click" />
-            <Button Content="Cancel" Width="100" Height="30" IsCancel="True" Click="Cancel_Click" />
-        </StackPanel>
-
-        <TextBlock DockPanel.Dock="Bottom" Margin="0,8,0,0" Foreground="#666" TextWrapping="Wrap"
-                   Text="Pick one library item. Folio can open it as a tab so you can keep editing while you discuss it." />
-
-        <StackPanel>
-            <TextBlock Text="Project:" Margin="0,0,0,4" />
-            <ComboBox x:Name="ProjectCombo" Height="28" Margin="0,0,0,12"
+    <DockPanel>
+        <Border DockPanel.Dock="Bottom" Background="#FFFFFF" BorderBrush="#E3E5E8" BorderThickness="0,1,0,0" Padding="24,12">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Content="OK" MinWidth="100" Margin="0,0,8,0" Background="#0F766E" Foreground="White"
+                        IsDefault="True" Click="Ok_Click" />
+                <Button Content="Cancel" MinWidth="100" IsCancel="True" Click="Cancel_Click" />
+            </StackPanel>
+        </Border>
+        <DockPanel Margin="24">
+            <TextBlock DockPanel.Dock="Top" Text="Discuss a library item" FontSize="20" FontWeight="SemiBold" Foreground="#1A2332" Margin="0,0,0,4" />
+            <TextBlock DockPanel.Dock="Bottom" Margin="0,8,0,0" Foreground="#5C6675" TextWrapping="Wrap"
+                       Text="Pick one library item. Folio can open it as a tab so you can keep editing while you discuss it." />
+            <TextBlock DockPanel.Dock="Top" Text="Project" Margin="0,8,0,4" />
+            <ComboBox x:Name="ProjectCombo" DockPanel.Dock="Top" MinHeight="28" Margin="0,0,0,12"
                       DisplayMemberPath="Name" SelectionChanged="ProjectCombo_SelectionChanged" />
-
-            <TextBlock Text="Item:" Margin="0,0,0,4" />
-            <ListBox x:Name="ItemList" Height="280" DisplayMemberPath="DisplayLabel"
-                     MouseDoubleClick="ItemList_MouseDoubleClick" />
-        </StackPanel>
+            <TextBlock DockPanel.Dock="Top" Text="Item" Margin="0,0,0,4" />
+            <ListBox x:Name="ItemList" DisplayMemberPath="DisplayLabel" MouseDoubleClick="ItemList_MouseDoubleClick" />
+        </DockPanel>
     </DockPanel>
 </Window>

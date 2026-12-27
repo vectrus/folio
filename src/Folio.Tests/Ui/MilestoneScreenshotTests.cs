@@ -58,6 +58,10 @@ public class MilestoneScreenshotTests
                 Capture(shots, "guidance", () => new GuidanceWindow());
                 Capture(shots, "settings", () => new SettingsWindow());
                 Capture(shots, "dialog-convert", () => new ConvertDialog("# Notes", "notes.md"));
+                Capture(shots, "dialog-save-library", () => new SaveToLibraryDialog("Notes", "# Notes", LibraryItemKind.Source));
+                Capture(shots, "dialog-import-url", () => new ImportUrlDialog());
+                Capture(shots, "dialog-add-text", () => new AddTextSourceDialog());
+                Capture(shots, "dialog-memory-search", () => new MemorySearchDialog("canal", pickForSession: false));
             });
         }
         finally

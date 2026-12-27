@@ -10,6 +10,7 @@ public partial class AddTextSourceDialog : Window
     public AddTextSourceDialog()
     {
         InitializeComponent();
+        Folio.App.Theme.FolioDialogTheme.Apply(this);
         Loaded += (_, _) =>
         {
             TryPrefillFromClipboard();

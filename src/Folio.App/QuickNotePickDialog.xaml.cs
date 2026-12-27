@@ -11,6 +11,7 @@ public partial class QuickNotePickDialog : Window
     public QuickNotePickDialog(QuickNoteStore? notes = null)
     {
         InitializeComponent();
+        Folio.App.Theme.FolioDialogTheme.Apply(this);
         var store = notes ?? QuickNoteStore.FromSettings();
         var list = store.ListNotes();
         NoteList.ItemsSource = list;

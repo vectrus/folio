@@ -17,6 +17,7 @@ public partial class LibraryAttachDialog : Window
     public LibraryAttachDialog(int documentLength, int maxInputCharacters)
     {
         InitializeComponent();
+        Folio.App.Theme.FolioDialogTheme.Apply(this);
         _documentLength = Math.Max(0, documentLength);
         _maxInput = Math.Max(1, maxInputCharacters);
         _store = LibraryStore.FromSettings();
