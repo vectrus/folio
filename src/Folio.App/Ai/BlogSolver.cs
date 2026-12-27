@@ -23,6 +23,7 @@ public sealed class BlogSupportFinder(
     IReadOnlyList<IBookSource>? books = null)
 {
     private const int BookTextLength = 6_000;
+    private const int AllBooksLength = 24_000;
     private const string OwnPost = "your own published post";
     private const int TextLength = 2_500;
     private const int PagesToRead = 4;
@@ -121,10 +122,12 @@ public sealed class BlogSupportFinder(
     {
         IReadOnlyList<BookSourceResult> places = await BookSources.FindAsync(
             books ?? [], search, (body, words) => Relevant(body, words, BookTextLength), onStatus, cancellation);
-        List<BlogSupport> supports = places.SelectMany(p => p.Books).Select((book, i) => new BlogSupport(
+        List<BookPassages> found = places.SelectMany(p => p.Books).ToList();
+        int room = Math.Min(BookTextLength, AllBooksLength / Math.Max(1, found.Count));
+        List<BlogSupport> supports = found.Select((book, i) => new BlogSupport(
             $"G{i + 1}",
             book.Title,
-            book.Passages,
+            Relevant(book.Passages, search.Words, room),
             "book, " + book.Edition,
             new SessionSource(book.Title, SessionSourceKind.Url, book.Markdown, url: book.Text.Book.Url, hint: book.Edition),
             book.Source.RightsNote)).ToList();

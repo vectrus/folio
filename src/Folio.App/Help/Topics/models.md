@@ -31,4 +31,4 @@ The preview in Settings shows what Folio really sends.
 
 ## Web search
 
-Web search works without a key. With a Tavily or Brave key the results are usually better. You can turn it off for each session.
+Web search works without a key. With a Tavily or Brave key the results are usually better. A free key from openalex.org gives ten times more searches for scholarly articles a day; paste it under **Settings → Library and search**. Wikiquote shows where a quote may come from. That is a lead, not proof. You can turn it off for each session.

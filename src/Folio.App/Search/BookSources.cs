@@ -71,41 +71,41 @@ public static class BookSources
         OapenLibrary.Create(),
     ];
 
-    /// <summary>A source that does not answer does not stop the others.</summary>
+    /// <summary>
+    /// Searches the sources side by side, because some of them are slow. One that does not answer does not stop the others.
+    /// </summary>
     /// <param name="choose">Takes the fitting passages from a whole text.</param>
     public static async Task<IReadOnlyList<BookSourceResult>> FindAsync(
         IReadOnlyList<IBookSource> sources,
         BookSearch search,
         Func<string, string, string> choose,
         Action<string> onStatus,
-        CancellationToken cancellation)
+        CancellationToken cancellation) =>
+        await Task.WhenAll(sources.Select(source => FindInAsync(source, search, choose, onStatus, cancellation)));
+
+    private static async Task<BookSourceResult> FindInAsync(
+        IBookSource source, BookSearch search, Func<string, string, string> choose, Action<string> onStatus, CancellationToken cancellation)
     {
-        var results = new List<BookSourceResult>();
-        foreach (IBookSource source in sources)
+        var books = new List<BookPassages>();
+        try
         {
-            var books = new List<BookPassages>();
-            try
+            onStatus(source.SearchStatus);
+            foreach (BookHit book in await source.SearchAsync(search, BooksPerSource, cancellation))
             {
-                onStatus(source.SearchStatus);
-                foreach (BookHit book in await source.SearchAsync(search, BooksPerSource, cancellation))
+                onStatus($"Reading \"{book.Title}\" from {source.Name}…");
+                if (await source.ReadAsync(book, cancellation) is { } text)
                 {
-                    onStatus($"Reading \"{book.Title}\" from {source.Name}…");
-                    if (await source.ReadAsync(book, cancellation) is { } text)
-                    {
-                        books.Add(new BookPassages(source, text, await Task.Run(() => choose(text.Body, search.Words), cancellation)));
-                    }
+                    books.Add(new BookPassages(source, text, await Task.Run(() => choose(text.Body, search.Words), cancellation)));
                 }
+            }
 
-                results.Add(new BookSourceResult(source.Name, books, string.Empty));
-            }
-            catch (Exception ex) when (!cancellation.IsCancellationRequested)
-            {
-                CrashLog.Write("BookSources.FindAsync " + source.Name, ex);
-                results.Add(new BookSourceResult(source.Name, books, ex.Message.TrimEnd('.')));
-            }
+            return new BookSourceResult(source.Name, books, string.Empty);
         }
-
-        return results;
+        catch (Exception ex) when (!cancellation.IsCancellationRequested)
+        {
+            CrashLog.Write("BookSources.FindAsync " + source.Name, ex);
+            return new BookSourceResult(source.Name, books, ex.Message.TrimEnd('.'));
+        }
     }
 
     /// <summary>

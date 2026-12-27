@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace Folio.App.Search;
 
@@ -85,10 +86,12 @@ public sealed class WebSearchService
 
             fallbacks.Add(new DuckDuckGoSearchClient());
             fallbacks.Add(new WikipediaSearchClient());
+            fallbacks.Add(new WikiquoteSearchClient());
         }
 
         IReadOnlyList<IWebSearchProvider> scholarly = includeArticles
-            ? ArticleSearch.CreateProviders(_settings.GetOpenAlexApiKey())
+            ? [.. ArticleSearch.CreateProviders(_settings.GetOpenAlexApiKey()),
+                .. !articlesOnly && queries.Any(AsksForQuote) ? new IWebSearchProvider[] { new WikiquoteSearchClient() } : []]
             : Array.Empty<IWebSearchProvider>();
 
         try
@@ -147,6 +150,11 @@ public sealed class WebSearchService
             }
         }
     }
+
+    /// <summary>Wikiquote only helps when somebody looks for the origin of a quote.</summary>
+    internal static bool AsksForQuote(string query) =>
+        query.IndexOfAny(['"', '“', '”', '„', '«']) >= 0 ||
+        Regex.IsMatch(query, @"\b(quotes?|quotation|citaat|citaten|uitspraak|who said|wie zei)\b", RegexOptions.IgnoreCase);
 
     private static async Task<IReadOnlyList<WebSearchHit>> SearchScholarlyAsync(
         IReadOnlyList<IWebSearchProvider> scholarly,
