@@ -4,6 +4,7 @@ using System.Windows.Media;
 using Folio.App.Ai;
 using Folio.App.Library;
 using Folio.App.Search;
+using Folio.App.Theme;
 
 namespace Folio.App;
 
@@ -29,6 +30,7 @@ public partial class BlogWindow : Window
         string? initialBrief = null)
     {
         InitializeComponent();
+        FolioTheme.Apply(this);
         _uiReady = true;
         _documentTitle = string.IsNullOrWhiteSpace(documentTitle) ? "Untitled" : documentTitle;
         _documentMarkdown = documentMarkdown ?? string.Empty;
@@ -324,8 +326,15 @@ public partial class BlogWindow : Window
     private void RefreshPasteUi()
     {
         bool showPaste = _session is null;
-        PasteContextPanel.Visibility = showPaste ? Visibility.Visible : Visibility.Collapsed;
+        BeforeDraftPanel.Visibility = showPaste ? Visibility.Visible : Visibility.Collapsed;
+        PasteContextPanel.Visibility = Visibility.Visible;
         TranscriptHost.Visibility = showPaste ? Visibility.Collapsed : Visibility.Visible;
+        UserInput.Visibility = showPaste ? Visibility.Collapsed : Visibility.Visible;
+        StartButton.Style = (Style)FindResource(showPaste ? "FolioPrimaryButton" : "FolioQuietButton");
+        AskBothButton.Style = (Style)FindResource(showPaste ? "FolioStandardButton" : "FolioPrimaryButton");
+        PasteExpander.Header = string.IsNullOrWhiteSpace(PasteContextBox.Text)
+            ? "Paste extra text"
+            : "Paste extra text · added as a source when you start";
         PasteContextBox.IsEnabled = showPaste && !_busy;
         AddPasteContextButton.IsEnabled = showPaste && !_busy;
     }
@@ -788,17 +797,99 @@ public partial class BlogWindow : Window
         }
     }
 
-    private void Close_Click(object sender, RoutedEventArgs e)
+    private void Close_Click(object sender, RoutedEventArgs e) => TryCloseWindow();
+
+    private void Stop_Click(object sender, RoutedEventArgs e)
     {
         if (_busy && _cts is not null)
         {
             _cts.Cancel();
-            StatusText.Text = "Cancelling…";
+            StatusText.Text = "Stopping… The window stays open.";
+        }
+    }
+
+    private void AddMenu_Click(object sender, RoutedEventArgs e)
+    {
+        if (AddMenuButton.ContextMenu is { } menu)
+        {
+            menu.PlacementTarget = AddMenuButton;
+            menu.IsOpen = true;
+        }
+    }
+
+    private void SetupToggle_Click(object sender, RoutedEventArgs e)
+    {
+        bool hide = SetupPanel.Visibility == Visibility.Visible;
+        SetupPanel.Visibility = hide ? Visibility.Collapsed : Visibility.Visible;
+        SetupColumn.Width = hide ? new GridLength(0) : new GridLength(288);
+    }
+
+    private void SourceList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        RemoveSourceButton.Visibility = SourceList.SelectedItems.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void PasteContextBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (!_uiReady)
+        {
             return;
+        }
+
+        PasteExpander.Header = string.IsNullOrWhiteSpace(PasteContextBox.Text)
+            ? "Paste extra text"
+            : "Paste extra text · added as a source when you start";
+    }
+
+    private void Window_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == System.Windows.Input.Key.Escape)
+        {
+            e.Handled = true;
+            TryCloseWindow();
+        }
+    }
+
+    private void Window_Closing(object sender, System.ComponentModel.CancelEventArgs e)
+    {
+        if (_busy && !SessionRoundUi.ConfirmStopAndClose(this))
+        {
+            e.Cancel = true;
+            return;
+        }
+
+        if (_busy)
+        {
+            _cts?.Cancel();
+        }
+    }
+
+    private void TryCloseWindow()
+    {
+        if (_busy && !SessionRoundUi.ConfirmStopAndClose(this))
+        {
+            return;
+        }
+
+        if (_busy)
+        {
+            _cts?.Cancel();
         }
 
         Close();
     }
+
+    internal void SetBusyForTests(bool busy)
+    {
+        _busy = busy;
+        _cts = busy ? new CancellationTokenSource() : null;
+        SetBusyUi(busy);
+    }
+
+    internal CancellationTokenSource? TokenForTests => _cts;
+    internal string BriefForTests => BriefBox.Text;
+    internal void StopForTests() => Stop_Click(this, new RoutedEventArgs());
+    internal void CloseForTests() => Close_Click(this, new RoutedEventArgs());
 
     private void SetBusyUi(bool busy)
     {
@@ -830,7 +921,9 @@ public partial class BlogWindow : Window
         NotesButton.IsEnabled = !busy && _session is not null && _session.OpeningRoundComplete;
         SaveLibraryButton.IsEnabled = !busy && _session is not null && _session.OpeningRoundComplete;
         UserInput.IsEnabled = !busy && _session is not null;
+        StopButton.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
+        RoundProgress.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
         RefreshPasteUi();
-        Cursor = busy ? System.Windows.Input.Cursors.Wait : null;
+        Cursor = null;
     }
 }

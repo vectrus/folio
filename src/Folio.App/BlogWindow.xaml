@@ -7,222 +7,166 @@
         WindowStartupLocation="CenterOwner"
         MinHeight="640"
         MinWidth="840"
-        ShowInTaskbar="False">
-    <DockPanel Margin="12">
-        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
-            <WrapPanel DockPanel.Dock="Right" HorizontalAlignment="Right">
-                <Button x:Name="LibraryButton"
-                        Content="Library…"
-                        MinWidth="90" Height="28"
-                        Margin="0,0,8,4"
-                        Click="Library_Click"
-                        ToolTip="Optionally attach a local library project or files." />
-                <Button x:Name="SavedNoteButton"
-                        Content="Saved note…"
-                        MinWidth="100" Height="28"
-                        Margin="0,0,8,4"
-                        Click="SavedNote_Click"
-                        ToolTip="Use a saved quick note as the article idea." />
-                <Button x:Name="AddFileButton"
-                        Content="Add file…"
-                        MinWidth="90" Height="28"
-                        Margin="0,0,8,4"
-                        Click="AddFile_Click"
-                        ToolTip="Add a book, PDF, Word, or Markdown file so the blog agents can read it." />
-                <Button x:Name="AddUrlButton"
-                        Content="Add URL…"
-                        MinWidth="90" Height="28"
-                        Margin="0,0,8,4"
-                        Click="AddUrl_Click"
-                        ToolTip="Import a web page or YouTube transcript as a session source." />
-                <Button x:Name="AddTextButton"
-                        Content="Add text…"
-                        MinWidth="90" Height="28"
-                        Margin="0,0,8,4"
-                        Click="AddText_Click"
-                        ToolTip="Paste text or Markdown from another agent, or type extra context the blog agents should use." />
-                <Button x:Name="SearchMemoryButton"
-                        Content="Search memory…"
-                        MinWidth="120" Height="28"
-                        Margin="0,0,8,4"
-                        Click="SearchMemory_Click"
-                        ToolTip="Search geometric memory and add a stored note, book, or link." />
-                <Button x:Name="MemoryMapButton"
-                        Content="Memory map…"
-                        MinWidth="110" Height="28"
-                        Margin="0,0,8,4"
-                        Click="MemoryMap_Click"
-                        ToolTip="Open the memory map. Analyze can add selected nodes to this session." />
-                <Button x:Name="SearchLinksButton"
-                        Content="Search links…"
-                        MinWidth="110" Height="28"
-                        Margin="0,0,0,4"
-                        Click="SearchLinks_Click"
-                        ToolTip="Search the web or scholarly articles, add pages as sources, and keep links as further reading." />
-            </WrapPanel>
-            <TextBlock x:Name="HeaderText" FontWeight="SemiBold" TextWrapping="Wrap"
-                       VerticalAlignment="Center" />
-        </DockPanel>
-
-        <Border DockPanel.Dock="Top" BorderBrush="#DDD" BorderThickness="1" Padding="10" Margin="0,0,0,8" Background="#FAFAFA">
+        Background="#F3F4F6"
+        ShowInTaskbar="False"
+        PreviewKeyDown="Window_PreviewKeyDown"
+        Closing="Window_Closing">
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/Folio;component/Theme/FolioFluent.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </Window.Resources>
+    <DockPanel>
+        <Border DockPanel.Dock="Top" Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1" Padding="12,8">
             <Grid>
                 <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="12" />
-                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <DockPanel Grid.Column="0">
-                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4">
-                        <Button x:Name="RemoveSourceButton" DockPanel.Dock="Right" Content="Remove"
-                                Width="80" Height="24" Margin="8,0,0,0" Click="RemoveSource_Click" />
-                        <TextBlock Text="Session sources (books, files, URLs, memory, pasted text)" VerticalAlignment="Center" />
-                    </DockPanel>
-                    <CheckBox x:Name="SaveSourcesToMemoryCheck" Content="Also save added sources to memory"
-                              IsChecked="True" Margin="0,0,0,4" />
-                    <ListBox x:Name="SourceList" Height="72" SelectionMode="Extended" />
-                </DockPanel>
-                <DockPanel Grid.Column="2">
-                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4">
-                        <Button DockPanel.Dock="Right" Content="Add as source" Width="110" Height="24"
-                                Margin="8,0,0,0" Click="AddFurtherReadingSource_Click" />
-                        <Button x:Name="RemoveFurtherReadingButton" DockPanel.Dock="Right" Content="Remove"
-                                Width="80" Height="24" Margin="8,0,0,0" Click="RemoveFurtherReading_Click"
-                                ToolTip="Remove the selected further-reading links from this draft." />
-                        <Button DockPanel.Dock="Right" Content="Open" Width="60" Height="24"
-                                Margin="8,0,0,0" Click="OpenFurtherReading_Click" />
-                        <TextBlock Text="Further reading" VerticalAlignment="Center" />
-                    </DockPanel>
-                    <ListBox x:Name="FurtherReadingList" Height="96" SelectionMode="Extended"
-                             MouseDoubleClick="FurtherReadingList_MouseDoubleClick" />
-                </DockPanel>
+                <Button x:Name="SetupToggleButton" Content="Setup" Style="{StaticResource FolioQuietButton}" Click="SetupToggle_Click" Margin="0,0,12,0" />
+                <StackPanel Grid.Column="1">
+                    <TextBlock x:Name="HeaderText" Style="{StaticResource FolioHeading}" TextWrapping="Wrap" MaxHeight="48" />
+                    <TextBlock Text="Unpublished. Nothing starts until you press Start." Style="{StaticResource FolioSecondaryText}" />
+                    <TextBlock x:Name="ContextStatusText" Style="{StaticResource FolioSecondaryText}"
+                               Text="Opening this window starts nothing. The draft stays unpublished." />
+                </StackPanel>
+                <StackPanel Grid.Column="2" Orientation="Horizontal">
+                    <Button x:Name="SavedNoteButton" Content="Saved note…" Click="SavedNote_Click" Margin="0,0,8,0" />
+                    <Button x:Name="NotesButton" Content="Open as notes tab" Click="Notes_Click" IsEnabled="False" Margin="0,0,8,0" />
+                    <Button x:Name="SaveLibraryButton" Content="Save to library…" Click="SaveLibrary_Click" IsEnabled="False" Margin="0,0,8,0" />
+                    <Button Content="Close" Click="Close_Click" />
+                </StackPanel>
             </Grid>
         </Border>
 
-        <ScrollViewer DockPanel.Dock="Top" MaxHeight="360" VerticalScrollBarVisibility="Auto" Margin="0,0,0,8">
-            <StackPanel>
-                <Border BorderBrush="#DDD" BorderThickness="1" Padding="10" Margin="0,0,0,8" Background="#FAFAFA">
-                    <StackPanel>
-                        <Grid Margin="0,0,0,8">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="90" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Text="Language:" VerticalAlignment="Center" />
-                            <ComboBox x:Name="LanguageCombo" Grid.Column="1" Height="28"
-                                      SelectionChanged="LanguageCombo_SelectionChanged" />
-                        </Grid>
-                        <TextBlock Text="Blog brief: topic, reader, what the piece should not claim" Margin="0,0,0,4" TextWrapping="Wrap" />
-                        <TextBox x:Name="BriefBox" AcceptsReturn="True" TextWrapping="Wrap" Height="56"
-                                 VerticalScrollBarVisibility="Auto" Margin="0,0,0,8" />
-                        <TextBlock Text="Examples from me (optional). If empty, the draft asks you instead of inventing a life."
-                                   Margin="0,0,0,4" TextWrapping="Wrap" />
-                        <TextBox x:Name="ExamplesBox" AcceptsReturn="True" TextWrapping="Wrap" Height="56"
-                                 VerticalScrollBarVisibility="Auto" Margin="0,0,0,8" />
-                        <DockPanel Margin="0,0,0,4">
-                            <Button DockPanel.Dock="Right" Content="Reset voice" Width="100" Height="26"
-                                    Click="ResetVoice_Click" />
-                            <TextBlock Text="Voice profile" VerticalAlignment="Center" />
-                        </DockPanel>
-                        <TextBox x:Name="VoiceBox" AcceptsReturn="True" TextWrapping="Wrap" Height="110"
-                                 VerticalScrollBarVisibility="Auto" />
-                    </StackPanel>
-                </Border>
-
-                <Border BorderBrush="#DDD" BorderThickness="1" Padding="10" Background="#FAFAFA">
-                    <StackPanel>
-                        <Grid Margin="0,0,0,8">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="70" />
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="70" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Text="Writer:" VerticalAlignment="Center" />
-                            <ComboBox x:Name="PrimaryModelCombo" Grid.Column="1" Height="28" Margin="0,0,12,0"
-                                      SelectionChanged="ModelPair_Changed"
-                                      ToolTip="Model slot that writes the draft. Ask A uses this slot." />
-                            <TextBlock Grid.Column="2" Text="Checker:" VerticalAlignment="Center" />
-                            <ComboBox x:Name="PartnerModelCombo" Grid.Column="3" Height="28"
-                                      SelectionChanged="ModelPair_Changed"
-                                      ToolTip="Model slot that checks sources, introductions, and tone. Ask B uses this slot." />
-                        </Grid>
-                        <CheckBox x:Name="GuidanceCheck" Content="Include global instruction and rules"
-                                  Margin="0,0,0,4" IsChecked="True"
-                                  ToolTip="Loads Library/guidance/FOLIO.md and RULES.md. MORAL.md always stays on." />
-                        <CheckBox x:Name="MemoryCheck" Content="Include geometric memory"
-                                  Margin="0,0,0,8" IsChecked="True" />
-                        <CheckBox x:Name="WebSearchCheck" Content="Include web search (falls back to other sources)" IsChecked="True"
-                                  Margin="0,0,0,8" Checked="WebSearch_Changed" Unchecked="WebSearch_Changed" />
-                        <Grid Margin="0,0,0,8">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="70" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Text="Provider:" VerticalAlignment="Center" />
-                            <ComboBox x:Name="WebProviderCombo" Grid.Column="1" Height="28" IsEnabled="False" />
-                        </Grid>
-                        <TextBlock Text="Search queries (one per line, max 3):" Margin="0,0,0,4" />
-                        <TextBox x:Name="SearchQueriesBox" AcceptsReturn="True" TextWrapping="Wrap" Height="44"
-                                 IsEnabled="False" VerticalScrollBarVisibility="Auto" />
-                        <TextBlock x:Name="ContextStatusText" Margin="0,8,0,0" Foreground="#666" TextWrapping="Wrap"
-                                   Text="Opening this window starts nothing. The draft stays unpublished." />
-                    </StackPanel>
-                </Border>
+        <DockPanel DockPanel.Dock="Bottom">
+            <ProgressBar x:Name="RoundProgress" DockPanel.Dock="Top" Height="4" IsIndeterminate="True" Visibility="Collapsed" />
+            <TextBlock x:Name="StatusText" Margin="16,8,16,0" TextWrapping="Wrap" Style="{StaticResource FolioSecondaryText}" />
+            <TextBox x:Name="UserInput" Margin="16,8,16,0" AcceptsReturn="True" TextWrapping="Wrap"
+                     MinHeight="56" MaxHeight="120" VerticalScrollBarVisibility="Auto" IsEnabled="False" Visibility="Collapsed" />
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="16,8,16,12">
+                <Button x:Name="StopButton" Content="Stop" Click="Stop_Click" Visibility="Collapsed" Margin="0,0,8,0" />
+                <Button x:Name="StartButton" Content="Start blog draft" Style="{StaticResource FolioPrimaryButton}" Click="Start_Click" Margin="0,0,8,0" />
+                <Button x:Name="AskAButton" Content="Ask A" Click="AskA_Click" IsEnabled="False" Margin="0,0,8,0" />
+                <Button x:Name="AskBButton" Content="Ask B" Click="AskB_Click" IsEnabled="False" Margin="0,0,8,0" />
+                <Button x:Name="AskBothButton" Content="Ask both" Click="AskBoth_Click" IsEnabled="False" />
             </StackPanel>
-        </ScrollViewer>
-
-        <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
-            <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,8,0,0">
-                <Button x:Name="StartButton" Content="Start blog draft" Width="130" Height="30"
-                        Margin="0,0,8,0" Click="Start_Click" />
-                <Button x:Name="AskBothButton" Content="Ask both" Width="100" Height="30"
-                        Margin="0,0,8,0" Click="AskBoth_Click" IsEnabled="False" />
-                <Button x:Name="AskAButton" Content="Ask A" Width="80" Height="30"
-                        Margin="0,0,8,0" Click="AskA_Click" IsEnabled="False" />
-                <Button x:Name="AskBButton" Content="Ask B" Width="80" Height="30"
-                        Margin="0,0,8,0" Click="AskB_Click" IsEnabled="False" />
-                <Button x:Name="NotesButton" Content="Open as notes tab" Width="130" Height="30"
-                        Margin="0,0,8,0" Click="Notes_Click" IsEnabled="False" />
-                <Button x:Name="SaveLibraryButton" Content="Save to library…" Width="130" Height="30"
-                        Margin="0,0,8,0" Click="SaveLibrary_Click" IsEnabled="False" />
-                <Button Content="Close" Width="90" Height="30" IsCancel="True" Click="Close_Click" />
-            </StackPanel>
-
-            <TextBox x:Name="UserInput"
-                     AcceptsReturn="True"
-                     TextWrapping="Wrap"
-                     MinHeight="64"
-                     MaxHeight="120"
-                     VerticalScrollBarVisibility="Auto"
-                     IsEnabled="False" />
         </DockPanel>
 
-        <TextBlock x:Name="StatusText" DockPanel.Dock="Bottom" Margin="0,0,0,8"
-                   Foreground="#666" TextWrapping="Wrap" />
-
         <Grid>
-            <DockPanel x:Name="PasteContextPanel" Margin="0">
-                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
-                    <Button x:Name="AddPasteContextButton" DockPanel.Dock="Right" Content="Add as source"
-                            Width="110" Height="26" Margin="8,0,0,0" Click="AddPasteContext_Click"
-                            ToolTip="Add the pasted Markdown as a session source the agents can read." />
-                    <TextBlock Text="Paste Markdown or extra context. Start also adds this as a session source."
-                               VerticalAlignment="Center" TextWrapping="Wrap" Foreground="#555" />
-                </DockPanel>
-                <TextBox x:Name="PasteContextBox"
-                         AcceptsReturn="True"
-                         AcceptsTab="True"
-                         TextWrapping="Wrap"
-                         VerticalScrollBarVisibility="Auto"
-                         FontFamily="Consolas"
-                         ToolTip="Paste text or Markdown from another agent, or type extra context for this draft." />
-            </DockPanel>
-            <Border x:Name="TranscriptHost" BorderBrush="#DDD" BorderThickness="1" Background="#FAFAFA"
-                    Visibility="Collapsed">
-                <ScrollViewer x:Name="TranscriptScroll" VerticalScrollBarVisibility="Auto" Padding="10">
-                    <StackPanel x:Name="TranscriptPanel" />
-                </ScrollViewer>
-            </Border>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition x:Name="SetupColumn" Width="288" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <ScrollViewer x:Name="SetupPanel" VerticalScrollBarVisibility="Auto" Padding="12,8">
+                <StackPanel>
+                    <Expander Header="Sources" IsExpanded="True" Style="{StaticResource FolioSection}">
+                        <StackPanel>
+                            <Button x:Name="AddMenuButton" Content="Add" Click="AddMenu_Click" HorizontalAlignment="Left" Margin="0,0,0,8">
+                                <Button.ContextMenu>
+                                    <ContextMenu>
+                                        <MenuItem Header="Add file…" Click="AddFile_Click" />
+                                        <MenuItem Header="Add URL…" Click="AddUrl_Click" />
+                                        <MenuItem Header="Add text…" Click="AddText_Click" />
+                                        <MenuItem Header="Search memory…" Click="SearchMemory_Click" />
+                                        <MenuItem Header="Memory map…" Click="MemoryMap_Click" />
+                                        <MenuItem Header="Search links…" Click="SearchLinks_Click" />
+                                        <Separator />
+                                        <MenuItem Header="Library…" Click="Library_Click" />
+                                    </ContextMenu>
+                                </Button.ContextMenu>
+                            </Button>
+                            <Button x:Name="AddFileButton" Content="Add file…" Click="AddFile_Click" Visibility="Collapsed" />
+                            <Button x:Name="AddUrlButton" Content="Add URL…" Click="AddUrl_Click" Visibility="Collapsed" />
+                            <Button x:Name="AddTextButton" Content="Add text…" Click="AddText_Click" Visibility="Collapsed" />
+                            <Button x:Name="SearchMemoryButton" Content="Search memory…" Click="SearchMemory_Click" Visibility="Collapsed" />
+                            <Button x:Name="MemoryMapButton" Content="Memory map…" Click="MemoryMap_Click" Visibility="Collapsed" />
+                            <Button x:Name="SearchLinksButton" Content="Search links…" Click="SearchLinks_Click" Visibility="Collapsed" />
+                            <Button x:Name="LibraryButton" Content="Library…" Click="Library_Click" Visibility="Collapsed" />
+                            <ListBox x:Name="SourceList" Height="88" SelectionMode="Extended" SelectionChanged="SourceList_SelectionChanged" />
+                            <Button x:Name="RemoveSourceButton" Content="Remove" Click="RemoveSource_Click" Visibility="Collapsed" Margin="0,8,0,0" HorizontalAlignment="Left" />
+                            <CheckBox x:Name="SaveSourcesToMemoryCheck" Content="Also save added sources to memory" IsChecked="True" Margin="0,8,0,0" />
+                        </StackPanel>
+                    </Expander>
+                    <Expander Header="Further reading" Style="{StaticResource FolioSection}">
+                        <StackPanel>
+                            <ListBox x:Name="FurtherReadingList" Height="88" SelectionMode="Extended"
+                                     MouseDoubleClick="FurtherReadingList_MouseDoubleClick" />
+                            <WrapPanel Margin="0,8,0,0">
+                                <Button Content="Open" Click="OpenFurtherReading_Click" Margin="0,0,8,0" />
+                                <Button Content="Add as source" Click="AddFurtherReadingSource_Click" Margin="0,0,8,0" />
+                                <Button x:Name="RemoveFurtherReadingButton" Content="Remove" Click="RemoveFurtherReading_Click" />
+                            </WrapPanel>
+                        </StackPanel>
+                    </Expander>
+                    <Expander Header="Models" IsExpanded="True" Style="{StaticResource FolioSection}">
+                        <StackPanel>
+                            <DockPanel Margin="0,0,0,8">
+                                <Border Style="{StaticResource FolioBadge}" Background="{StaticResource RoleABackBrush}" DockPanel.Dock="Left">
+                                    <TextBlock Text="A" Foreground="{StaticResource RoleAInkBrush}" FontWeight="SemiBold" />
+                                </Border>
+                                <ComboBox x:Name="PrimaryModelCombo" SelectionChanged="ModelPair_Changed" />
+                            </DockPanel>
+                            <DockPanel>
+                                <Border Style="{StaticResource FolioBadge}" Background="{StaticResource RoleBBackBrush}" DockPanel.Dock="Left">
+                                    <TextBlock Text="B" Foreground="{StaticResource RoleBInkBrush}" FontWeight="SemiBold" />
+                                </Border>
+                                <ComboBox x:Name="PartnerModelCombo" SelectionChanged="ModelPair_Changed" />
+                            </DockPanel>
+                        </StackPanel>
+                    </Expander>
+                    <Expander Header="Context" Style="{StaticResource FolioSection}">
+                        <StackPanel>
+                            <CheckBox x:Name="GuidanceCheck" Content="Include global instruction and rules" IsChecked="True" />
+                            <CheckBox x:Name="MemoryCheck" Content="Include geometric memory" IsChecked="True" />
+                        </StackPanel>
+                    </Expander>
+                    <Expander Header="Web search" Style="{StaticResource FolioSection}">
+                        <StackPanel>
+                            <CheckBox x:Name="WebSearchCheck" Content="Include web search (falls back to other sources)" IsChecked="True"
+                                      Checked="WebSearch_Changed" Unchecked="WebSearch_Changed" />
+                            <ComboBox x:Name="WebProviderCombo" IsEnabled="False" Margin="0,8" />
+                            <TextBox x:Name="SearchQueriesBox" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="44" IsEnabled="False" />
+                        </StackPanel>
+                    </Expander>
+                </StackPanel>
+            </ScrollViewer>
+
+            <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto" Padding="16">
+                <StackPanel HorizontalAlignment="Stretch">
+                    <StackPanel x:Name="BeforeDraftPanel" HorizontalAlignment="Stretch">
+                        <TextBlock Text="What is it about?" Style="{StaticResource FolioHeading}" />
+                        <TextBlock Text="Topic, reader, and what the piece should not claim" Style="{StaticResource FolioSecondaryText}" Margin="0,0,0,8" />
+                        <TextBox x:Name="BriefBox" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="96" VerticalScrollBarVisibility="Auto" Margin="0,0,0,16" />
+                        <TextBlock Text="Your own examples" Style="{StaticResource FolioHeading}" />
+                        <TextBlock Text="Optional. If empty, the draft asks you instead of inventing a life." Style="{StaticResource FolioSecondaryText}" Margin="0,0,0,8" />
+                        <TextBox x:Name="ExamplesBox" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="80" VerticalScrollBarVisibility="Auto" Margin="0,0,0,16" />
+                        <Expander Header="Language and voice" Style="{StaticResource FolioSection}">
+                            <StackPanel>
+                                <ComboBox x:Name="LanguageCombo" SelectionChanged="LanguageCombo_SelectionChanged" Margin="0,0,0,8" />
+                                <Button Content="Reset voice" Click="ResetVoice_Click" HorizontalAlignment="Left" Margin="0,0,0,8" />
+                                <TextBox x:Name="VoiceBox" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="110" VerticalScrollBarVisibility="Auto" />
+                            </StackPanel>
+                        </Expander>
+                        <Expander x:Name="PasteExpander" Header="Paste extra text" Style="{StaticResource FolioSection}">
+                            <DockPanel x:Name="PasteContextPanel">
+                                <Button x:Name="AddPasteContextButton" DockPanel.Dock="Right" Content="Add as source" Click="AddPasteContext_Click" Margin="8,0,0,0" />
+                                <TextBox x:Name="PasteContextBox" AcceptsReturn="True" AcceptsTab="True" TextWrapping="Wrap"
+                                         MinHeight="80" VerticalScrollBarVisibility="Auto" FontFamily="Consolas"
+                                         TextChanged="PasteContextBox_TextChanged" />
+                            </DockPanel>
+                        </Expander>
+                    </StackPanel>
+                    <Border x:Name="TranscriptHost" Style="{StaticResource FolioPanel}" Visibility="Collapsed" MaxWidth="760" HorizontalAlignment="Left">
+                        <ScrollViewer x:Name="TranscriptScroll" VerticalScrollBarVisibility="Auto">
+                            <StackPanel x:Name="TranscriptPanel" />
+                        </ScrollViewer>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
         </Grid>
     </DockPanel>
 </Window>
