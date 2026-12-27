@@ -2,25 +2,47 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Settings"
-        Height="720"
-        Width="820"
+        Height="700"
+        Width="960"
         MinHeight="520"
-        MinWidth="640"
+        MinWidth="720"
         WindowStartupLocation="CenterOwner"
         ResizeMode="CanResize"
+        Background="#F3F4F6"
         ShowInTaskbar="False">
-    <DockPanel Margin="12">
-        <DockPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
-            <TextBlock x:Name="StatusText" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="#444" />
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" DockPanel.Dock="Right">
-                <Button x:Name="SaveButton" Content="Save" Width="100" Height="30" Margin="0,0,8,0"
-                        IsDefault="True" Click="Save_Click" />
-                <Button x:Name="CancelButton" Content="Cancel" Width="100" Height="30"
-                        IsCancel="True" Click="Cancel_Click" />
-            </StackPanel>
-        </DockPanel>
+    <DockPanel>
+        <Border DockPanel.Dock="Bottom" Background="#FFFFFF" BorderBrush="#E3E5E8" BorderThickness="0,1,0,0" Padding="16,10">
+            <DockPanel>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" DockPanel.Dock="Right">
+                    <Button x:Name="SaveButton" Content="Save" MinWidth="100" Margin="0,0,8,0"
+                            Background="#0F766E" Foreground="White"
+                            IsDefault="True" Click="Save_Click" />
+                    <Button x:Name="CancelButton" Content="Cancel" MinWidth="100"
+                            IsCancel="True" Click="Cancel_Click" />
+                </StackPanel>
+                <TextBlock x:Name="StatusText" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="#5C6675" />
+            </DockPanel>
+        </Border>
 
-        <TabControl x:Name="SettingsTabs">
+        <Grid Margin="12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="200" />
+                <ColumnDefinition Width="12" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <ListBox x:Name="SectionList" SelectionChanged="SectionList_SelectionChanged">
+                <ListBoxItem Content="Connections" />
+                <ListBoxItem Content="Models" />
+                <ListBoxItem Content="Answers" />
+                <ListBoxItem Content="Limits" />
+                <ListBoxItem Content="Library and search" />
+            </ListBox>
+        <TabControl x:Name="SettingsTabs" Grid.Column="2" SelectionChanged="SettingsTabs_SelectionChanged">
+            <TabControl.Template>
+                <ControlTemplate TargetType="TabControl">
+                    <ContentPresenter ContentSource="SelectedContent" />
+                </ControlTemplate>
+            </TabControl.Template>
             <TabItem x:Name="ConnectionsTab" Header="Connections">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="8">
                     <StackPanel>
@@ -30,40 +52,40 @@
                                  SelectionChanged="ConnectionList_SelectionChanged" />
                         <TextBlock x:Name="ConnectionStatusText" TextWrapping="Wrap" Margin="0,0,0,8" />
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
-                            <Button Content="Add" Width="80" Height="28" Margin="0,0,8,0" Click="AddConnection_Click" />
-                            <Button Content="Remove" Width="80" Height="28" Margin="0,0,8,0" Click="RemoveConnection_Click" />
-                            <Button x:Name="TestButton" Content="Test" Width="80" Height="28" Click="Test_Click" />
+                            <Button Content="Add" Width="80" MinHeight="28" Margin="0,0,8,0" Click="AddConnection_Click" />
+                            <Button Content="Remove" Width="80" MinHeight="28" Margin="0,0,8,0" Click="RemoveConnection_Click" />
+                            <Button x:Name="TestButton" Content="Test" Width="80" MinHeight="28" Click="Test_Click" />
                         </StackPanel>
 
                         <TextBlock Text="Name" Margin="0,0,0,4" />
-                        <TextBox x:Name="ConnectionNameBox" Height="28" Margin="0,0,0,8" LostFocus="ConnectionField_Changed" />
+                        <TextBox x:Name="ConnectionNameBox" MinHeight="28" Margin="0,0,0,8" LostFocus="ConnectionField_Changed" />
 
                         <TextBlock Text="Kind" Margin="0,0,0,4" />
-                        <ComboBox x:Name="ConnectionKindCombo" Height="28" Margin="0,0,0,8"
+                        <ComboBox x:Name="ConnectionKindCombo" MinHeight="28" Margin="0,0,0,8"
                                   SelectionChanged="ConnectionKind_SelectionChanged" />
 
                         <TextBlock Text="Address" Margin="0,0,0,4" />
-                        <TextBox x:Name="ConnectionAddressBox" Height="28" Margin="0,0,0,4" LostFocus="ConnectionField_Changed" />
+                        <TextBox x:Name="ConnectionAddressBox" MinHeight="28" Margin="0,0,0,4" LostFocus="ConnectionField_Changed" />
                         <TextBlock Text="Where the text goes. Use https, except on this computer."
                                    TextWrapping="Wrap" Foreground="#555" Margin="0,0,0,8" />
 
                         <TextBlock Text="Key" Margin="0,0,0,4" />
                         <TextBlock x:Name="ConnectionKeyStatus" TextWrapping="Wrap" Margin="0,0,0,4" />
-                        <PasswordBox x:Name="ConnectionKeyBox" Height="28" Margin="0,0,0,4" />
+                        <PasswordBox x:Name="ConnectionKeyBox" MinHeight="28" Margin="0,0,0,4" />
                         <TextBlock Text="A saved key is never shown. An empty box leaves it unchanged. Replace types a new key. Remove deletes it."
                                    TextWrapping="Wrap" Foreground="#555" Margin="0,0,0,6" />
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
-                            <Button Content="Replace" Width="80" Height="28" Margin="0,0,8,0" Click="ReplaceConnectionKey_Click" />
-                            <Button Content="Remove key" Width="100" Height="28" Click="RemoveConnectionKey_Click" />
+                            <Button Content="Replace" Width="80" MinHeight="28" Margin="0,0,8,0" Click="ReplaceConnectionKey_Click" />
+                            <Button Content="Remove key" Width="100" MinHeight="28" Click="RemoveConnectionKey_Click" />
                         </StackPanel>
 
                         <TextBlock Text="Environment variable (optional)" Margin="0,0,0,4" />
-                        <TextBox x:Name="ConnectionEnvBox" Height="28" Margin="0,0,0,4" LostFocus="ConnectionField_Changed" />
+                        <TextBox x:Name="ConnectionEnvBox" MinHeight="28" Margin="0,0,0,4" LostFocus="ConnectionField_Changed" />
                         <TextBlock Text="If set, Folio reads the key from that variable. A custom connection never uses OPENAI_API_KEY unless you name it."
                                    TextWrapping="Wrap" Foreground="#555" Margin="0,0,0,8" />
 
                         <TextBlock Text="Key header" Margin="0,0,0,4" />
-                        <ComboBox x:Name="ConnectionHeaderCombo" Height="28" Margin="0,0,0,8"
+                        <ComboBox x:Name="ConnectionHeaderCombo" MinHeight="28" Margin="0,0,0,8"
                                   SelectionChanged="ConnectionHeader_SelectionChanged" />
                     </StackPanel>
                 </ScrollViewer>
@@ -80,7 +102,7 @@
                         <TextBlock Text="Who answers. Larger models usually reason better, and are slower or cost more."
                                    TextWrapping="Wrap" Foreground="#555" Margin="0,0,0,6" />
                         <TextBlock Text="Connection" />
-                        <ComboBox x:Name="ModelAConnectionCombo" Height="28" Margin="0,0,0,6"
+                        <ComboBox x:Name="ModelAConnectionCombo" MinHeight="28" Margin="0,0,0,6"
                                   SelectionChanged="ModelAConnection_SelectionChanged" />
                         <TextBlock Text="Model" />
                         <Grid Margin="0,0,0,6">
@@ -88,21 +110,21 @@
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <ComboBox x:Name="ModelACombo" Height="28" IsEditable="True" IsTextSearchEnabled="True" StaysOpenOnEdit="True" />
-                            <Button Grid.Column="1" Content="Refresh" Width="80" Height="28" Margin="8,0,0,0"
+                            <ComboBox x:Name="ModelACombo" MinHeight="28" IsEditable="True" IsTextSearchEnabled="True" StaysOpenOnEdit="True" />
+                            <Button Grid.Column="1" Content="Refresh" Width="80" MinHeight="28" Margin="8,0,0,0"
                                     Click="RefreshModelA_Click" />
                         </Grid>
                         <TextBlock Text="How long the model thinks first. Higher is slower and uses more output tokens."
                                    TextWrapping="Wrap" Foreground="#555" />
-                        <ComboBox x:Name="ModelAEffortCombo" Height="28" Margin="0,0,0,4"
+                        <ComboBox x:Name="ModelAEffortCombo" MinHeight="28" Margin="0,0,0,4"
                                   SelectionChanged="SlotOption_Changed" />
                         <TextBlock x:Name="ModelAEffortReason" TextWrapping="Wrap" Foreground="#555" Margin="0,0,0,6" />
                         <TextBlock Text="Output size" />
-                        <TextBox x:Name="ModelAOutputBox" Height="28" Margin="0,0,0,6" LostFocus="SlotOption_Changed" />
+                        <TextBox x:Name="ModelAOutputBox" MinHeight="28" Margin="0,0,0,6" LostFocus="SlotOption_Changed" />
                         <StackPanel x:Name="ModelAContextPanel">
                             <TextBlock Text="How much text a local model can hold. Higher needs more graphics memory and can be slower."
                                        TextWrapping="Wrap" Foreground="#555" />
-                            <TextBox x:Name="ModelAContextBox" Height="28" Margin="0,0,0,6" LostFocus="SlotOption_Changed" />
+                            <TextBox x:Name="ModelAContextBox" MinHeight="28" Margin="0,0,0,6" LostFocus="SlotOption_Changed" />
                         </StackPanel>
                         <TextBlock x:Name="UsedForA" TextWrapping="Wrap" Margin="0,0,0,12" />
 
@@ -110,7 +132,7 @@
                         <TextBlock Text="Who answers. Larger models usually reason better, and are slower or cost more."
                                    TextWrapping="Wrap" Foreground="#555" Margin="0,0,0,6" />
                         <TextBlock Text="Connection" />
-                        <ComboBox x:Name="ModelBConnectionCombo" Height="28" Margin="0,0,0,6"
+                        <ComboBox x:Name="ModelBConnectionCombo" MinHeight="28" Margin="0,0,0,6"
                                   SelectionChanged="ModelBConnection_SelectionChanged" />
                         <TextBlock Text="Model" />
                         <Grid Margin="0,0,0,6">
@@ -118,21 +140,21 @@
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <ComboBox x:Name="ModelBCombo" Height="28" IsEditable="True" IsTextSearchEnabled="True" StaysOpenOnEdit="True" />
-                            <Button Grid.Column="1" Content="Refresh" Width="80" Height="28" Margin="8,0,0,0"
+                            <ComboBox x:Name="ModelBCombo" MinHeight="28" IsEditable="True" IsTextSearchEnabled="True" StaysOpenOnEdit="True" />
+                            <Button Grid.Column="1" Content="Refresh" Width="80" MinHeight="28" Margin="8,0,0,0"
                                     Click="RefreshModelB_Click" />
                         </Grid>
                         <TextBlock Text="How long the model thinks first. Higher is slower and uses more output tokens."
                                    TextWrapping="Wrap" Foreground="#555" />
-                        <ComboBox x:Name="ModelBEffortCombo" Height="28" Margin="0,0,0,4"
+                        <ComboBox x:Name="ModelBEffortCombo" MinHeight="28" Margin="0,0,0,4"
                                   SelectionChanged="SlotOption_Changed" />
                         <TextBlock x:Name="ModelBEffortReason" TextWrapping="Wrap" Foreground="#555" Margin="0,0,0,6" />
                         <TextBlock Text="Output size" />
-                        <TextBox x:Name="ModelBOutputBox" Height="28" Margin="0,0,0,6" LostFocus="SlotOption_Changed" />
+                        <TextBox x:Name="ModelBOutputBox" MinHeight="28" Margin="0,0,0,6" LostFocus="SlotOption_Changed" />
                         <StackPanel x:Name="ModelBContextPanel">
                             <TextBlock Text="How much text a local model can hold. Higher needs more graphics memory and can be slower."
                                        TextWrapping="Wrap" Foreground="#555" />
-                            <TextBox x:Name="ModelBContextBox" Height="28" Margin="0,0,0,6" LostFocus="SlotOption_Changed" />
+                            <TextBox x:Name="ModelBContextBox" MinHeight="28" Margin="0,0,0,6" LostFocus="SlotOption_Changed" />
                         </StackPanel>
                         <TextBlock x:Name="UsedForB" TextWrapping="Wrap" Margin="0,0,0,12" />
 
@@ -141,7 +163,7 @@
                             <TextBlock Text="Who answers. Larger models usually reason better, and are slower or cost more."
                                        TextWrapping="Wrap" Foreground="#555" Margin="0,0,0,6" />
                             <TextBlock Text="Connection" />
-                            <ComboBox x:Name="ModelCConnectionCombo" Height="28" Margin="0,0,0,6"
+                            <ComboBox x:Name="ModelCConnectionCombo" MinHeight="28" Margin="0,0,0,6"
                                       SelectionChanged="ModelCConnection_SelectionChanged" />
                             <TextBlock Text="Model" />
                             <Grid Margin="0,0,0,6">
@@ -149,21 +171,21 @@
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <ComboBox x:Name="ModelCCombo" Height="28" IsEditable="True" IsTextSearchEnabled="True" StaysOpenOnEdit="True" />
-                                <Button x:Name="RefreshModelCButton" Grid.Column="1" Content="Refresh" Width="80" Height="28" Margin="8,0,0,0"
+                                <ComboBox x:Name="ModelCCombo" MinHeight="28" IsEditable="True" IsTextSearchEnabled="True" StaysOpenOnEdit="True" />
+                                <Button x:Name="RefreshModelCButton" Grid.Column="1" Content="Refresh" Width="80" MinHeight="28" Margin="8,0,0,0"
                                         Click="RefreshModelC_Click" />
                             </Grid>
                             <TextBlock Text="How long the model thinks first. Higher is slower and uses more output tokens."
                                        TextWrapping="Wrap" Foreground="#555" />
-                            <ComboBox x:Name="ModelCEffortCombo" Height="28" Margin="0,0,0,4"
+                            <ComboBox x:Name="ModelCEffortCombo" MinHeight="28" Margin="0,0,0,4"
                                       SelectionChanged="SlotOption_Changed" />
                             <TextBlock x:Name="ModelCEffortReason" TextWrapping="Wrap" Foreground="#555" Margin="0,0,0,6" />
                             <TextBlock Text="Output size" />
-                            <TextBox x:Name="ModelCOutputBox" Height="28" Margin="0,0,0,6" LostFocus="SlotOption_Changed" />
+                            <TextBox x:Name="ModelCOutputBox" MinHeight="28" Margin="0,0,0,6" LostFocus="SlotOption_Changed" />
                             <StackPanel x:Name="ModelCContextPanel">
                                 <TextBlock Text="How much text a local model can hold. Higher needs more graphics memory and can be slower."
                                            TextWrapping="Wrap" Foreground="#555" />
-                                <TextBox x:Name="ModelCContextBox" Height="28" Margin="0,0,0,6" LostFocus="SlotOption_Changed" />
+                                <TextBox x:Name="ModelCContextBox" MinHeight="28" Margin="0,0,0,6" LostFocus="SlotOption_Changed" />
                             </StackPanel>
                             <TextBlock x:Name="UsedForC" TextWrapping="Wrap" Margin="0,0,0,12" />
                         </StackPanel>
@@ -182,45 +204,45 @@
                         <TextBlock Text="Check and critique" FontWeight="SemiBold" />
                         <TextBlock Text="Partner in Research, Blog, and Summarize; Red-team. Lower is steadier; higher varies more."
                                    TextWrapping="Wrap" Foreground="#555" />
-                        <ComboBox x:Name="CheckTemperatureCombo" Height="28" Margin="0,0,0,4" SelectionChanged="AnswerOption_Changed" />
-                        <TextBox x:Name="CheckCustomBox" Height="28" Margin="0,0,0,8" LostFocus="AnswerOption_Changed" />
+                        <ComboBox x:Name="CheckTemperatureCombo" MinHeight="28" Margin="0,0,0,4" SelectionChanged="AnswerOption_Changed" />
+                        <TextBox x:Name="CheckCustomBox" MinHeight="28" Margin="0,0,0,8" LostFocus="AnswerOption_Changed" />
 
                         <TextBlock Text="Summarize and combine" FontWeight="SemiBold" />
                         <TextBlock Text="Summarize, Combine AI, skill generation. Lower stays closer to the source."
                                    TextWrapping="Wrap" Foreground="#555" />
-                        <ComboBox x:Name="SummarizeTemperatureCombo" Height="28" Margin="0,0,0,4" SelectionChanged="AnswerOption_Changed" />
-                        <TextBox x:Name="SummarizeCustomBox" Height="28" Margin="0,0,0,8" LostFocus="AnswerOption_Changed" />
+                        <ComboBox x:Name="SummarizeTemperatureCombo" MinHeight="28" Margin="0,0,0,4" SelectionChanged="AnswerOption_Changed" />
+                        <TextBox x:Name="SummarizeCustomBox" MinHeight="28" Margin="0,0,0,8" LostFocus="AnswerOption_Changed" />
 
                         <TextBlock Text="Research" FontWeight="SemiBold" />
                         <TextBlock Text="Primary in Research and related modes. Lower is more predictable."
                                    TextWrapping="Wrap" Foreground="#555" />
-                        <ComboBox x:Name="ResearchTemperatureCombo" Height="28" Margin="0,0,0,4" SelectionChanged="AnswerOption_Changed" />
-                        <TextBox x:Name="ResearchCustomBox" Height="28" Margin="0,0,0,8" LostFocus="AnswerOption_Changed" />
+                        <ComboBox x:Name="ResearchTemperatureCombo" MinHeight="28" Margin="0,0,0,4" SelectionChanged="AnswerOption_Changed" />
+                        <TextBox x:Name="ResearchCustomBox" MinHeight="28" Margin="0,0,0,8" LostFocus="AnswerOption_Changed" />
 
                         <TextBlock Text="Ideas" FontWeight="SemiBold" />
                         <TextBlock Text="Hypothesis sheet, Cross-project transfer, Synthesis draft. Higher is more surprising."
                                    TextWrapping="Wrap" Foreground="#555" />
-                        <ComboBox x:Name="IdeasTemperatureCombo" Height="28" Margin="0,0,0,4" SelectionChanged="AnswerOption_Changed" />
-                        <TextBox x:Name="IdeasCustomBox" Height="28" Margin="0,0,0,8" LostFocus="AnswerOption_Changed" />
+                        <ComboBox x:Name="IdeasTemperatureCombo" MinHeight="28" Margin="0,0,0,4" SelectionChanged="AnswerOption_Changed" />
+                        <TextBox x:Name="IdeasCustomBox" MinHeight="28" Margin="0,0,0,8" LostFocus="AnswerOption_Changed" />
 
                         <TextBlock Text="Write" FontWeight="SemiBold" />
                         <TextBlock Text="Blog draft, Rewrite a selection. Lower is plainer; higher drifts further."
                                    TextWrapping="Wrap" Foreground="#555" />
-                        <ComboBox x:Name="WriteTemperatureCombo" Height="28" Margin="0,0,0,4" SelectionChanged="AnswerOption_Changed" />
-                        <TextBox x:Name="WriteCustomBox" Height="28" Margin="0,0,0,8" LostFocus="AnswerOption_Changed" />
+                        <ComboBox x:Name="WriteTemperatureCombo" MinHeight="28" Margin="0,0,0,4" SelectionChanged="AnswerOption_Changed" />
+                        <TextBox x:Name="WriteCustomBox" MinHeight="28" Margin="0,0,0,8" LostFocus="AnswerOption_Changed" />
 
                         <TextBlock Text="Discuss" FontWeight="SemiBold" />
                         <TextBlock Text="Discuss. Lower is shorter and more consistent."
                                    TextWrapping="Wrap" Foreground="#555" />
-                        <ComboBox x:Name="DiscussTemperatureCombo" Height="28" Margin="0,0,0,4" SelectionChanged="AnswerOption_Changed" />
-                        <TextBox x:Name="DiscussCustomBox" Height="28" Margin="0,0,0,10" LostFocus="AnswerOption_Changed" />
+                        <ComboBox x:Name="DiscussTemperatureCombo" MinHeight="28" Margin="0,0,0,4" SelectionChanged="AnswerOption_Changed" />
+                        <TextBox x:Name="DiscussCustomBox" MinHeight="28" Margin="0,0,0,10" LostFocus="AnswerOption_Changed" />
 
                         <TextBlock Text="What will be sent" FontWeight="SemiBold" Margin="0,4,0,4" />
                         <TextBlock Text="Pick an activity. The preview uses the same rules as the real request."
                                    TextWrapping="Wrap" Foreground="#555" Margin="0,0,0,6" />
-                        <ComboBox x:Name="PreviewActivityCombo" Height="28" Margin="0,0,0,6"
+                        <ComboBox x:Name="PreviewActivityCombo" MinHeight="28" Margin="0,0,0,6"
                                   SelectionChanged="AnswerOption_Changed" />
-                        <ComboBox x:Name="PreviewSlotCombo" Height="28" Margin="0,0,0,6"
+                        <ComboBox x:Name="PreviewSlotCombo" MinHeight="28" Margin="0,0,0,6"
                                   SelectionChanged="AnswerOption_Changed" />
                         <TextBlock x:Name="PreviewText" TextWrapping="Wrap" />
                         <TextBlock x:Name="TemperatureSupportText" TextWrapping="Wrap" Margin="0,8,0,0" />
@@ -233,17 +255,17 @@
                     <StackPanel>
                         <TextBlock Text="The longest text Folio sends at once. Summarize splits longer documents."
                                    TextWrapping="Wrap" Margin="0,0,0,4" />
-                        <TextBox x:Name="MaxInputBox" Height="28" Margin="0,0,0,10" />
+                        <TextBox x:Name="MaxInputBox" MinHeight="28" Margin="0,0,0,10" />
 
                         <TextBlock Text="The longest answer per call. Too low cuts text off; thinking counts too."
                                    TextWrapping="Wrap" Margin="0,0,0,4" />
-                        <TextBox x:Name="MaxOutputBox" Height="28" Margin="0,0,0,6" TextChanged="LimitsOrModels_Changed" />
+                        <TextBox x:Name="MaxOutputBox" MinHeight="28" Margin="0,0,0,6" TextChanged="LimitsOrModels_Changed" />
                         <TextBlock x:Name="OutputTokenCompatWarning" TextWrapping="Wrap" Foreground="#A15C00"
                                    Visibility="Collapsed" Margin="0,0,0,10" />
 
                         <TextBlock Text="How often Folio asks for the rest when an answer is cut off. Each one is an extra call."
                                    TextWrapping="Wrap" Margin="0,0,0,4" />
-                        <TextBox x:Name="ContinuationsBox" Height="28" Margin="0,0,0,10" />
+                        <TextBox x:Name="ContinuationsBox" MinHeight="28" Margin="0,0,0,10" />
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>
@@ -259,27 +281,27 @@
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <TextBox x:Name="LibraryRootBox" Height="28" VerticalContentAlignment="Center" />
-                            <Button Grid.Column="1" Content="Browse…" Width="80" Height="28" Margin="8,0,0,0"
+                            <TextBox x:Name="LibraryRootBox" MinHeight="28" VerticalContentAlignment="Center" />
+                            <Button Grid.Column="1" Content="Browse…" Width="80" MinHeight="28" Margin="8,0,0,0"
                                     Click="BrowseLibrary_Click" />
-                            <Button Grid.Column="2" Content="Default" Width="70" Height="28" Margin="8,0,0,0"
+                            <Button Grid.Column="2" Content="Default" Width="70" MinHeight="28" Margin="8,0,0,0"
                                     Click="ResetLibrary_Click" />
                         </Grid>
 
                         <TextBlock Text="Tavily key" Margin="0,0,0,4" />
                         <TextBlock x:Name="TavilyKeyStatus" Margin="0,0,0,4" />
-                        <PasswordBox x:Name="TavilyKeyBox" Height="28" Margin="0,0,0,4" />
+                        <PasswordBox x:Name="TavilyKeyBox" MinHeight="28" Margin="0,0,0,4" />
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
-                            <Button Content="Replace" Width="80" Height="28" Margin="0,0,8,0" Click="ReplaceTavilyKey_Click" />
-                            <Button Content="Remove" Width="80" Height="28" Click="RemoveTavilyKey_Click" />
+                            <Button Content="Replace" Width="80" MinHeight="28" Margin="0,0,8,0" Click="ReplaceTavilyKey_Click" />
+                            <Button Content="Remove" Width="80" MinHeight="28" Click="RemoveTavilyKey_Click" />
                         </StackPanel>
 
                         <TextBlock Text="Brave key" Margin="0,0,0,4" />
                         <TextBlock x:Name="BraveKeyStatus" Margin="0,0,0,4" />
-                        <PasswordBox x:Name="BraveKeyBox" Height="28" Margin="0,0,0,4" />
+                        <PasswordBox x:Name="BraveKeyBox" MinHeight="28" Margin="0,0,0,4" />
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
-                            <Button Content="Replace" Width="80" Height="28" Margin="0,0,8,0" Click="ReplaceBraveKey_Click" />
-                            <Button Content="Remove" Width="80" Height="28" Click="RemoveBraveKey_Click" />
+                            <Button Content="Replace" Width="80" MinHeight="28" Margin="0,0,8,0" Click="ReplaceBraveKey_Click" />
+                            <Button Content="Remove" Width="80" MinHeight="28" Click="RemoveBraveKey_Click" />
                         </StackPanel>
                         <TextBlock Text="A saved search key is never shown. An empty box leaves it unchanged."
                                    TextWrapping="Wrap" Foreground="#555" />
@@ -287,5 +309,6 @@
                 </ScrollViewer>
             </TabItem>
         </TabControl>
+        </Grid>
     </DockPanel>
 </Window>

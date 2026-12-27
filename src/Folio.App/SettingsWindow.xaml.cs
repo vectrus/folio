@@ -2,11 +2,13 @@ using System.Windows;
 using System.Windows.Controls;
 using Microsoft.Win32;
 using Folio.App.Ai;
+using Folio.App.Theme;
 
 namespace Folio.App;
 
 public partial class SettingsWindow : Window
 {
+    private bool _syncingSections;
     private readonly AppSettings _settings;
     private bool _suppressEvents;
     private bool _removeConnectionKey;
@@ -22,6 +24,11 @@ public partial class SettingsWindow : Window
     public SettingsWindow()
     {
         InitializeComponent();
+        if (Application.Current is not null)
+        {
+            FolioTheme.Apply(this);
+        }
+
         _settings = AppSettings.Load();
         _settings.EnsureConnections();
 
@@ -33,6 +40,7 @@ public partial class SettingsWindow : Window
         FillPreviewCombos();
         BindFromSettings();
         _suppressEvents = false;
+        SectionList.SelectedIndex = 0;
         RefreshExplanations();
 
         if (!string.IsNullOrWhiteSpace(AppSettings.LastLoadWarning))
@@ -64,12 +72,37 @@ public partial class SettingsWindow : Window
             if (string.Equals(tab.Header?.ToString(), header, StringComparison.Ordinal))
             {
                 SettingsTabs.SelectedItem = tab;
+                SectionList.SelectedIndex = SettingsTabs.SelectedIndex;
                 return;
             }
         }
     }
 
     internal string PreviewTextForTests => PreviewText.Text ?? string.Empty;
+
+    private void SectionList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_syncingSections || SectionList is null || SectionList.SelectedIndex < 0)
+        {
+            return;
+        }
+
+        _syncingSections = true;
+        SettingsTabs.SelectedIndex = SectionList.SelectedIndex;
+        _syncingSections = false;
+    }
+
+    private void SettingsTabs_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_syncingSections || !ReferenceEquals(e.Source, SettingsTabs))
+        {
+            return;
+        }
+
+        _syncingSections = true;
+        SectionList.SelectedIndex = SettingsTabs.SelectedIndex;
+        _syncingSections = false;
+    }
 
     internal string UsedForAForTests => UsedForA.Text ?? string.Empty;
 

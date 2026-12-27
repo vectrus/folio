@@ -2,43 +2,39 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Library"
-        Height="600"
-        Width="900"
+        Height="680"
+        Width="1040"
         WindowStartupLocation="CenterOwner"
         MinHeight="420"
         MinWidth="720"
-        ShowInTaskbar="False">
-    <DockPanel Margin="12">
-        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
-            <TextBlock x:Name="RootText" DockPanel.Dock="Top" Foreground="#666" TextWrapping="Wrap" Margin="0,0,0,8" />
-            <WrapPanel>
-                <Button Content="New project" MinWidth="100" Height="32" Margin="0,0,8,8" Click="NewProject_Click" />
-                <Button Content="Rename" MinWidth="80" Height="32" Margin="0,0,8,8" Click="RenameProject_Click" />
-                <Button Content="Link folder…" MinWidth="108" Height="32" Margin="0,0,8,8" Click="LinkFolder_Click"
-                        ToolTip="Link this project to a working folder (e.g. under Documents)" />
-                <Button Content="Open folder" MinWidth="100" Height="32" Margin="0,0,8,8" Click="OpenFolder_Click" />
-                <Button Content="Delete project" MinWidth="118" Height="32" Margin="0,0,8,8" Click="DeleteProject_Click" />
-                <Button Content="Add file…" MinWidth="90" Height="32" Margin="0,0,8,8" Click="AddFile_Click" />
-                <Button Content="Open item" MinWidth="96" Height="32" Margin="0,0,8,8" Click="OpenItem_Click" />
-                <Button Content="Remove item" MinWidth="108" Height="32" Margin="0,0,8,8" Click="RemoveItem_Click" />
-                <Button Content="Continue research" MinWidth="140" Height="32" Margin="0,0,8,8" Click="ContinueResearch_Click"
-                        Style="{StaticResource FolioPrimaryButton}" />
-                <Button Content="Discuss" MinWidth="90" Height="32" Margin="0,0,8,8" Click="Discuss_Click"
-                        ToolTip="Discuss the selected library item with Model A or Model B." />
-                <Button Content="Red-team" MinWidth="90" Height="32" Margin="0,0,8,8" Click="RedTeam_Click"
-                        Background="{StaticResource DangerSoftBrush}" />
-                <Button Content="Memory…" MinWidth="90" Height="32" Margin="0,0,8,8" Click="Memory_Click"
-                        ToolTip="Open the common geometric memory across projects." />
-                <Button Content="Guidance…" MinWidth="100" Height="32" Margin="0,0,8,8" Click="Guidance_Click"
-                        ToolTip="Edit the global instruction, rules, and moral." />
-            </WrapPanel>
-        </DockPanel>
+        Background="#F3F4F6"
+        ShowInTaskbar="False"
+        SizeChanged="Window_SizeChanged"
+        PreviewKeyDown="Window_PreviewKeyDown">
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVis" />
+    </Window.Resources>
+    <DockPanel>
+        <Border DockPanel.Dock="Top" Background="#FFFFFF" BorderBrush="#E3E5E8" BorderThickness="0,0,0,1" Padding="16,10">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                    <Button Content="Memory…" Click="Memory_Click" Margin="0,0,8,0"
+                            ToolTip="Open the common geometric memory across projects." />
+                    <Button Content="Guidance…" Click="Guidance_Click" Margin="0,0,8,0"
+                            ToolTip="Edit the global instruction, rules, and moral." />
+                    <Button Content="Close" Click="Close_Click" />
+                </StackPanel>
+                <StackPanel>
+                    <TextBlock x:Name="HeadingText" Text="Library" FontSize="16" FontWeight="SemiBold" Foreground="#1A2332" />
+                    <TextBlock x:Name="RootText" Foreground="#5C6675" TextWrapping="Wrap" FontSize="12" />
+                </StackPanel>
+            </DockPanel>
+        </Border>
 
-        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
-            <Button Content="Close" Width="100" Height="30" IsCancel="True" Click="Close_Click" />
-        </StackPanel>
+        <TextBlock DockPanel.Dock="Bottom" Margin="16,8" Foreground="#5C6675" TextWrapping="Wrap"
+                   Text="Removed items go to the trash. You can restore them from Memory." />
 
-        <Grid>
+        <Grid Margin="12">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="260" />
                 <ColumnDefinition Width="12" />
@@ -46,19 +42,85 @@
             </Grid.ColumnDefinitions>
 
             <DockPanel Grid.Column="0">
-                <TextBlock DockPanel.Dock="Top" Text="Projects" FontWeight="SemiBold" Margin="0,0,0,6" />
-                <TextBlock x:Name="WorkspaceText" DockPanel.Dock="Bottom" Foreground="#666"
-                           TextWrapping="Wrap" Margin="0,8,0,0" FontSize="11" />
-                <ListBox x:Name="ProjectList" DisplayMemberPath="Name"
-                         SelectionChanged="ProjectList_SelectionChanged" />
+                <Button Content="New project" Click="NewProject_Click" Margin="0,0,0,8" HorizontalAlignment="Stretch" />
+                <TextBlock x:Name="WorkspaceText" DockPanel.Dock="Bottom" Foreground="#5C6675"
+                           TextWrapping="Wrap" Margin="0,8,0,0" FontSize="12" />
+                <ListBox x:Name="ProjectList" SelectionChanged="ProjectList_SelectionChanged">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <StackPanel Margin="0,4">
+                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                <TextBlock Foreground="#5C6675" FontSize="12">
+                                    <Run Text="{Binding Items.Count, Mode=OneWay}" />
+                                    <Run Text=" items" />
+                                </TextBlock>
+                            </StackPanel>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
             </DockPanel>
 
             <DockPanel Grid.Column="2">
-                <TextBlock DockPanel.Dock="Top" Text="Items" FontWeight="SemiBold" Margin="0,0,0,6" />
-                <TextBlock DockPanel.Dock="Top" Foreground="#666" FontSize="11" Margin="0,0,0,6"
-                           Text="agent.json tracks provenance. Continue research / Red-team use focus items first (token-efficient)." />
-                <ListBox x:Name="ItemList" DisplayMemberPath="DisplayLabel"
-                         MouseDoubleClick="ItemList_MouseDoubleClick" />
+                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                    <Button x:Name="ProjectMoreButton" Content="More" DockPanel.Dock="Right" Click="ProjectMore_Click" Margin="8,0,0,0">
+                        <Button.ContextMenu>
+                            <ContextMenu>
+                                <MenuItem Header="Rename" Click="RenameProject_Click" />
+                                <MenuItem Header="Link folder…" Click="LinkFolder_Click" />
+                                <MenuItem Header="Open folder" Click="OpenFolder_Click" />
+                                <Separator />
+                                <MenuItem Header="Delete project…" Click="DeleteProject_Click" Foreground="#9B1C1C" />
+                            </ContextMenu>
+                        </Button.ContextMenu>
+                    </Button>
+                    <Button Content="Continue research" DockPanel.Dock="Right" Click="ContinueResearch_Click" Margin="8,0,0,0"
+                            Background="#0F766E" Foreground="White"
+                            ToolTip="Continue research with this project's focus items first." />
+                    <Button Content="Red-team" DockPanel.Dock="Right" Click="RedTeam_Click" Margin="8,0,0,0"
+                            ToolTip="Start a red-team round with this project's focus items first." />
+                    <Button Content="Add file…" DockPanel.Dock="Right" Click="AddFile_Click" Margin="8,0,0,0" />
+                    <StackPanel>
+                        <TextBlock x:Name="ProjectTitleText" Text="Items" FontSize="16" FontWeight="SemiBold" Foreground="#1A2332" />
+                        <TextBlock Text="Open an item, discuss it, or remove it. Delete asks first." Foreground="#5C6675" FontSize="12" />
+                    </StackPanel>
+                </DockPanel>
+
+                <Grid>
+                <Border x:Name="EmptyProjectPanel" Visibility="Collapsed" Background="#FFFFFF" BorderBrush="#E3E5E8" BorderThickness="1" CornerRadius="8" Padding="24">
+                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="420">
+                        <TextBlock x:Name="EmptyProjectText" Text="This project has no items yet" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,8" TextWrapping="Wrap" />
+                        <TextBlock Text="Add a file to start. Research and red-team can use these items." TextWrapping="Wrap" Foreground="#5C6675" Margin="0,0,0,16" />
+                        <Button x:Name="EmptyAddButton" Content="Add file…" Click="AddFile_Click" Background="#0F766E" Foreground="White" HorizontalAlignment="Left" />
+                        <Button x:Name="EmptyNewButton" Content="New project" Click="NewProject_Click" Background="#0F766E" Foreground="White" HorizontalAlignment="Left" Visibility="Collapsed" />
+                    </StackPanel>
+                </Border>
+
+                <ListBox x:Name="ItemList" MouseDoubleClick="ItemList_MouseDoubleClick" KeyDown="ItemList_KeyDown">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <Grid Margin="0,4">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="90" />
+                                    <ColumnDefinition x:Name="DateColumn" Width="110" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="{Binding DisplayLabel}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="1" Text="{Binding Kind}" Foreground="#5C6675" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="2" Text="{Binding CreatedUtc, StringFormat=d}" Foreground="#5C6675" VerticalAlignment="Center"
+                                           Visibility="{Binding DataContext.ShowItemDates, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVis}}" />
+                            </Grid>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                    <ListBox.ContextMenu>
+                        <ContextMenu>
+                            <MenuItem Header="Open item" Click="OpenItem_Click" />
+                            <MenuItem Header="Discuss" Click="Discuss_Click" />
+                            <Separator />
+                            <MenuItem Header="Remove item" Click="RemoveItem_Click" />
+                        </ContextMenu>
+                    </ListBox.ContextMenu>
+                </ListBox>
+                </Grid>
             </DockPanel>
         </Grid>
     </DockPanel>

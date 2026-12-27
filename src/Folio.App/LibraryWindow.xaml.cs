@@ -5,20 +5,36 @@ using System.Windows.Input;
 using Microsoft.Win32;
 using Folio.App.Ingest;
 using Folio.App.Library;
+using Folio.App.Theme;
 
 namespace Folio.App;
 
 public partial class LibraryWindow : Window
 {
+    public static readonly DependencyProperty ShowItemDatesProperty =
+        DependencyProperty.Register(nameof(ShowItemDates), typeof(bool), typeof(LibraryWindow), new PropertyMetadata(true));
+
     private readonly LibraryStore _store;
     private readonly Action<string, string?> _openMarkdown;
     private readonly Action<string, string, string, string>? _discussMarkdown;
+
+    public bool ShowItemDates
+    {
+        get => (bool)GetValue(ShowItemDatesProperty);
+        set => SetValue(ShowItemDatesProperty, value);
+    }
 
     public LibraryWindow(
         Action<string, string?> openMarkdown,
         Action<string, string, string, string>? discussMarkdown = null)
     {
         InitializeComponent();
+        DataContext = this;
+        if (Application.Current is not null)
+        {
+            FolioTheme.Apply(this);
+        }
+
         _openMarkdown = openMarkdown ?? throw new ArgumentNullException(nameof(openMarkdown));
         _discussMarkdown = discussMarkdown;
         _store = LibraryStore.FromSettings();
@@ -36,6 +52,7 @@ public partial class LibraryWindow : Window
         };
 
         RootText.Text = $"Library catalog: {_store.Root}";
+        HeadingText.ToolTip = RootText.Text;
         ReloadProjects();
     }
 
@@ -47,6 +64,8 @@ public partial class LibraryWindow : Window
         {
             ItemList.ItemsSource = null;
             WorkspaceText.Text = string.Empty;
+            ProjectTitleText.Text = "Library";
+            ShowEmpty("No projects yet", "Create a project, then add a file.", newProject: true);
             return;
         }
 
@@ -68,18 +87,78 @@ public partial class LibraryWindow : Window
     {
         if (ProjectList.SelectedItem is LibraryProject project)
         {
-            ItemList.ItemsSource = project.Items
+            var items = project.Items
                 .Where(i => !i.IsCompanionCopy)
                 .OrderByDescending(i => i.CreatedUtc)
                 .ToList();
+            ItemList.ItemsSource = items;
+            ProjectTitleText.Text = project.Name;
             WorkspaceText.Text = string.IsNullOrWhiteSpace(project.WorkspaceRootPath)
                 ? "No linked folder — use Link folder… (e.g. Documents\\MyTopic)."
                 : $"Linked folder:\n{project.WorkspaceRootPath}";
+            if (items.Count == 0)
+            {
+                ShowEmpty("This project has no items yet", "Add a file to start. Research and red-team can use these items.", newProject: false);
+            }
+            else
+            {
+                EmptyProjectPanel.Visibility = Visibility.Collapsed;
+                ItemList.Visibility = Visibility.Visible;
+            }
         }
         else
         {
             ItemList.ItemsSource = null;
             WorkspaceText.Text = string.Empty;
+        }
+    }
+
+    private void ShowEmpty(string title, string detail, bool newProject)
+    {
+        EmptyProjectText.Text = title;
+        EmptyProjectPanel.Visibility = Visibility.Visible;
+        ItemList.Visibility = Visibility.Collapsed;
+        EmptyAddButton.Visibility = newProject ? Visibility.Collapsed : Visibility.Visible;
+        EmptyNewButton.Visibility = newProject ? Visibility.Visible : Visibility.Collapsed;
+        if (EmptyProjectPanel.Child is System.Windows.Controls.StackPanel panel &&
+            panel.Children.Count > 1 &&
+            panel.Children[1] is System.Windows.Controls.TextBlock text)
+        {
+            text.Text = detail;
+        }
+    }
+
+    private void ProjectMore_Click(object sender, RoutedEventArgs e)
+    {
+        if (ProjectMoreButton.ContextMenu is { } menu)
+        {
+            menu.PlacementTarget = ProjectMoreButton;
+            menu.IsOpen = true;
+        }
+    }
+
+    private void Window_SizeChanged(object sender, SizeChangedEventArgs e) =>
+        ShowItemDates = ActualWidth >= 900;
+
+    private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape)
+        {
+            Close();
+        }
+    }
+
+    private void ItemList_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Delete)
+        {
+            RemoveItem_Click(sender, e);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Enter)
+        {
+            OpenSelectedItem();
+            e.Handled = true;
         }
     }
 
@@ -191,13 +270,15 @@ public partial class LibraryWindow : Window
             return;
         }
 
+        int itemCount = project.Items.Count(i => !i.IsCompanionCopy);
         var confirm = MessageBox.Show(
             this,
-            $"Delete project \"{project.Name}\" and its library catalog items?\n\n" +
-            "Linked workspace files on disk are NOT deleted.",
+            $"Permanently delete project \"{project.Name}\" and its {itemCount} item(s)?\n\n" +
+            "This cannot be undone. Linked workspace files on disk are NOT deleted.",
             "Folio",
             MessageBoxButton.YesNo,
-            MessageBoxImage.Warning);
+            MessageBoxImage.Warning,
+            MessageBoxResult.No);
         if (confirm != MessageBoxResult.Yes)
         {
             return;
