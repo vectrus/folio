@@ -3,9 +3,11 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using Folio.App.Ai;
 using Folio.App.Ingest;
 using Folio.App.Library;
+using Folio.App.Theme;
 using Microsoft.Win32;
 
 namespace Folio.App;
@@ -17,17 +19,23 @@ public partial class MainWindow : Window
 {
     private readonly Dictionary<TabItem, MarkdownTabView> _views = new();
     private DiscussWindow? _discussWindow;
+    private bool _sidebarNarrow;
+    private bool _sidebarChosenByUser;
 
     public int TabCount => Tabs.Items.Count;
 
     public MainWindow()
     {
         InitializeComponent();
+        FolioTheme.Apply(this);
+        Loaded += (_, _) => ApplySidebarWidth(ActualWidth > 0 ? ActualWidth : Width);
+        ApplySidebarWidth(Width);
     }
 
     public void ShowEmptyState()
     {
         Tabs.Visibility = Visibility.Collapsed;
+        DocumentChrome.Visibility = Visibility.Collapsed;
         EmptyStatePanel.Visibility = Visibility.Visible;
         Title = "Folio";
     }
@@ -35,7 +43,63 @@ public partial class MainWindow : Window
     private void ShowTabs()
     {
         EmptyStatePanel.Visibility = Visibility.Collapsed;
+        DocumentChrome.Visibility = Visibility.Visible;
         Tabs.Visibility = Visibility.Visible;
+    }
+
+    private void Window_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (!_sidebarChosenByUser)
+        {
+            ApplySidebarWidth(e.NewSize.Width);
+        }
+    }
+
+    private void SidebarToggle_Click(object sender, RoutedEventArgs e)
+    {
+        _sidebarChosenByUser = true;
+        _sidebarNarrow = !_sidebarNarrow;
+        ApplySidebarWidth(ActualWidth);
+    }
+
+    private void GapMapMore_Click(object sender, RoutedEventArgs e)
+    {
+        if (GapMapMoreButton.ContextMenu is { } menu)
+        {
+            menu.PlacementTarget = GapMapMoreButton;
+            menu.IsOpen = true;
+        }
+    }
+
+    private void ApplySidebarWidth(double windowWidth)
+    {
+        if (!_sidebarChosenByUser)
+        {
+            _sidebarNarrow = windowWidth < 1000;
+        }
+
+        SidebarColumn.Width = new GridLength(_sidebarNarrow ? 48 : 216);
+        Visibility labels = _sidebarNarrow ? Visibility.Collapsed : Visibility.Visible;
+        WriteHeading.Visibility = labels;
+        InvestigateHeading.Visibility = labels;
+        KnowledgeHeading.Visibility = labels;
+        SettingsLabel.Visibility = labels;
+        HideSidebarLabels(this, labels);
+    }
+
+    private static void HideSidebarLabels(DependencyObject root, Visibility visibility)
+    {
+        int count = System.Windows.Media.VisualTreeHelper.GetChildrenCount(root);
+        for (int i = 0; i < count; i++)
+        {
+            DependencyObject child = System.Windows.Media.VisualTreeHelper.GetChild(root, i);
+            if (child is TextBlock block && Equals(block.Tag, "SidebarLabel"))
+            {
+                block.Visibility = visibility;
+            }
+
+            HideSidebarLabels(child, visibility);
+        }
     }
 
     public void OpenNewUntitledTab()
@@ -233,6 +297,8 @@ public partial class MainWindow : Window
         {
             Text = view.TitleForUi,
             VerticalAlignment = VerticalAlignment.Center,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            MaxWidth = 180,
             ToolTip = view.FilePath ?? "Untitled",
         };
 

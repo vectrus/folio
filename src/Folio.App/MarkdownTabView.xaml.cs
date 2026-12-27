@@ -5,6 +5,7 @@ using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
+using Folio.App.Theme;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Win32;
 
@@ -72,6 +73,7 @@ public partial class MarkdownTabView : UserControl
     public MarkdownTabView(string? filePath = null)
     {
         InitializeComponent();
+        FolioTheme.Apply(this);
 
         FilePath = string.IsNullOrWhiteSpace(filePath) ? null : filePath;
         _sourceDir = FilePath is null ? null : TryGetDirectory(FilePath);

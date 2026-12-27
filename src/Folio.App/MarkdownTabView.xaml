@@ -6,7 +6,14 @@
              xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
              mc:Ignorable="d"
              d:DesignHeight="600" d:DesignWidth="900">
-    <Grid Background="{StaticResource PaperBrush}">
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/Folio;component/Theme/FolioFluent.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </UserControl.Resources>
+    <Grid Background="{StaticResource CanvasBrush}">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*" MinWidth="120" />
             <ColumnDefinition Width="6" />
@@ -24,7 +31,7 @@
                  FontSize="13"
                  Padding="14,12"
                  BorderThickness="0"
-                 Background="{StaticResource PaperElevatedBrush}"
+                 Background="{StaticResource SurfaceBrush}"
                  VerticalContentAlignment="Top"
                  TextChanged="Editor_TextChanged"
                  ContextMenuOpening="Editor_ContextMenuOpening">

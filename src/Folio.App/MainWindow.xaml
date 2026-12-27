@@ -10,247 +10,261 @@
         Width="1100"
         MinHeight="520"
         MinWidth="800"
+        Background="#F3F4F6"
         Icon="/Folio;component/app.ico"
         PreviewKeyDown="Window_PreviewKeyDown"
-        Closing="Window_Closing">
+        Closing="Window_Closing"
+        SizeChanged="Window_SizeChanged">
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/Folio;component/Theme/FolioFluent.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </Window.Resources>
     <DockPanel>
-        <Border DockPanel.Dock="Top"
-                Background="{StaticResource PaperElevatedBrush}"
-                BorderBrush="{StaticResource LineBrush}"
-                BorderThickness="0,0,0,1">
-            <DockPanel>
-                <Menu DockPanel.Dock="Top">
-                    <MenuItem Header="_File">
-                        <MenuItem Header="_New" Click="NewMenuItem_Click" InputGestureText="Ctrl+N" />
-                        <MenuItem Header="_Quick note..." Click="QuickNoteMenuItem_Click" InputGestureText="Ctrl+Shift+N" />
-                        <MenuItem Header="_Open..." Click="OpenMenuItem_Click" InputGestureText="Ctrl+O" />
-                        <MenuItem Header="_Import">
-                            <MenuItem Header="Import _document..." Click="ImportMenuItem_Click" />
-                            <MenuItem Header="Import from _URL..." Click="ImportUrlMenuItem_Click" />
-                        </MenuItem>
-                        <Separator />
-                        <MenuItem Header="_Save" Click="SaveMenuItem_Click" InputGestureText="Ctrl+S" />
-                        <MenuItem Header="Save _As..." Click="SaveAsMenuItem_Click" />
-                        <Separator />
-                        <MenuItem Header="_Close Tab" Click="CloseTabMenuItem_Click" InputGestureText="Ctrl+W" />
-                        <Separator />
-                        <MenuItem Header="E_xit" Click="ExitMenuItem_Click" />
-                    </MenuItem>
-                    <MenuItem Header="_Edit">
-                        <MenuItem Header="Edit selection with _AI..." Click="AiEditSelectionMenuItem_Click" InputGestureText="Ctrl+Shift+E" />
-                        <MenuItem Header="Research se_lection..." Click="AiResearchSelectionMenuItem_Click" InputGestureText="Ctrl+Shift+R" />
-                        <MenuItem Header="Red-team selec_tion..." Click="AiRedTeamSelectionMenuItem_Click" InputGestureText="Ctrl+Shift+T" />
-                        <Separator />
-                        <MenuItem Header="_Settings..." Click="SettingsMenuItem_Click" />
-                    </MenuItem>
-                    <MenuItem Header="_Research">
-                        <MenuItem Header="_Research document..." Click="ResearchMenuItem_Click" />
-                        <MenuItem Header="_Continue previous research..." Click="ContinueResearchMenuItem_Click" />
-                        <MenuItem Header="Red-_team document..." Click="RedTeamMenuItem_Click" />
-                        <Separator />
-                        <MenuItem Header="_Gap map..." Click="GapMapMenuItem_Click" />
-                        <MenuItem Header="_Prior art..." Click="PriorArtMenuItem_Click" />
-                        <MenuItem Header="_Contradiction hunt..." Click="ContradictionMenuItem_Click" />
-                        <MenuItem Header="Cross-project _transfer..." Click="TransferMenuItem_Click" />
-                        <MenuItem Header="_Hypothesis sheet..." Click="HypothesisMenuItem_Click" />
-                        <MenuItem Header="_Synthesis draft..." Click="SynthesisMenuItem_Click" />
-                        <Separator />
-                        <MenuItem Header="S_ummarize..." Click="SummarizeMenuItem_Click" />
-                        <Separator />
-                        <MenuItem Header="_Discuss document..." Click="DiscussMenuItem_Click" />
-                        <Separator />
-                        <MenuItem Header="_Quick note..." Click="QuickNoteMenuItem_Click" InputGestureText="Ctrl+Shift+N" />
-                        <MenuItem Header="_Blog post..." Click="BlogMenuItem_Click" />
-                    </MenuItem>
-                    <MenuItem Header="_Library">
-                        <MenuItem Header="_Library..." Click="LibraryMenuItem_Click" />
-                        <MenuItem Header="Geometric _memory..." Click="MemoryMenuItem_Click" />
-                        <MenuItem Header="_Guidance, rules, and moral..." Click="GuidanceMenuItem_Click" />
-                        <Separator />
-                        <MenuItem Header="Add current tab to _project..." Click="AddToProjectMenuItem_Click" />
-                    </MenuItem>
-                    <MenuItem Header="_Tools">
-                        <MenuItem Header="_Combine documents..." Click="CombineMenuItem_Click" />
-                        <MenuItem Header="Con_vert / Export..." Click="ConvertMenuItem_Click" />
-                    </MenuItem>
-                </Menu>
-                <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" Padding="8,4">
-                    <WrapPanel>
-                        <Button Style="{StaticResource FolioToolbarButton}" Click="NewMenuItem_Click" ToolTip="New (Ctrl+N)">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Style="{StaticResource FolioToolbarIcon}" Text="&#xE710;" />
-                                <TextBlock Text="New" VerticalAlignment="Center" />
-                            </StackPanel>
-                        </Button>
-                        <Button Style="{StaticResource FolioToolbarButton}" Click="QuickNoteMenuItem_Click" ToolTip="Quick note for a later article (Ctrl+Shift+N)">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Style="{StaticResource FolioToolbarIcon}" Text="&#xE70B;" />
-                                <TextBlock Text="Note" VerticalAlignment="Center" />
-                            </StackPanel>
-                        </Button>
-                        <Button Style="{StaticResource FolioToolbarButton}" Click="OpenMenuItem_Click" ToolTip="Open (Ctrl+O)">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Style="{StaticResource FolioToolbarIcon}" Text="&#xE8E5;" />
-                                <TextBlock Text="Open" VerticalAlignment="Center" />
-                            </StackPanel>
-                        </Button>
-                        <Button Style="{StaticResource FolioToolbarButton}" Click="SaveMenuItem_Click" ToolTip="Save (Ctrl+S)">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Style="{StaticResource FolioToolbarIcon}" Text="&#xE74E;" />
-                                <TextBlock Text="Save" VerticalAlignment="Center" />
-                            </StackPanel>
-                        </Button>
-                        <Border Style="{StaticResource FolioToolbarSeparator}" />
-                        <Button Style="{StaticResource FolioToolbarButton}" Click="ImportMenuItem_Click" ToolTip="Import document">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Style="{StaticResource FolioToolbarIcon}" Text="&#xE896;" />
-                                <TextBlock Text="Import" VerticalAlignment="Center" />
-                            </StackPanel>
-                        </Button>
-                        <Button Style="{StaticResource FolioToolbarButton}" Click="CombineMenuItem_Click" ToolTip="Combine documents">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Style="{StaticResource FolioToolbarIcon}" Text="&#xE71B;" />
-                                <TextBlock Text="Combine" VerticalAlignment="Center" />
-                            </StackPanel>
-                        </Button>
-                        <Border Style="{StaticResource FolioToolbarSeparator}" />
-                        <Button Style="{StaticResource FolioToolbarButton}" Click="ResearchMenuItem_Click" ToolTip="Research document">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Style="{StaticResource FolioToolbarIcon}" Text="&#xE721;" />
-                                <TextBlock Text="Research" VerticalAlignment="Center" />
-                            </StackPanel>
-                        </Button>
-                        <Button Style="{StaticResource FolioToolbarButton}" Click="RedTeamMenuItem_Click" ToolTip="Red-team document">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Style="{StaticResource FolioToolbarIcon}" Text="&#xE7BA;" />
-                                <TextBlock Text="Red-team" VerticalAlignment="Center" />
-                            </StackPanel>
-                        </Button>
-                        <Button Style="{StaticResource FolioToolbarButton}" Click="GapMapMenuItem_Click" ToolTip="Gap map">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Style="{StaticResource FolioToolbarIcon}" Text="&#xE9D9;" />
-                                <TextBlock Text="Gap map" VerticalAlignment="Center" />
-                            </StackPanel>
-                        </Button>
-                        <Button Style="{StaticResource FolioToolbarButton}" Click="SummarizeMenuItem_Click" ToolTip="Summarize">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Style="{StaticResource FolioToolbarIcon}" Text="&#xE8A5;" />
-                                <TextBlock Text="Summarize" VerticalAlignment="Center" />
-                            </StackPanel>
-                        </Button>
-                        <Button Style="{StaticResource FolioToolbarButton}" Click="DiscussMenuItem_Click" ToolTip="Discuss document with Model A or Model B">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Style="{StaticResource FolioToolbarIcon}" Text="&#xE8BD;" />
-                                <TextBlock Text="Discuss" VerticalAlignment="Center" />
-                            </StackPanel>
-                        </Button>
-                        <Button Style="{StaticResource FolioToolbarButton}" Click="BlogMenuItem_Click" ToolTip="Draft a blog post in the author's voice">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Style="{StaticResource FolioToolbarIcon}" Text="&#xE70F;" />
-                                <TextBlock Text="Blog" VerticalAlignment="Center" />
-                            </StackPanel>
-                        </Button>
-                        <Border Style="{StaticResource FolioToolbarSeparator}" />
-                        <Button Style="{StaticResource FolioToolbarButton}" Click="LibraryMenuItem_Click" ToolTip="Library">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Style="{StaticResource FolioToolbarIcon}" Text="&#xE8F1;" />
-                                <TextBlock Text="Library" VerticalAlignment="Center" />
-                            </StackPanel>
-                        </Button>
-                        <Button Style="{StaticResource FolioToolbarButton}" Click="MemoryMenuItem_Click" ToolTip="Geometric memory">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Style="{StaticResource FolioToolbarIcon}" Text="&#xE81E;" />
-                                <TextBlock Text="Memory" VerticalAlignment="Center" />
-                            </StackPanel>
-                        </Button>
-                        <Button Style="{StaticResource FolioToolbarButton}" Click="GuidanceMenuItem_Click" ToolTip="Guidance, rules, and moral">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Style="{StaticResource FolioToolbarIcon}" Text="&#xE8F2;" />
-                                <TextBlock Text="Guidance" VerticalAlignment="Center" />
-                            </StackPanel>
-                        </Button>
-                        <Border Style="{StaticResource FolioToolbarSeparator}" />
-                        <Button Style="{StaticResource FolioToolbarButton}" Click="ConvertMenuItem_Click" ToolTip="Convert / Export">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Style="{StaticResource FolioToolbarIcon}" Text="&#xE8AB;" />
-                                <TextBlock Text="Convert" VerticalAlignment="Center" />
-                            </StackPanel>
-                        </Button>
-                        <Button Style="{StaticResource FolioToolbarButton}" Click="SettingsMenuItem_Click" ToolTip="Settings">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Style="{StaticResource FolioToolbarIcon}" Text="&#xE713;" />
-                                <TextBlock Text="Settings" VerticalAlignment="Center" />
-                            </StackPanel>
-                        </Button>
-                    </WrapPanel>
-                </Border>
-            </DockPanel>
-        </Border>
+        <Menu DockPanel.Dock="Top">
+            <MenuItem Header="_File">
+                <MenuItem Header="_New" Click="NewMenuItem_Click" InputGestureText="Ctrl+N" />
+                <MenuItem Header="_Quick note..." Click="QuickNoteMenuItem_Click" InputGestureText="Ctrl+Shift+N" />
+                <MenuItem Header="_Open..." Click="OpenMenuItem_Click" InputGestureText="Ctrl+O" />
+                <MenuItem Header="_Import">
+                    <MenuItem Header="Import _document..." Click="ImportMenuItem_Click" />
+                    <MenuItem Header="Import from _URL..." Click="ImportUrlMenuItem_Click" />
+                </MenuItem>
+                <Separator />
+                <MenuItem Header="_Save" Click="SaveMenuItem_Click" InputGestureText="Ctrl+S" />
+                <MenuItem Header="Save _As..." Click="SaveAsMenuItem_Click" />
+                <Separator />
+                <MenuItem Header="_Close Tab" Click="CloseTabMenuItem_Click" InputGestureText="Ctrl+W" />
+                <Separator />
+                <MenuItem Header="E_xit" Click="ExitMenuItem_Click" />
+            </MenuItem>
+            <MenuItem Header="_Edit">
+                <MenuItem Header="Edit selection with _AI..." Click="AiEditSelectionMenuItem_Click" InputGestureText="Ctrl+Shift+E" />
+                <MenuItem Header="Research se_lection..." Click="AiResearchSelectionMenuItem_Click" InputGestureText="Ctrl+Shift+R" />
+                <MenuItem Header="Red-team selec_tion..." Click="AiRedTeamSelectionMenuItem_Click" InputGestureText="Ctrl+Shift+T" />
+                <Separator />
+                <MenuItem Header="_Settings..." Click="SettingsMenuItem_Click" />
+            </MenuItem>
+            <MenuItem Header="_Research">
+                <MenuItem Header="_Research document..." Click="ResearchMenuItem_Click" />
+                <MenuItem Header="_Continue previous research..." Click="ContinueResearchMenuItem_Click" />
+                <MenuItem Header="Red-_team document..." Click="RedTeamMenuItem_Click" />
+                <Separator />
+                <MenuItem Header="_Gap map..." Click="GapMapMenuItem_Click" />
+                <MenuItem Header="_Prior art..." Click="PriorArtMenuItem_Click" />
+                <MenuItem Header="_Contradiction hunt..." Click="ContradictionMenuItem_Click" />
+                <MenuItem Header="Cross-project _transfer..." Click="TransferMenuItem_Click" />
+                <MenuItem Header="_Hypothesis sheet..." Click="HypothesisMenuItem_Click" />
+                <MenuItem Header="_Synthesis draft..." Click="SynthesisMenuItem_Click" />
+                <Separator />
+                <MenuItem Header="S_ummarize..." Click="SummarizeMenuItem_Click" />
+                <Separator />
+                <MenuItem Header="_Discuss document..." Click="DiscussMenuItem_Click" />
+                <Separator />
+                <MenuItem Header="_Quick note..." Click="QuickNoteMenuItem_Click" InputGestureText="Ctrl+Shift+N" />
+                <MenuItem Header="_Blog post..." Click="BlogMenuItem_Click" />
+            </MenuItem>
+            <MenuItem Header="_Library">
+                <MenuItem Header="_Library..." Click="LibraryMenuItem_Click" />
+                <MenuItem Header="Geometric _memory..." Click="MemoryMenuItem_Click" />
+                <MenuItem Header="_Guidance, rules, and moral..." Click="GuidanceMenuItem_Click" />
+                <Separator />
+                <MenuItem Header="Add current tab to _project..." Click="AddToProjectMenuItem_Click" />
+            </MenuItem>
+            <MenuItem Header="_Tools">
+                <MenuItem Header="_Combine documents..." Click="CombineMenuItem_Click" />
+                <MenuItem Header="Con_vert / Export..." Click="ConvertMenuItem_Click" />
+            </MenuItem>
+        </Menu>
 
         <Grid>
-            <TabControl x:Name="Tabs"
-                        Visibility="Collapsed"
-                        SelectionChanged="Tabs_SelectionChanged"
-                        Margin="0" />
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition x:Name="SidebarColumn" Width="216" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
 
-            <Grid x:Name="EmptyStatePanel" Visibility="Collapsed">
-                <Grid.Background>
-                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                        <GradientStop Color="#FFF7F5F2" Offset="0" />
-                        <GradientStop Color="#FFEEF6F5" Offset="0.55" />
-                        <GradientStop Color="#FFF7F5F2" Offset="1" />
-                    </LinearGradientBrush>
-                </Grid.Background>
+            <DockPanel Grid.Column="0" Margin="8,4,8,8">
+                <Button x:Name="SidebarToggleButton"
+                        DockPanel.Dock="Top"
+                        Style="{StaticResource FolioQuietButton}"
+                        HorizontalAlignment="Left"
+                        Click="SidebarToggle_Click"
+                        ToolTip="Show or hide the sidebar"
+                        AutomationProperties.Name="Show or hide the sidebar"
+                        Content="&#xE700;"
+                        FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                        FontSize="16"
+                        Width="36"
+                        Margin="0,0,0,8" />
 
-                <!-- Soft atmosphere, not flat gray -->
-                <Ellipse Width="420" Height="420" Opacity="0.35"
-                         HorizontalAlignment="Right" VerticalAlignment="Top"
-                         Margin="0,-80,-100,0">
-                    <Ellipse.Fill>
-                        <RadialGradientBrush>
-                            <GradientStop Color="#660D9488" Offset="0" />
-                            <GradientStop Color="#000D9488" Offset="1" />
-                        </RadialGradientBrush>
-                    </Ellipse.Fill>
-                </Ellipse>
-
-                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="24">
-                    <Border Width="64" Height="64" CornerRadius="14" Margin="0,0,0,20"
-                            HorizontalAlignment="Center"
-                            Background="{StaticResource PaperElevatedBrush}"
-                            BorderBrush="{StaticResource LineBrush}"
-                            BorderThickness="1">
-                        <Image Source="/Folio;component/Assets/folio-mark.png"
-                               Stretch="Uniform" Margin="10" />
-                    </Border>
-
-                    <TextBlock Text="Folio" Style="{StaticResource HeroTitle}"
-                               HorizontalAlignment="Center" Margin="0,0,0,10" />
-                    <TextBlock Style="{StaticResource HeroSubtitle}"
-                               HorizontalAlignment="Center" Margin="0,0,0,28"
-                               Text="A Markdown workspace for research — jot a quick note, import sources, run dual-model inquiry, and keep project provenance light enough for the next agent." />
-
-                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                        <Button Content="New Markdown file"
-                                Style="{StaticResource FolioPrimaryButton}"
-                                Click="NewMenuItem_Click"
-                                Margin="0,0,10,0"
-                                MinWidth="160" />
-                        <Button Content="Quick note…"
-                                Click="QuickNoteMenuItem_Click"
-                                Margin="0,0,10,0"
-                                MinWidth="140" />
-                        <Button Content="Open a file…"
-                                Click="OpenMenuItem_Click"
-                                MinWidth="140" />
+                <Button DockPanel.Dock="Bottom"
+                        Style="{StaticResource FolioSidebarItem}"
+                        Click="SettingsMenuItem_Click"
+                        ToolTip="Settings"
+                        AutomationProperties.Name="Settings">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE713;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Width="20" />
+                        <TextBlock x:Name="SettingsLabel" Text="Settings" Margin="12,0,0,0" />
                     </StackPanel>
+                </Button>
 
-                    <TextBlock Style="{StaticResource MutedText}"
-                               HorizontalAlignment="Center"
-                               Margin="0,22,0,0"
-                               Text="Library · Memory · Guidance · Research · Red-team · Gap map · Summarize · Discuss · Note · Blog" />
-                </StackPanel>
-            </Grid>
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel>
+                        <TextBlock x:Name="WriteHeading" Text="Write" Style="{StaticResource FolioSecondaryText}" Margin="12,8,0,4" FontWeight="SemiBold" />
+                        <Button Style="{StaticResource FolioSidebarItem}" Click="NewMenuItem_Click" ToolTip="New (Ctrl+N)" AutomationProperties.Name="New">
+                            <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE710;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Width="20" /><TextBlock Text="New" Margin="12,0,0,0" Tag="SidebarLabel" /></StackPanel>
+                        </Button>
+                        <Button Style="{StaticResource FolioSidebarItem}" Click="OpenMenuItem_Click" ToolTip="Open (Ctrl+O)" AutomationProperties.Name="Open">
+                            <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8E5;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Width="20" /><TextBlock Text="Open" Margin="12,0,0,0" Tag="SidebarLabel" /></StackPanel>
+                        </Button>
+                        <Button Style="{StaticResource FolioSidebarItem}" Click="QuickNoteMenuItem_Click" ToolTip="Quick note (Ctrl+Shift+N)" AutomationProperties.Name="Quick note">
+                            <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE70B;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Width="20" /><TextBlock Text="Quick note" Margin="12,0,0,0" Tag="SidebarLabel" /></StackPanel>
+                        </Button>
+                        <Button Style="{StaticResource FolioSidebarItem}" Click="ImportMenuItem_Click" ToolTip="Import document" AutomationProperties.Name="Import">
+                            <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE896;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Width="20" /><TextBlock Text="Import" Margin="12,0,0,0" Tag="SidebarLabel" /></StackPanel>
+                        </Button>
+                        <Button Style="{StaticResource FolioSidebarItem}" Click="CombineMenuItem_Click" ToolTip="Combine documents" AutomationProperties.Name="Combine">
+                            <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE71B;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Width="20" /><TextBlock Text="Combine" Margin="12,0,0,0" Tag="SidebarLabel" /></StackPanel>
+                        </Button>
+                        <Button Style="{StaticResource FolioSidebarItem}" Click="BlogMenuItem_Click" ToolTip="Blog post" AutomationProperties.Name="Blog post">
+                            <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE70F;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Width="20" /><TextBlock Text="Blog post" Margin="12,0,0,0" Tag="SidebarLabel" /></StackPanel>
+                        </Button>
+
+                        <TextBlock x:Name="InvestigateHeading" Text="Investigate" Style="{StaticResource FolioSecondaryText}" Margin="12,12,0,4" FontWeight="SemiBold" />
+                        <Button Style="{StaticResource FolioSidebarItem}" Click="ResearchMenuItem_Click" ToolTip="Research document" AutomationProperties.Name="Research">
+                            <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE721;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Width="20" /><TextBlock Text="Research" Margin="12,0,0,0" Tag="SidebarLabel" /></StackPanel>
+                        </Button>
+                        <Button Style="{StaticResource FolioSidebarItem}" Click="RedTeamMenuItem_Click" ToolTip="Red-team document" AutomationProperties.Name="Red-team">
+                            <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE7BA;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Width="20" /><TextBlock Text="Red-team" Margin="12,0,0,0" Tag="SidebarLabel" /></StackPanel>
+                        </Button>
+                        <Button Style="{StaticResource FolioSidebarItem}" Click="SummarizeMenuItem_Click" ToolTip="Summarize" AutomationProperties.Name="Summarize">
+                            <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8A5;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Width="20" /><TextBlock Text="Summarize" Margin="12,0,0,0" Tag="SidebarLabel" /></StackPanel>
+                        </Button>
+                        <Button Style="{StaticResource FolioSidebarItem}" Click="DiscussMenuItem_Click" ToolTip="Discuss document" AutomationProperties.Name="Discuss">
+                            <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8BD;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Width="20" /><TextBlock Text="Discuss" Margin="12,0,0,0" Tag="SidebarLabel" /></StackPanel>
+                        </Button>
+                        <Button x:Name="GapMapMoreButton"
+                                Style="{StaticResource FolioSidebarItem}"
+                                Click="GapMapMore_Click"
+                                ToolTip="Gap map and more"
+                                AutomationProperties.Name="Gap map and more">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE9D9;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Width="20" />
+                                <TextBlock Text="Gap map and more" Margin="12,0,0,0" Tag="SidebarLabel" />
+                            </StackPanel>
+                            <Button.ContextMenu>
+                                <ContextMenu>
+                                    <MenuItem Header="Gap map" Click="GapMapMenuItem_Click" />
+                                    <MenuItem Header="Prior art" Click="PriorArtMenuItem_Click" />
+                                    <MenuItem Header="Contradiction hunt" Click="ContradictionMenuItem_Click" />
+                                    <MenuItem Header="Cross-project transfer" Click="TransferMenuItem_Click" />
+                                    <MenuItem Header="Hypothesis sheet" Click="HypothesisMenuItem_Click" />
+                                    <MenuItem Header="Synthesis draft" Click="SynthesisMenuItem_Click" />
+                                    <Separator />
+                                    <MenuItem Header="Continue previous research" Click="ContinueResearchMenuItem_Click" />
+                                </ContextMenu>
+                            </Button.ContextMenu>
+                        </Button>
+
+                        <TextBlock x:Name="KnowledgeHeading" Text="Knowledge" Style="{StaticResource FolioSecondaryText}" Margin="12,12,0,4" FontWeight="SemiBold" />
+                        <Button Style="{StaticResource FolioSidebarItem}" Click="LibraryMenuItem_Click" ToolTip="Library" AutomationProperties.Name="Library">
+                            <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8F1;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Width="20" /><TextBlock Text="Library" Margin="12,0,0,0" Tag="SidebarLabel" /></StackPanel>
+                        </Button>
+                        <Button Style="{StaticResource FolioSidebarItem}" Click="MemoryMenuItem_Click" ToolTip="Geometric memory" AutomationProperties.Name="Memory">
+                            <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE81E;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Width="20" /><TextBlock Text="Memory" Margin="12,0,0,0" Tag="SidebarLabel" /></StackPanel>
+                        </Button>
+                        <Button Style="{StaticResource FolioSidebarItem}" Click="GuidanceMenuItem_Click" ToolTip="Guidance, rules, and moral" AutomationProperties.Name="Guidance">
+                            <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8F2;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Width="20" /><TextBlock Text="Guidance" Margin="12,0,0,0" Tag="SidebarLabel" /></StackPanel>
+                        </Button>
+                    </StackPanel>
+                </ScrollViewer>
+            </DockPanel>
+
+            <Border Grid.Column="1" Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1,1,0,0" CornerRadius="8,0,0,0">
+                <Grid>
+                    <DockPanel x:Name="DocumentChrome" Visibility="Collapsed">
+                        <StackPanel x:Name="DocumentActions"
+                                    DockPanel.Dock="Top"
+                                    Orientation="Horizontal"
+                                    HorizontalAlignment="Right"
+                                    Margin="8,8,8,0">
+                            <Button Content="Save" Style="{StaticResource FolioQuietButton}" Click="SaveMenuItem_Click" ToolTip="Save (Ctrl+S)" Margin="0,0,4,0" />
+                            <Button Content="Convert" Style="{StaticResource FolioQuietButton}" Click="ConvertMenuItem_Click" ToolTip="Convert / Export" />
+                        </StackPanel>
+                        <TabControl x:Name="Tabs"
+                                    Visibility="Collapsed"
+                                    SelectionChanged="Tabs_SelectionChanged"
+                                    Background="Transparent"
+                                    BorderThickness="0"
+                                    Padding="0" />
+                    </DockPanel>
+
+                    <Grid x:Name="EmptyStatePanel" Visibility="Collapsed">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <StackPanel Margin="48,40,48,32">
+                                <Image Source="/Folio;component/Assets/folio-mark.png" Width="28" Height="28" HorizontalAlignment="Left" Margin="0,0,0,12" />
+                                <TextBlock Text="What are you working on?"
+                                           FontFamily="Segoe UI Variable Display, Segoe UI"
+                                           FontSize="36"
+                                           FontWeight="SemiBold"
+                                           Foreground="{StaticResource InkBrush}" />
+                                <TextBlock Text="Write it, question it, and keep the sources with it."
+                                           Style="{StaticResource FolioSecondaryText}"
+                                           FontSize="15"
+                                           Margin="0,8,0,28" />
+                                <UniformGrid Columns="3" Rows="2">
+                                    <Button Style="{StaticResource FolioPrimaryButton}"
+                                            Click="NewMenuItem_Click"
+                                            Margin="0,0,12,12"
+                                            MinHeight="120"
+                                            HorizontalContentAlignment="Left"
+                                            Padding="16">
+                                        <StackPanel>
+                                            <TextBlock Text="New document" FontWeight="SemiBold" FontSize="15" Foreground="White" />
+                                            <TextBlock Text="Start with an empty Markdown page" Foreground="#E2F3F1" Margin="0,4,0,0" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Button Style="{StaticResource FolioStandardButton}" Click="OpenMenuItem_Click" Margin="0,0,12,12" MinHeight="120" HorizontalContentAlignment="Left" Padding="16">
+                                        <StackPanel>
+                                            <TextBlock Text="Open a document" FontWeight="SemiBold" FontSize="15" />
+                                            <TextBlock Text="Markdown, Word or PDF" Style="{StaticResource FolioSecondaryText}" Margin="0,4,0,0" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Button Style="{StaticResource FolioStandardButton}" Click="ImportUrlMenuItem_Click" Margin="0,0,0,12" MinHeight="120" HorizontalContentAlignment="Left" Padding="16">
+                                        <StackPanel>
+                                            <TextBlock Text="Import from the web" FontWeight="SemiBold" FontSize="15" />
+                                            <TextBlock Text="A web page or YouTube transcript" Style="{StaticResource FolioSecondaryText}" Margin="0,4,0,0" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Button Style="{StaticResource FolioStandardButton}" Click="QuickNoteMenuItem_Click" Margin="0,0,12,0" MinHeight="120" HorizontalContentAlignment="Left" Padding="16">
+                                        <StackPanel>
+                                            <TextBlock Text="Quick note" FontWeight="SemiBold" FontSize="15" />
+                                            <TextBlock Text="Keep an idea for a later article" Style="{StaticResource FolioSecondaryText}" Margin="0,4,0,0" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Button Style="{StaticResource FolioStandardButton}" Click="ContinueResearchMenuItem_Click" Margin="0,0,12,0" MinHeight="120" HorizontalContentAlignment="Left" Padding="16">
+                                        <StackPanel>
+                                            <TextBlock Text="Continue research" FontWeight="SemiBold" FontSize="15" />
+                                            <TextBlock Text="Reopen a session with its sources" Style="{StaticResource FolioSecondaryText}" Margin="0,4,0,0" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Button Style="{StaticResource FolioStandardButton}" Click="BlogMenuItem_Click" Margin="0" MinHeight="120" HorizontalContentAlignment="Left" Padding="16">
+                                        <StackPanel>
+                                            <TextBlock Text="Write a blog post" FontWeight="SemiBold" FontSize="15" />
+                                            <TextBlock Text="Draft from a brief or a saved note" Style="{StaticResource FolioSecondaryText}" Margin="0,4,0,0" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                    </Button>
+                                </UniformGrid>
+                                <TextBlock Style="{StaticResource FolioSecondaryText}"
+                                           Margin="0,24,0,0"
+                                           Text="Research, Red-team and Summarize work on the document you have open." />
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Grid>
+                </Grid>
+            </Border>
         </Grid>
     </DockPanel>
 </Window>

@@ -52,7 +52,11 @@
 
     <FontFamily x:Key="UiFont">Segoe UI Variable Text, Segoe UI, sans-serif</FontFamily>
     <FontFamily x:Key="DisplayFont">Segoe UI Variable Display, Segoe UI, sans-serif</FontFamily>
+    <FontFamily x:Key="MonoFont">Cascadia Mono, Consolas, Courier New, monospace</FontFamily>
     <FontFamily x:Key="IconFont">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
+    <SolidColorBrush x:Key="PaperBrush" Color="{StaticResource CanvasColor}" />
+    <SolidColorBrush x:Key="PaperElevatedBrush" Color="{StaticResource SurfaceColor}" />
+    <SolidColorBrush x:Key="InkMutedBrush" Color="{StaticResource MutedColor}" />
 
     <Style x:Key="FolioStandardButton" TargetType="Button">
         <Setter Property="Background" Value="{StaticResource SurfaceBrush}" />
