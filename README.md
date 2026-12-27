@@ -23,7 +23,7 @@ Folio keeps a moral compass in every session, and a person still starts the roun
 | **Edit & preview** | Side-by-side Markdown editor and WebView2 preview |
 | **Import** | Local `.md`, `.docx`, `.pdf` (scanned PDFs through optional OCR); public HTML URLs; YouTube when captions/transcripts are available. Text-layer PDFs rebuild words, paragraphs, headings, lists, and contents entries from letter positions, so PDFs without space characters (LaTeX, InDesign) read normally. Page numbers and repeated running heads are left out |
 | **Combine** | Merge multiple documents into one Markdown tab. Optional AI coherence can use Model A, B, or C |
-| **Research** | After **Start research round**, the Primary slot investigates the subject; the Partner slot verifies and extends. Defaults are A then B. The Research window keeps the chat on the left and Model A / Model B results on the right. You can edit those results, select a passage, and add it to the chat. Notes keep facts, method limits, competing interpretations, and open questions, including your edits. Add library documents, files, URLs, pasted text or Markdown, memory hits, and links in the Research window so the agents can read them. **Save to library** keeps the original document, used sources, notes, and further-reading links in one project. **Continue previous research** reopens that dossier so you can continue or expand, including library research saved as ordinary source files. It brings back the opened document, the original source, mentioned books and articles, earlier files, and links. The library list keeps those original documents. Saving after continue updates the existing notes in that same project. Before Start, paste Markdown in the research area; that paste becomes a session source |
+| **Research** | After **Start research round**, the Primary slot investigates the subject; the Partner slot verifies and extends. Defaults are A then B. The Research window keeps the chat on the left and Model A / Model B results on the right. You can edit those results, select a passage, and add it to the chat. Notes keep facts, method limits, competing interpretations, and open questions, including your edits. Add library documents, files, URLs, pasted text or Markdown, memory hits, and links in the Research window so the agents can read them. **Save to library** keeps the original document, used sources, notes, and further-reading links in one project. Sources from a private project stay in their own project. **Continue previous research** reopens that dossier so you can continue or expand, including library research saved as ordinary source files. It brings back the opened document, the original source, mentioned books and articles, earlier files, and links. The library list keeps those original documents. Saving after continue updates the existing notes in that same project. Before Start, paste Markdown in the research area; that paste becomes a session source |
 | **Red-team** | Dual-model critique of a document or research dossier, using the active Folio skill’s red-team angle. Pick Primary and Partner slots before Start |
 | **Gap map** | Optional constraint brief, then Primary maps known facts, weak claims, missing evidence, unasked questions, and candidate gaps; Partner checks overclaim. Uses the same Primary/Partner slots as Research |
 | **Prior art** | Primary lists earlier approaches only from sources that were actually provided; unknown stays unknown |
@@ -31,7 +31,7 @@ Folio keeps a moral compass in every session, and a person still starts the roun
 | **Cross-project transfer** | Primary proposes ideas from geometric-memory neighbours (nearby, not proven); Partner attacks weak transfers |
 | **Hypothesis sheet** | Primary writes 3–5 labelled hypotheses with a next check; Partner attacks the weakest. You keep, kill, or rewrite |
 | **Synthesis draft** | After research work, Primary writes one Markdown proposal with provenance; Partner fact-checks. The draft is not a decision |
-| **Summarize** | Pick the Summarize and Fact-check slots (A then B by default). Map-reduce summarization for long inputs; the Fact-check slot verifies the summary. `MORAL.md` is attached |
+| **Summarize** | Pick the Summarize and Fact-check slots (A then B by default). Map-reduce summarization for long inputs; the Fact-check slot verifies the summary. A summary saved to the library records which library document it came from. `MORAL.md` is attached |
 | **Discuss** | Chat with Model A, Model B, optional Model C, or both A and B about the current tab, another open tab, research notes, an ingested document, or a library item. Quote a passage, keep editing, insert a reply, and save discussion notes. Opening Discuss starts nothing |
 | **Quick note** | Jot a short thought without opening a document. Folio stores it in the **Article ideas** library project. Later, **Use as article idea** or **Blog post → Saved note…** fills the unpublished blog brief. Saving a note starts no model |
 | **Blog post** | Human-started unpublished draft in the author's voice: readable for a philosopher, a physicist, and a reader with no prior knowledge. Named people are introduced. Sources stay linked. Opened on research notes, it already has the document, sources, and links that the research used; you can remove them or add more. If a personal example is missing, the draft asks the author. One model is enough; a second one is optional. You then edit the article, discuss it, and accept or reject each proposed change. Four separate checks run as often as you want: facts, style, `MORAL.md`, and how you think. Nothing is published |
@@ -43,7 +43,7 @@ Folio keeps a moral compass in every session, and a person still starts the roun
 | **OCR (optional)** | Image-only PDFs are OCR'd on import when OCRmyPDF and Tesseract are installed (best quality with `tessdata_best`). Folio profiles each PDF and chooses settings (optionally a local Ollama vision model or the Marker/Surya engine for hard layouts). With the Ollama engine, figures and photos are cropped from the scan and linked in the text (saved next to the `.md` on Save As). Output is marked as OCR; the original is never changed |
 | **Articles** | Research, a discussion, or any other document can be the input for an article: **Write article…** in Research, Discuss, and the Library, or **Choose documents…** in Blog post. Drafts live in **Article drafts**. **Mark as published** records where and when, and moves the article to **Published articles**. Folio does not post it |
 | **Style and voice** | Edit and save a voice profile per language, add your own texts as examples, and let a model suggest a profile from them. Record your own blogs passage by passage under **Settings → My voice**, with a check on the sound, and choose the best recording per language. **Read aloud** speaks a text or selection in that voice through a [Chatterbox TTS Server](https://github.com/devnen/Chatterbox-TTS-Server) on the same computer, or with a Windows voice without one. Recordings are never sent to another computer, and the audio is marked as AI-made |
-| **Privacy per project** | A library project can be open to every session, only to sessions that attach it, or only to models on this computer. Each session names the services its text goes to |
+| **Privacy per project** | A library project can be open to every session, only to sessions that attach it, or only to models on this computer. Research does not copy sources out of a private project. For a tab with a document from a project for this computer only, Discuss and Blog post refuse online models; Research, Red-team, Summarize, and Edit selection do not recognise it. Each session names the services its text goes to |
 | **Recovery** | Unsaved tabs and AI rounds survive a crash. Deleted projects and replaced versions go to the trash |
 | **Global guidance** | Shared `FOLIO.md`, `RULES.md`, and `MORAL.md` (a compass, not a lock). `MORAL.md` is always sent in full. Moral stays on for Research, Red-team, innovation modes, Summarize, Discuss, and Blog post |
 | **Folio skills** | Subject method chosen or generated before a research round. Facts, open discussion, and a red-team angle. Skills cannot override `MORAL.md` |
@@ -119,7 +119,9 @@ Research, Red-team, and the innovation modes wait for **Start**. Pick **Primary*
 
 **Blog post** waits for **Start blog draft**. Opening the window starts nothing. To check a text that you wrote yourself, choose **Edit this text as the article**; that starts no model either. The voice profile follows the book and the published notes: first person, everyday analogies, named people introduced, sources linked, humble claims, humour that may ridicule the author. If you did not supply a personal example, the draft asks you instead of inventing one. The result is an unpublished draft. Empty follow-up starts nothing. `MORAL.md` stays on.
 
-**Sources from research.** Research notes carry a line such as ``- Folio session: `1a2b3c4d5e6f7a8b` ``. Folio keeps the list of sources under that number in the `research-origins` folder of your library, so Blog post finds them again in an unsaved tab, in saved notes, and in a file you open later. Library documents are kept there as a link to the document, not as a copy. If you close unsaved notes without saving them, their list is removed. For notes from before this existed, Folio uses the saved research session if there is one. Otherwise the window says that it does not know the sources.
+**Saving research.** The project gets the document you researched, your notes, and the sources. Save or continue the same session, and Folio updates that document; the earlier text goes to the trash. Another document gets its own item, also when it has the same title, such as "Untitled". Of a source from a private project, Folio keeps only the id, and **Continue previous research** reads it in its own project. Your notes can still repeat what such a source says, so save them in a private project too if that matters.
+
+**Sources from research.** Research notes carry a line such as ``- Folio session: `1a2b3c4d5e6f7a8b` ``. Folio keeps the list of sources under that number in the `research-origins` folder of your library, so Blog post finds them again in an unsaved tab, in saved notes, and in a file you open later. Library documents are kept there as a link to the document, not as a copy. Older notes that only name their sources by id work as well, as long as those documents are still in the library. If you close unsaved notes without saving them, their list is removed. For notes from before this existed, Folio uses the saved research session if there is one. Otherwise the window says that it does not know the sources.
 
 **After the draft** the article is on the left and yours to edit. On the right:
 
@@ -166,7 +168,7 @@ In Research and Blog post, a model can get your material in two ways:
 | **Memory** | Short passages from your library that match the subject | You want related work to come along by itself |
 
 - **Library documents are in memory already**, unless you hide them from memory or limit who may read their project. You do not have to save them again.
-- **Add → Add from library…** puts documents in the **Sources** list, where you can also remove them. Filter by project, or use **Select all**. Nothing is copied. You can still add sources after the first round.
+- **Add → Add from library…** puts documents in the **Sources** list, where you can also remove them. Filter by project, or use **Select all**. In Research, a project that you attached or save to gets its own copy of these documents, except those from a private project. You can still add sources after the first round.
 - **Keep new sources in memory** is for new files, links, and pasted text. Folio then stores them in the library as well, so later sessions find them.
 - Sources may fill a third of **Max input characters** (Settings). If they do not all fit, they share that space: short ones stay whole, long ones keep their first part, and Folio says how many were shortened. Choose fewer sources or raise the limit to give the models more.
 
@@ -191,7 +193,7 @@ flowchart TD
 
 #### 1. From library item to memory
 
-Every library item takes part, except items you hid from memory. A link to an item in another project does not count twice.
+Every library item takes part, except items you hid from memory. A PDF or Word file that you put in the library folder yourself takes part after you open it in Folio once, because only then does Folio read its text. A link to an item in another project does not count twice.
 
 - **Words.** Folio ignores capitals and accents, so `Café` and `cafe` are the same word. It skips common Dutch and English words, words of one or two letters, and bare numbers. Words from the title count 2.4 times and words in headings 2.2 times. Web-shop and menu words such as `cart` and `login` count for only 0.18.
 - **Rare words weigh more.** A word that occurs in few items says more about the subject than one that occurs everywhere. This is known as TF-IDF.
@@ -235,7 +237,7 @@ The hourly rate for workshops is 85 euro, travel included. Invoice workshops at 
 
 The older note comes first here because it matches the words better. **Age alone never changes the order**: an old book is not a stale book. The model does see both dates, and you can mark the old note as replaced.
 
-A summary, discussion, or article also says so when a source changed or was removed after it was saved. Folio compares the source with its text at that moment.
+A summary, discussion, or article also says so when a source changed or was removed after it was saved. Folio compares the source with its text at that moment, and for a summary with the text that was summarized.
 
 #### 4. The map
 
@@ -285,6 +287,8 @@ The library is a folder: `%AppData%\Folio\Library`, or a custom library root in 
 - `agent.json` — compact index (read this first)
 - `provenance.jsonl` — append-only creation history
 - `folio-project.json` — link back to the library project id
+
+The first time Folio opens a library with the older layout, it moves its records from `projects` to `.folio`, after a full copy in `.folio/backups`. Files that you delete in Explorer go to the Windows Recycle Bin, not to Folio's trash.
 
 Do **not** dump every Markdown file into an agent prompt. Prefer `agent.json`, then open only the focus item ids you need.
 
