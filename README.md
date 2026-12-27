@@ -1,8 +1,32 @@
 # Folio
 
-**Folio** is a Windows Markdown workspace for serious research.
+Folio is a Windows workspace for research you can still stand behind.
 
-Open sources, edit with a live preview, import documents and URLs, then run dual-model **research**, **red-team**, **gap map**, **prior art**, **contradiction hunt**, **cross-project transfer**, **hypothesis sheet**, **synthesis draft**, and **summarize** sessions. Settings keep Model A and Model B, and you can add optional Model C so Research can use one pair and Red-team another. After notes are open, **Discuss** lets you keep editing the document and ask Model A, Model B, optional Model C, or both A and B about the whole text or a quoted passage. Select any passage and **right-click** to have Model A, Model B, or Model C rewrite it as a draft you accept, or to research or red-team just that passage. **Check science** (Ctrl+Shift+K) tests numbers, units, named constants, and known formulas on your computer, with no model and no web search. **Quick note** stores an article idea without starting a model. **Blog post** drafts an unpublished piece in the author's voice. Web search is on by default and falls back across several sources. PDF import rebuilds words and paragraphs from letter positions, so PDFs without space characters read normally. Scanned PDFs can be OCR'd when OCRmyPDF is installed. **Help** (F1) has offline pages and a setup check for optional programs. Folio stays with facts and open discussion. A person starts each round; the chosen models wait for that start. Keep work organized in **library projects** with linked folders and a compact `agent.json` handoff so the next person—or agent—can continue without re-reading everything.
+Made by [Julius Keijzer](https://juliuskeijzer.nl). Notes on software, AI, and how the work is done live at [juliuskeijzer.nl](https://juliuskeijzer.nl) and in the [notes](https://juliuskeijzer.nl/blog/).
+
+You write in Markdown, keep the sources with the text, and ask for a second look only when you want one. Two models can research a question, check a draft, or argue with it. A third model is optional. Nothing starts until you press Start. You stay the author.
+
+![Folio start screen: write it, question it, and keep the sources with it](docs/design/folio-fluent-start.png)
+
+Open a Markdown file, a Word document, a PDF, a web page, or a YouTube transcript. The editor sits beside a live preview. Import rebuilds PDF text from the page itself, including files that have no space characters. Scanned PDFs can be read with optional OCR.
+
+![Markdown editor with a live preview](docs/design/folio-fluent-editor.png)
+
+When the document is ready, Research, Red-team, Discuss, Summarize, and Blog post wait for you. One model investigates or writes. The other checks. You can keep editing while you talk about a passage, rewrite a selection as a draft you accept, or check a number on this computer with no model and no web search.
+
+![Research after a round: one model investigates, the other checks](docs/design/folio-fluent-research.png)
+
+![Discuss a quoted passage without leaving the document](docs/design/folio-fluent-discuss.png)
+
+Work stays in library projects. Geometric memory finds related passages by shared words, on your computer, and shows them on a map. Guidance, rules, and a moral compass travel with every session. The next person, or an agent, can continue from a short `agent.json` instead of rereading everything.
+
+![Library project with linked sources, notes, and research](docs/design/folio-fluent-library.png)
+
+![Memory map across library projects](docs/design/folio-fluent-memory.png)
+
+The pictures use sample documents. Product limits are listed in [`docs/LIMITATIONS.md`](docs/LIMITATIONS.md).
+
+Folio keeps a moral compass in every session, and a person still starts the round. That stance is written up on [juliuskeijzer.nl](https://juliuskeijzer.nl): [Een zekering, geen geweten](https://juliuskeijzer.nl/een-zekering-geen-geweten/), and the notes on [retrieval and memory](https://juliuskeijzer.nl/ai-assistent-rag-bedrijfsgegevens-integratie/).
 
 ---
 
@@ -166,6 +190,8 @@ In Research and Blog post, a model can get your material in two ways:
 
 Geometric memory finds passages in your library that belong with what you are working on. It runs on your computer and uses no model, no embedding service, and no network. It compares **words, not meaning**: a Dutch and an English text about the same subject only meet through words they share.
 
+![Search memory and open a matching passage](docs/design/folio-fluent-memory.png)
+
 "Geometric" means that every text is treated as an arrow in a space with one direction per word. Two texts that use the same telling words point the same way. The angle between them is their similarity, from 0 (no words in common) to 1 (the same words in the same proportions).
 
 ```mermaid
@@ -233,12 +259,16 @@ A summary, discussion, or article also says so when a source changed or was remo
 
 The Memory window draws the same data in 3D. Positions are an overview, because many word directions have to fit into three. **The lines carry the similarity.** An item has at most 6 similarity lines, each for a similarity of 0.08 or more. Other lines show that an item was made from another one, or that two items are linked. Groups of connected items form a theme, named after their three most telling words.
 
+![The memory map. Drag to turn, scroll to zoom](docs/design/folio-fluent-memory.png)
+
 #### 5. Keeping it tidy
 
 - **Hide from memory** takes an item out of memory and keeps it in the library. **Delete** moves it to the trash.
 - **Replaced by a newer item…** (right-click an item) puts the newer one first in sessions.
 - **Analyze memory…** reports themes, bridges between projects, items without connections, near-duplicates, and gaps.
 - **Dream now** looks for near-duplicates, replaced items, empty items, and web-shop text. It then asks memory questions made from your own sentences, with and without those items, and drops suggestions that would cost an answer. Nothing is hidden until you accept it.
+
+![Analyze memory reports what the map contains, and changes nothing until you choose](docs/design/folio-fluent-analyze.png)
 
 #### Privacy
 
@@ -331,6 +361,16 @@ Keys can be stored via Windows DPAPI in Settings, or supplied as environment var
 
 ---
 
+## Author
+
+Folio is made by [Julius Keijzer](https://juliuskeijzer.nl).
+
+- Site: [https://juliuskeijzer.nl](https://juliuskeijzer.nl)
+- Notes: [https://juliuskeijzer.nl/blog/](https://juliuskeijzer.nl/blog/)
+- Moral compass and AI: [Een zekering, geen geweten](https://juliuskeijzer.nl/een-zekering-geen-geweten/)
+
+---
+
 ## License
 
-All rights reserved unless a license file is added to this repository. Contact the maintainer if you need redistributable terms.
+All rights reserved unless a license file is added to this repository. For terms, write through [juliuskeijzer.nl](https://juliuskeijzer.nl).
