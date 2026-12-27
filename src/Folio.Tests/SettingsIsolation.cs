@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using Folio.App;
+using Folio.App.Voice;
 
 namespace Folio.Tests;
 
@@ -14,7 +15,11 @@ internal static class SettingsIsolation
         Directory.CreateDirectory(DirectoryPath);
         AppSettings.UseSettingsDirectoryForTests(DirectoryPath);
         SettingsWindow.SuppressNetworkRefreshForTests = true;
+        MyVoicePanel.RecorderFactoryForTests = NoMicrophone;
     }
+
+    /// <summary>No test may reach the real microphone, also not when it only opens the Settings window.</summary>
+    internal static Func<IVoiceRecorder> NoMicrophone { get; } = () => new Ui.MyVoiceTests.FakeMicrophone();
 
     internal static void ResetFolder()
     {

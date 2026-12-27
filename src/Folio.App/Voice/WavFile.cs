@@ -39,6 +39,29 @@ public static class WavFile
         return (samples, BitConverter.ToInt32(parts.Format, 4));
     }
 
+    /// <summary>A plain WAV file of one channel with 16 bits.</summary>
+    internal static byte[] Write(short[] samples, int rate)
+    {
+        int size = samples.Length * 2;
+        using var stream = new MemoryStream(44 + size);
+        using var writer = new BinaryWriter(stream);
+        writer.Write("RIFF"u8);
+        writer.Write(36 + size);
+        writer.Write("WAVEfmt "u8);
+        writer.Write(16);
+        writer.Write((short)1);
+        writer.Write((short)1);
+        writer.Write(rate);
+        writer.Write(rate * 2);
+        writer.Write((short)2);
+        writer.Write((short)16);
+        writer.Write("data"u8);
+        writer.Write(size);
+        writer.Write(System.Runtime.InteropServices.MemoryMarshal.AsBytes(samples.AsSpan()));
+        writer.Flush();
+        return stream.ToArray();
+    }
+
     /// <summary>
     /// Puts the pieces behind each other with a short silence between them. The file says in its own
     /// information block that the voice is made by AI.

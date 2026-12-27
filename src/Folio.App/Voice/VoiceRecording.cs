@@ -84,7 +84,7 @@ public static class VoiceRecording
     /// Keeps a recording of <paramref name="text"/>, in place of an earlier one of the same text. The first good
     /// recording that is long enough becomes the example for its language.
     /// </summary>
-    public static VoiceClip Keep(string recordedPath, string language, string text, string title)
+    public static VoiceClip Keep(byte[] audio, string language, string text, string title)
     {
         Index index = Load();
         if (index.ConsentGivenUtc is null)
@@ -92,7 +92,6 @@ public static class VoiceRecording
             throw new InvalidOperationException("Confirm first that this is your own voice.");
         }
 
-        byte[] audio = File.ReadAllBytes(recordedPath);
         SoundCheck check = SoundCheck.Of(audio, text);
         if (check.Length < Shortest)
         {
@@ -101,7 +100,7 @@ public static class VoiceRecording
 
         if (check.IsSilent)
         {
-            throw new InvalidOperationException("Folio hears nothing in this recording. Check which microphone Windows uses.");
+            throw new InvalidOperationException("Folio hears nothing in this recording. Check which microphone is chosen, and whether it is muted.");
         }
 
         var clip = new VoiceClip(
@@ -186,9 +185,6 @@ public static class VoiceRecording
             }
         }
     }
-
-    /// <summary>Changes with the recording, so the speech server never keeps using an old one.</summary>
-    public static string ServerFileName(VoiceClip clip) => $"folio-my-voice-{clip.Hash[..12].ToLowerInvariant()}.wav";
 
     public static void Delete(VoiceClip clip)
     {

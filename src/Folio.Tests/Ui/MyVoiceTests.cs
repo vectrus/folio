@@ -27,7 +27,7 @@ public sealed class MyVoiceTests : IDisposable
 
     public void Dispose()
     {
-        MyVoicePanel.RecorderFactoryForTests = null;
+        MyVoicePanel.RecorderFactoryForTests = SettingsIsolation.NoMicrophone;
         VoiceRecording.DeleteAll();
         SettingsIsolation.ResetFolder();
         Directory.Delete(_root, recursive: true);
@@ -76,7 +76,7 @@ public sealed class MyVoiceTests : IDisposable
         Assert.Equal(second.Id, Assert.Single(VoiceRecording.Clips("nl")).Id);
         Assert.False(File.Exists(VoiceRecording.FileOf(first)));
         Assert.Equal(second.Id, VoiceRecording.ExampleFor("nl")!.Id);
-        Assert.NotEqual(VoiceRecording.ServerFileName(first), VoiceRecording.ServerFileName(second));
+        Assert.NotEqual(first.Hash, second.Hash);
     }
 
     [Fact]
@@ -142,8 +142,12 @@ public sealed class MyVoiceTests : IDisposable
             string path = await ReadAloudService.ReadWithOwnVoiceAsync(
                 "Een tekst om voor te lezen.", language, new SpeechServerClient(null, new HttpClient(server)));
             File.Delete(path);
-            Assert.All(server.Bodies.Skip(1), b => Assert.Contains(VoiceRecording.ServerFileName(clip), b));
+            string name = ExampleSound.ServerFileName(ExampleSound.Of(clip, new MicrophoneSettings()));
+            Assert.All(server.Bodies.Skip(1), b => Assert.Contains(name, b));
             Assert.Equal(2, server.Bodies.Count(b => b.Contains("folio-my-voice")));
+
+            // The copy was changed, the recording was not.
+            Assert.Equal(Sound(clip.Seconds), File.ReadAllBytes(VoiceRecording.FileOf(clip)));
         }
     }
 
@@ -210,6 +214,257 @@ public sealed class MyVoiceTests : IDisposable
         Assert.Equal("http://localhost:9004", AppSettings.Load().SpeechServerUrl);
     }
 
+    [Fact]
+    public void Microphone_IsChosen_AndAMissingOneIsNamed_NotReplaced()
+    {
+        VoiceRecording.GiveConsent();
+        OnPage(page =>
+        {
+            Assert.Equal("Windows default (Built-in microphone)", Label(page));
+            Assert.False(_microphone.IsListening);
+            page.MicrophoneCombo.SelectedIndex = 2;
+            Assert.Equal("Travel headset", MicrophoneSettings.Load().Name);
+            Assert.Contains("telephone quality", page.MicrophoneText.Text);
+
+            _microphone.Connected.RemoveAll(m => m.Id == FakeMicrophone.Headset);
+            page.RefreshMicrophones();
+            Assert.Equal("Travel headset (not connected)", Label(page));
+            Assert.Contains("Travel headset is not connected", page.MicrophoneText.Text);
+            Assert.False(page.RecordButton.IsEnabled);
+            Assert.False(page.ListenButton.IsEnabled);
+            Assert.False(page.LevelSlider.IsEnabled);
+        });
+
+        // Also the next time, and it comes back by itself.
+        OnPage(page =>
+        {
+            Assert.Equal("Travel headset (not connected)", Label(page));
+            _microphone.Connected.Add(new Microphone(FakeMicrophone.Headset, "Travel headset", 48_000, false));
+            page.RefreshMicrophones();
+            Assert.Equal("Travel headset", Label(page));
+            Assert.Equal(Visibility.Collapsed, page.MicrophoneText.Visibility);
+            Click(page.RecordButton);
+            Assert.Equal(FakeMicrophone.Headset, _microphone.Used!.Id);
+
+            page.StopRecordingWithoutKeeping();
+            page.MicrophoneCombo.SelectedIndex = 0;
+            Assert.Null(MicrophoneSettings.Load().Id);
+            _microphone.Connected.Clear();
+            page.RefreshMicrophones();
+            Assert.Contains("finds no microphone", page.MicrophoneText.Text);
+            Assert.False(page.RecordButton.IsEnabled);
+        });
+    }
+
+    [Fact]
+    public void Level_IsShownInWords_OnlyAfterAsking()
+    {
+        OnPage(page =>
+        {
+            Assert.False(_microphone.IsListening);
+            Assert.Equal("Not checked", page.SetupLevelText.Text);
+            Click(page.ListenButton);
+            Assert.True(_microphone.IsListening);
+            foreach (var (db, words) in new[] { (-60.0, "Say something"), (-30.0, "Too soft"), (-10.0, "Good"), (0.0, "Too loud") })
+            {
+                _microphone.PeakDb = db;
+                page.Tick();
+                Assert.Equal(words, page.SetupLevelText.Text);
+            }
+
+            // A short silence between words does not change the verdict.
+            _microphone.PeakDb = -60;
+            page.Tick();
+            Assert.Equal("Too loud", page.SetupLevelText.Text);
+
+            // Another choice moves the meter to that microphone.
+            page.MicrophoneCombo.SelectedIndex = 2;
+            Assert.Equal(FakeMicrophone.Headset, _microphone.Used!.Id);
+            Assert.True(_microphone.IsListening);
+            Click(page.ListenButton);
+            Assert.False(_microphone.IsListening);
+            Assert.Equal("Not checked", page.SetupLevelText.Text);
+        });
+    }
+
+    [Fact]
+    public void Level_InWords_AgreesWithTheCheckAfterwards()
+    {
+        foreach (var (speech, level, remark) in new[]
+        {
+            (500, VoiceLevel.TooSoft, "Soft"), (9_000, VoiceLevel.Good, null), (90_000, VoiceLevel.TooLoud, "Too loud"),
+        })
+        {
+            byte[] wav = Sound(8, speech, noise: 5);
+            double peak = 20 * Math.Log10(WavFile.Samples(wav).Samples.Max(s => Math.Abs((int)s)) / 32_768.0);
+            Assert.Equal(level, VoiceLevels.Of(peak));
+            Assert.Equal(remark is not null, SoundCheck.Of(wav, Words(8)).Remarks.Any(r => r.StartsWith(remark ?? "", StringComparison.Ordinal)));
+        }
+    }
+
+    [Fact]
+    public void WindowsLevel_ChangesOnlyWithTheSlider_AndCanBePutBack()
+    {
+        VoiceRecording.GiveConsent();
+        OnPage(page =>
+        {
+            Click(page.ListenButton);
+            Click(page.RecordButton);
+            Click(page.RecordButton);
+            page.MicrophoneCombo.SelectedIndex = 2;
+            page.MicrophoneCombo.SelectedIndex = 0;
+            _microphone.Levels[FakeMicrophone.BuiltIn] = new MicrophoneLevel(0.5, false);
+            page.RefreshMicrophones();
+            Assert.Equal(50, page.LevelSlider.Value, 3);
+            Assert.Empty(_microphone.LevelsSet);
+            Assert.Equal(Visibility.Collapsed, page.PutBackButton.Visibility);
+
+            page.LevelSlider.Value = 70;
+            page.LevelSlider.Value = 80;
+            Assert.Equal([0.7, 0.8], _microphone.LevelsSet);
+            Assert.Equal("80 of 100", page.LevelValueText.Text);
+            Click(page.PutBackButton);
+            Assert.Equal(0.5, _microphone.LevelOf(FakeMicrophone.BuiltIn).Value, 6);
+            Assert.Equal(50, page.LevelSlider.Value, 3);
+            Assert.Equal(Visibility.Collapsed, page.PutBackButton.Visibility);
+
+            _microphone.Levels[FakeMicrophone.BuiltIn] = new MicrophoneLevel(0.5, true);
+            page.RefreshMicrophones();
+            Assert.Contains("muted", page.MicrophoneText.Text);
+        });
+    }
+
+    [Fact]
+    public void AMicrophoneThatDisappears_LeavesNoRecording_AndSaysWhy()
+    {
+        VoiceRecording.GiveConsent();
+        OnPage(page =>
+        {
+            Click(page.RecordButton);
+            page.Tick();
+            Assert.Contains("Starting the microphone", page.RecordingText.Text);
+            Assert.Equal(Visibility.Visible, page.RecordingLevel.Visibility);
+            _microphone.Recorded = TimeSpan.FromSeconds(3);
+            page.Tick();
+            Assert.Contains("3 of at most 20 seconds", page.RecordingText.Text);
+            _microphone.Problem = "The microphone was disconnected.";
+            page.Tick();
+            Assert.Equal("The microphone was disconnected. Nothing was kept.", page.RecordingText.Text);
+            Assert.Contains("disconnected", page.MicrophoneText.Text);
+            Assert.False(_microphone.IsListening);
+            Assert.Equal("Record", page.RecordButton.Content);
+            Assert.False(VoiceRecording.HasClips);
+
+            // The longest recording stops by itself.
+            Click(page.RecordButton);
+            _microphone.Recorded = VoiceRecording.Longest;
+            page.Tick();
+            Assert.False(_microphone.IsRecording);
+            Assert.True(VoiceRecording.HasClips);
+        });
+    }
+
+    [Fact]
+    public void TestRecording_GivesAdvice_AndIsNeverKept()
+    {
+        string[] tempBefore = Directory.GetFiles(Path.GetTempPath(), "folio-*.wav");
+        OnPage(page =>
+        {
+            Assert.False(page.TestRecordingButton.IsEnabled);
+            page.ConsentCheck.IsChecked = true;
+            Click(page.ConsentCheck);
+            Assert.True(page.TestRecordingButton.IsEnabled);
+
+            _microphone.Hears = TestSound(2, 6);
+            Click(page.TestRecordingButton);
+            Assert.False(page.RecordButton.IsEnabled);
+            Assert.Equal("Record", page.RecordButton.Content);
+            _microphone.Recorded = TimeSpan.FromSeconds(1);
+            page.Tick();
+            Assert.Contains("Stay quiet", page.TestText.Text);
+            _microphone.Recorded = TimeSpan.FromSeconds(4);
+            page.Tick();
+            Assert.Contains("Now say something", page.TestText.Text);
+            _microphone.Recorded = TimeSpan.FromSeconds(8);
+            page.Tick();
+            Assert.StartsWith("Good", page.TestText.Text);
+            Assert.False(_microphone.IsListening);
+            Assert.Equal(Visibility.Visible, page.HearTestButton.Visibility);
+            Assert.True(page.RecordButton.IsEnabled);
+            Assert.False(VoiceRecording.HasClips);
+            Assert.Empty(page.ClipList.Items);
+
+            // Stopping halfway, a lost microphone, and leaving the page each leave nothing to hear.
+            Click(page.TestRecordingButton);
+            Click(page.TestRecordingButton);
+            Assert.Equal("Stopped.", page.TestText.Text);
+            Assert.Equal(Visibility.Collapsed, page.HearTestButton.Visibility);
+            Click(page.TestRecordingButton);
+            _microphone.Problem = "The microphone was disconnected.";
+            page.Tick();
+            Assert.Equal("The test stopped.", page.TestText.Text);
+            Assert.Contains("disconnected", page.MicrophoneText.Text);
+            Assert.DoesNotContain("disconnected", page.RecordingText.Text);
+        });
+        Assert.Empty(Directory.GetFiles(VoiceRecording.Folder, "*.wav", SearchOption.AllDirectories));
+        Assert.Empty(Directory.GetFiles(Path.GetTempPath(), "folio-*.wav").Except(tempBefore));
+    }
+
+    [Fact]
+    public void TestRecording_NamesWhatIsWrong()
+    {
+        TimeSpan quiet = TimeSpan.FromSeconds(2);
+        Assert.StartsWith("Good", SoundCheck.AdviceForTest(TestSound(2, 6), quiet));
+        Assert.StartsWith("Soft", SoundCheck.AdviceForTest(TestSound(2, 6, speech: 500, noise: 5), quiet));
+        Assert.StartsWith("Too loud", SoundCheck.AdviceForTest(TestSound(2, 6, speech: 90_000), quiet));
+        Assert.Contains("room is noisy", SoundCheck.AdviceForTest(TestSound(2, 6, noise: 4_000), quiet));
+        Assert.Contains("hears nothing", SoundCheck.AdviceForTest(TestSound(2, 6, speech: 0, noise: 0), quiet));
+    }
+
+    /// <summary>First only the room, then speech.</summary>
+    internal static byte[] TestSound(double quiet, double speaking, int speech = 9_000, int noise = 20)
+    {
+        (short[] room, int rate) = WavFile.Samples(Sound(quiet, 0, noise));
+        return WavFile.Write([.. room, .. WavFile.Samples(Sound(speaking, speech, noise)).Samples], rate);
+    }
+
+    [Fact]
+    public void MoreSoundSettings_AreKeptAtOnce_AndUsedForTheNextRecording()
+    {
+        VoiceRecording.GiveConsent();
+        OnPage(page =>
+        {
+            Assert.False(page.MoreSoundExpander.IsExpanded);
+            Assert.False(page.HearExampleButton.IsEnabled);
+            Assert.True(page.SilenceCheck.IsChecked);
+            Assert.True(page.LoudnessCheck.IsChecked);
+            Assert.False(page.RumbleCheck.IsChecked);
+            page.RawCheck.IsChecked = true;
+            page.RumbleCheck.IsChecked = true;
+            Click(page.RawCheck);
+            Click(page.RecordButton);
+            Assert.True(_microphone.Used!.WithoutWindowsProcessing);
+            Assert.False(page.RawCheck.IsEnabled);
+            Click(page.RecordButton);
+            Assert.True(page.HearExampleButton.IsEnabled);
+        });
+        OnPage(page => Assert.True(page.RawCheck.IsChecked == true && page.RumbleCheck.IsChecked == true));
+        Assert.True(MicrophoneSettings.Load() is { WithoutWindowsProcessing: true, CutRumble: true, CutSilence: true });
+    }
+
+    private static string Label(MyVoicePanel page) =>
+        (string)page.MicrophoneCombo.SelectedItem.GetType().GetProperty("Label")!.GetValue(page.MicrophoneCombo.SelectedItem)!;
+
+    /// <summary>The page without a visible window, as it is right after opening.</summary>
+    private static void OnPage(Action<MyVoicePanel> test) => WpfTestHost.RunSta(() =>
+    {
+        var window = new SettingsWindow();
+        window.ShowMyVoice("nl");
+        window.MyVoiceForTests.RefreshMicrophones();
+        test(window.MyVoiceForTests);
+        window.Close();
+    });
+
     private static void Click(ButtonBase button) => button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
 
     /// <summary>As much text as someone reads in this time.</summary>
@@ -217,9 +472,7 @@ public sealed class MyVoiceTests : IDisposable
 
     private VoiceClip Keep(string language, string text, double seconds, int speech = 9_000, int noise = 20)
     {
-        string path = Path.Combine(_root, "take.wav");
-        File.WriteAllBytes(path, Sound(seconds, speech, noise));
-        return VoiceRecording.Keep(path, language, text, "Test");
+        return VoiceRecording.Keep(Sound(seconds, speech, noise), language, text, "Test");
     }
 
     /// <summary>Tones with a short pause every second, over a soft hiss.</summary>
@@ -227,46 +480,79 @@ public sealed class MyVoiceTests : IDisposable
     {
         const int rate = 44_100;
         var random = new Random(1);
-        var data = new byte[(int)(seconds * rate) * 2];
-        for (int i = 0; i < data.Length / 2; i++)
+        var samples = new short[(int)(seconds * rate)];
+        for (int i = 0; i < samples.Length; i++)
         {
             double tone = i % rate < rate * 0.85 ? speech * Math.Sin(i * 2 * Math.PI * 150 / rate) : 0;
-            short sample = (short)Math.Clamp(tone + (random.NextDouble() * 2 - 1) * noise, short.MinValue, short.MaxValue);
-            BitConverter.TryWriteBytes(data.AsSpan(i * 2), sample);
+            samples[i] = (short)Math.Clamp(tone + (random.NextDouble() * 2 - 1) * noise, short.MinValue, short.MaxValue);
         }
 
-        using var stream = new MemoryStream();
-        using var writer = new BinaryWriter(stream);
-        writer.Write("RIFF"u8);
-        writer.Write(36 + data.Length);
-        writer.Write("WAVEfmt "u8);
-        writer.Write(16);
-        writer.Write((short)1);
-        writer.Write((short)1);
-        writer.Write(rate);
-        writer.Write(rate * 2);
-        writer.Write((short)2);
-        writer.Write((short)16);
-        writer.Write("data"u8);
-        writer.Write(data.Length);
-        writer.Write(data);
-        writer.Flush();
-        return stream.ToArray();
+        return WavFile.Write(samples, rate);
     }
 
     internal sealed class FakeMicrophone : IVoiceRecorder
     {
+        public const string BuiltIn = "id-built-in";
+        public const string Headset = "id-headset";
+        private bool _stayOpen;
+
+        public List<Microphone> Connected { get; } =
+        [
+            new(BuiltIn, "Built-in microphone", 48_000, true),
+            new(Headset, "Travel headset", 16_000, false),
+        ];
+
+        public Dictionary<string, MicrophoneLevel> Levels { get; } = new()
+        {
+            [BuiltIn] = new(0.6, false),
+            [Headset] = new(0.9, false),
+        };
+
+        public List<double> LevelsSet { get; } = [];
+        public MicrophoneSettings? Used { get; private set; }
+        public byte[] Hears { get; set; } = Sound(8);
+        public double PeakDb { get; set; } = -10;
+        public bool IsListening { get; private set; }
         public bool IsRecording { get; private set; }
-        public void Start() => IsRecording = true;
-        public void Cancel() => IsRecording = false;
+        public TimeSpan Recorded { get; set; }
+        public string? Problem { get; set; }
+
+        public IReadOnlyList<Microphone> Microphones() => Connected.ToList();
+        public MicrophoneLevel LevelOf(string microphoneId) => Levels[microphoneId];
+        public double TakePeakDb() => PeakDb;
+
+        public void SetLevel(string microphoneId, double value)
+        {
+            Levels[microphoneId] = Levels[microphoneId] with { Value = value };
+            LevelsSet.Add(value);
+        }
+
+        public void Listen(MicrophoneSettings settings)
+        {
+            Used = settings;
+            IsListening = _stayOpen = true;
+        }
+
+        public void Start(MicrophoneSettings settings)
+        {
+            Used = settings;
+            Recorded = TimeSpan.Zero;
+            IsListening = IsRecording = true;
+        }
+
+        public void Cancel()
+        {
+            IsListening = IsRecording = _stayOpen = false;
+            Problem = null;
+        }
+
         public void Dispose() => Cancel();
 
-        public string Stop()
+        public byte[] Stop()
         {
             IsRecording = false;
-            string path = Path.Combine(Path.GetTempPath(), $"folio-test-{Guid.NewGuid():N}.wav");
-            File.WriteAllBytes(path, Sound(8));
-            return path;
+            IsListening = _stayOpen;
+            return Hears;
         }
     }
 

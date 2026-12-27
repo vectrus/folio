@@ -68,10 +68,10 @@ public sealed class SpeechServerClient
         }
     }
 
-    public async Task SendRecordingAsync(string wavPath, string serverFileName, CancellationToken cancellationToken = default)
+    public async Task SendRecordingAsync(byte[] wav, string serverFileName, CancellationToken cancellationToken = default)
     {
         using var form = new MultipartFormDataContent();
-        using var file = new ByteArrayContent(await File.ReadAllBytesAsync(wavPath, cancellationToken));
+        using var file = new ByteArrayContent(wav);
         file.Headers.ContentType = new MediaTypeHeaderValue("audio/wav");
         form.Add(file, "files", serverFileName);
         using HttpResponseMessage response = await SendAsync(

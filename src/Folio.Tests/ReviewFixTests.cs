@@ -653,10 +653,7 @@ public class ReviewFixTests : IDisposable
         var client = new SpeechServerClient(null, new HttpClient(handler));
         Assert.True((await client.FindAsync())!.SpeaksDutch);
 
-        Directory.CreateDirectory(_root);
-        string wav = Path.Combine(_root, "v.wav");
-        File.WriteAllBytes(wav, TestWav(1));
-        await client.SendRecordingAsync(wav, "folio-my-voice-x.wav");
+        await client.SendRecordingAsync(TestWav(1), "folio-my-voice-x.wav");
         Assert.Contains("name=files", handler.Bodies[1]);
         Assert.Contains("folio-my-voice-x.wav", handler.Bodies[1]);
 

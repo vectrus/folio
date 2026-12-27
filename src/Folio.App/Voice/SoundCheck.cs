@@ -8,7 +8,9 @@ public sealed record SoundCheck(TimeSpan Length, double PeakDb, double SpeechDb,
 {
     private const double SilentDb = -50;
     private const double SoftDb = -34;
-    private const double SmallestDistanceDb = 18;
+    internal const double SmallestDistanceDb = 18;
+    private const string LoudRemark = "Too loud: the sound is cut off. Sit further away or turn the microphone down.";
+    private const string SoftRemark = "Soft: sit closer or turn the microphone up.";
 
     public bool IsSilent => PeakDb < SilentDb;
 
@@ -16,34 +18,20 @@ public sealed record SoundCheck(TimeSpan Length, double PeakDb, double SpeechDb,
     {
         (short[] samples, int rate) = WavFile.Samples(wav);
         var length = TimeSpan.FromSeconds(samples.Length / (double)rate);
-        int peak = samples.Length == 0 ? 0 : samples.Max(s => Math.Abs((int)s));
-
-        // One loud click is no problem; a flat top over several samples is distortion.
-        int flat = 0;
-        int run = 0;
-        foreach (short sample in samples)
-        {
-            run = Math.Abs((int)sample) >= 32_600 ? run + 1 : 0;
-            flat += run == 3 ? 1 : 0;
-        }
-
-        int frame = Math.Max(1, rate / 50);
-        List<double> levels = samples.Chunk(frame)
-            .Where(c => c.Length == frame)
-            .Select(c => Db(Math.Sqrt(c.Average(s => (double)s * s))))
-            .Order()
-            .ToList();
-        double noise = levels.Count == 0 ? SilentDb * 2 : levels[levels.Count / 20];
-        double speech = levels.Count == 0 ? SilentDb * 2 : levels[levels.Count * 8 / 10];
+        int peak = Peak(samples);
+        bool tooLoud = IsCutOff(samples);
+        List<double> levels = Levels(samples, rate).Order().ToList();
+        double noise = At(levels, 0.05);
+        double speech = At(levels, 0.8);
 
         var remarks = new List<string>();
-        if (flat >= 3)
+        if (tooLoud)
         {
-            remarks.Add("Too loud: the sound is cut off. Sit further away or turn the microphone down.");
+            remarks.Add(LoudRemark);
         }
         else if (speech < SoftDb)
         {
-            remarks.Add("Soft: sit closer or turn the microphone up.");
+            remarks.Add(SoftRemark);
         }
 
         if (speech - noise < SmallestDistanceDb)
@@ -65,8 +53,69 @@ public sealed record SoundCheck(TimeSpan Length, double PeakDb, double SpeechDb,
             remarks.Add("Long for this text. Leave out long pauses.");
         }
 
-        return new SoundCheck(length, Db(peak), speech, noise, flat >= 3, remarks);
+        return new SoundCheck(length, Db(peak), speech, noise, tooLoud, remarks);
     }
 
-    private static double Db(double level) => 20 * Math.Log10(Math.Max(level, 0.3) / 32_768);
+    /// <summary>
+    /// Advice after a test recording that starts with <paramref name="quiet"/> without speech, so the room can be
+    /// measured apart from the voice.
+    /// </summary>
+    public static string AdviceForTest(byte[] wav, TimeSpan quiet)
+    {
+        (short[] samples, int rate) = WavFile.Samples(wav);
+        if (Db(Peak(samples)) < SilentDb)
+        {
+            return "Folio hears nothing. Check which microphone is chosen, and whether it is muted.";
+        }
+
+        // The click on the button and the start of the microphone are not the room.
+        int border = Math.Min(samples.Length, (int)(quiet.TotalSeconds * rate));
+        int start = Math.Min(border, rate / 2);
+        double noise = At(Levels(samples[start..border], rate).Order().ToList(), 0.5);
+        double speech = At(Levels(samples[border..], rate).Order().ToList(), 0.8);
+        if (IsCutOff(samples))
+        {
+            return LoudRemark;
+        }
+
+        if (speech < SoftDb)
+        {
+            return SoftRemark;
+        }
+
+        return speech - noise < SmallestDistanceDb
+            ? "Your voice is loud enough, but the room is noisy. Close the window, turn off a fan, or sit closer to the microphone."
+            : "Good: your voice is loud enough and the room is quiet.";
+    }
+
+    /// <summary>One level per 20 milliseconds, in the order of the recording.</summary>
+    internal static IEnumerable<double> Levels(short[] samples, int rate)
+    {
+        int frame = Math.Max(1, rate / 50);
+        return samples.Chunk(frame)
+            .Where(c => c.Length == frame)
+            .Select(c => Db(Math.Sqrt(c.Average(s => (double)s * s))));
+    }
+
+    /// <summary>The level that this part of the ordered levels stays under.</summary>
+    internal static double At(List<double> ordered, double part) =>
+        ordered.Count == 0 ? SilentDb * 2 : ordered[(int)(ordered.Count * part)];
+
+    internal static int Peak(short[] samples) => samples.Length == 0 ? 0 : samples.Max(s => Math.Abs((int)s));
+
+    /// <summary>One loud click is no problem; a flat top over several samples is distortion.</summary>
+    private static bool IsCutOff(short[] samples)
+    {
+        int flat = 0;
+        int run = 0;
+        foreach (short sample in samples)
+        {
+            run = Math.Abs((int)sample) >= 32_600 ? run + 1 : 0;
+            flat += run == 3 ? 1 : 0;
+        }
+
+        return flat >= 3;
+    }
+
+    internal static double Db(double level) => 20 * Math.Log10(Math.Max(level, 0.3) / 32_768);
 }

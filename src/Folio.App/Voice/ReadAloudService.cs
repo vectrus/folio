@@ -26,8 +26,9 @@ public static class ReadAloudService
                 "in its config.yaml and start it again.");
         }
 
-        string name = VoiceRecording.ServerFileName(example);
-        await server.SendRecordingAsync(VoiceRecording.FileOf(example), name, cancellationToken);
+        byte[] sound = ExampleSound.Of(example, MicrophoneSettings.Load());
+        string name = ExampleSound.ServerFileName(sound);
+        await server.SendRecordingAsync(sound, name, cancellationToken);
         return await ReadAsync(
             markdown,
             part => server.SpeakAsync(part, name, language, cancellationToken),
