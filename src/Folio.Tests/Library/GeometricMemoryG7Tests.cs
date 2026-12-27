@@ -8,7 +8,7 @@ public class GeometricMemoryG7Tests
     [Fact]
     public void Analysis_MakesNoNetworkOrModelCall()
     {
-        string source = File.ReadAllText(FindAppFile("GeometricMemoryAnalyzer.cs"));
+        string source = File.ReadAllText(FindAppFile("Library", "GeometricMemoryAnalyzer.cs"));
         Assert.DoesNotContain("HttpClient", source, StringComparison.Ordinal);
         Assert.DoesNotContain("Ollama", source, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("WebSearch", source, StringComparison.Ordinal);
@@ -149,38 +149,6 @@ public class GeometricMemoryG7Tests
         }
     }
 
-    private static string FindAppFile(string name)
-    {
-        string dir = AppContext.BaseDirectory;
-        for (int i = 0; i < 8; i++)
-        {
-            string candidate = Path.Combine(dir, "src", "Folio.App", name);
-            if (File.Exists(candidate))
-            {
-                return candidate;
-            }
-
-            string nested = Path.Combine(dir, name);
-            if (File.Exists(nested))
-            {
-                return nested;
-            }
-
-            dir = Path.GetFullPath(Path.Combine(dir, ".."));
-        }
-
-        string repo = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src", "Folio.App", name));
-        if (File.Exists(repo))
-        {
-            return repo;
-        }
-
-        string library = Path.Combine(@"c:\Users\juliu\Documents\projects\mdreader\src\Folio.App\Library", name);
-        if (File.Exists(library))
-        {
-            return library;
-        }
-
-        return Path.Combine(@"c:\Users\juliu\Documents\projects\mdreader\src\Folio.App", name);
-    }
+    private static string FindAppFile(params string[] parts) =>
+        Path.Combine([Ui.UiInventory.FindAppDirectory(), .. parts]);
 }

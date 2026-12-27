@@ -24,12 +24,6 @@ internal static class UiInventory
             dir = Path.GetFullPath(Path.Combine(dir, ".."));
         }
 
-        string fallback = @"c:\Users\juliu\Documents\projects\mdreader\src\Folio.App";
-        if (Directory.Exists(fallback))
-        {
-            return fallback;
-        }
-
         throw new DirectoryNotFoundException("Folio.App sources were not found.");
     }
 
