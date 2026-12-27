@@ -357,19 +357,7 @@ public partial class LibraryWindow : Window
         foreach (var target in _store.ListProjects().Where(p => p.Id != project.Id))
         {
             var choice = new System.Windows.Controls.MenuItem { Header = new System.Windows.Controls.TextBlock { Text = target.DisplayLabel } };
-            choice.Click += (_, _) => RunOnItem(() =>
-            {
-                if (item.IsUnread)
-                {
-                    _store.MoveUnreadFile(item.SourceHint!, target.Id);
-                }
-                else
-                {
-                    _store.MoveItem(project.Id, item.Id, target.Id);
-                }
-
-                ReloadProjects(project.Id);
-            });
+            choice.Click += (_, _) => RunOnItem(() => MoveTo(project, item, target));
             MoveMenu.Items.Add(choice);
         }
     }

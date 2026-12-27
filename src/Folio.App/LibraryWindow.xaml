@@ -56,7 +56,7 @@
         </Border>
 
         <TextBlock DockPanel.Dock="Bottom" Margin="20,8,20,10" Foreground="#5C6675" FontSize="12" TextWrapping="Wrap"
-                   Text="This is the library folder on disk. What you change here changes there, and the other way around. Removed documents go to the trash; restore them from Memory." />
+                   Text="This is the library folder on disk. What you change here changes there, and the other way around. Drag a document to a folder to move it. Removed documents go to the trash; restore them from Memory." />
 
         <Grid Margin="16,0">
             <Grid.ColumnDefinitions>
@@ -74,6 +74,7 @@
                         </StackPanel>
                     </Button>
                     <TreeView x:Name="ProjectTree" SelectedItemChanged="ProjectTree_SelectedItemChanged"
+                              AllowDrop="True" DragOver="ProjectTree_DragOver" DragLeave="ProjectTree_DragLeave" Drop="ProjectTree_Drop"
                               Background="Transparent" BorderThickness="0" Padding="0" AutomationProperties.Name="Library folders"
                               ScrollViewer.HorizontalScrollBarVisibility="Auto">
                         <TreeView.ItemContainerStyle>
@@ -165,7 +166,8 @@
                         </Border>
 
                         <ListBox x:Name="ItemList" Style="{DynamicResource FolioPlainList}" Padding="8"
-                                 MouseDoubleClick="ItemList_MouseDoubleClick" KeyDown="ItemList_KeyDown">
+                                 MouseDoubleClick="ItemList_MouseDoubleClick" KeyDown="ItemList_KeyDown"
+                                 PreviewMouseLeftButtonDown="ItemList_PreviewMouseLeftButtonDown" PreviewMouseMove="ItemList_PreviewMouseMove">
                             <ListBox.ItemTemplate>
                                 <DataTemplate>
                                     <Grid MinHeight="32" ToolTip="{Binding FileLabel}">

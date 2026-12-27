@@ -7,6 +7,7 @@
 - Put a Markdown file in the folder with Explorer or another program, and Folio lists it. An open Library window follows within a few seconds.
 - A PDF or Word file is listed as **not read yet** until you open it. Folio then keeps the text it read in its own records, and your file stays as it is. Memory cannot search a file that is not read yet.
 - Open an item, change it, and choose **Save**: Folio overwrites that file. If the file was changed elsewhere in the meantime, Folio asks first. **Save As…** makes a new file.
+- Drag a document from the list to a folder on the left to move it, or right-click it and choose **Move to**. A **linked** document stays where it is. Folio asks first when a document would leave a private folder for one that more sessions or models can read.
 - A file that you import from outside the library is copied into it. The original stays where it is.
 - Save the same text in a second project, and that folder gets its own copy, which follows the first. Change the copy on disk, and it becomes a document of its own.
 - Delete a file in Explorer, and it leaves the library too. It is then in the Windows Recycle Bin, not in Folio's trash. Put it back within 90 days and Folio recognises it.
