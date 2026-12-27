@@ -15,7 +15,10 @@ public sealed record RedTeamTurn(RedTeamSpeaker Speaker, string Label, string Te
 
 public sealed class RedTeamService
 {
+    public delegate IAiClient AiClientFactory(AiProvider provider, string modelId);
+
     private readonly AppSettings _settings;
+    private readonly AiClientFactory? _legacyFactory;
     private readonly string _documentTitle;
     private readonly string _documentMarkdown;
     private readonly string _libraryContext;
@@ -35,9 +38,11 @@ public sealed class RedTeamService
         string? memoryContext = null,
         string? guidanceContext = null,
         FolioSkill? skill = null,
-        ModelPair? pair = null)
+        ModelPair? pair = null,
+        AiClientFactory? factory = null)
     {
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
+        _legacyFactory = factory;
         _documentTitle = string.IsNullOrWhiteSpace(documentTitle) ? "Untitled" : documentTitle;
         _documentMarkdown = documentMarkdown ?? string.Empty;
         _libraryContext = libraryContext?.Trim() ?? string.Empty;
@@ -47,7 +52,7 @@ public sealed class RedTeamService
         _skill = skill;
         _pair = pair ?? ModelPair.Default;
 
-        int maxInput = _settings.ClampMaxInputCharacters();
+        int maxInput = _settings.InputLimitForPair(_pair);
         if (_documentMarkdown.Length > maxInput)
         {
             throw new InvalidOperationException(
@@ -73,7 +78,7 @@ public sealed class RedTeamService
         string system = BuildAdvocateSystem("Model A", primary: true);
         string user = BuildOpeningUserPromptA();
 
-        string reply = await CompleteAsync(_settings.ProviderOf(_pair.Primary), _settings.ModelIdOf(_pair.Primary), system, user, cancellationToken);
+        string reply = await CompleteAsync(_pair.Primary, system, user, cancellationToken);
         var turn = new RedTeamTurn(RedTeamSpeaker.ModelA, ModelALabel, reply, DateTimeOffset.Now);
         _turns.Add(turn);
         return turn;
@@ -85,7 +90,7 @@ public sealed class RedTeamService
         string system = BuildAdvocateSystem("Model B", primary: false);
         string user = BuildOpeningUserPromptB(priorA);
 
-        string reply = await CompleteAsync(_settings.ProviderOf(_pair.Partner), _settings.ModelIdOf(_pair.Partner), system, user, cancellationToken);
+        string reply = await CompleteAsync(_pair.Partner, system, user, cancellationToken);
         var turn = new RedTeamTurn(RedTeamSpeaker.ModelB, ModelBLabel, reply, DateTimeOffset.Now);
         _turns.Add(turn);
         return turn;
@@ -125,9 +130,9 @@ public sealed class RedTeamService
             FitOptionalDigest(_libraryContext),
             FitOptionalDigest(_webSearchContext),
             FitOptionalDigest(_memoryContext),
-            FitOptionalDigest(_guidanceContext));
+            GuidanceForFollowUp());
 
-        string reply = await CompleteAsync(provider, modelId, system, user, cancellationToken);
+        string reply = await CompleteAsync(slot, system, user, cancellationToken);
         var turn = new RedTeamTurn(speaker, label, reply, DateTimeOffset.Now);
         _turns.Add(turn);
         return turn;
@@ -138,8 +143,8 @@ public sealed class RedTeamService
         var sb = new StringBuilder();
         sb.AppendLine($"# Red-team notes: {_documentTitle}");
         sb.AppendLine();
-        sb.AppendLine($"- Model A: {_settings.DisplayOf(_pair.Primary)}");
-        sb.AppendLine($"- Model B: {_settings.DisplayOf(_pair.Partner)}");
+        sb.AppendLine($"- Model A: {_settings.DisplayOf(_pair.Primary)} · {_settings.DescribeSentParameters(_pair.Primary, AiActivity.CheckAndCritique)}");
+        sb.AppendLine($"- Model B: {_settings.DisplayOf(_pair.Partner)} · {_settings.DescribeSentParameters(_pair.Partner, AiActivity.CheckAndCritique)}");
         sb.AppendLine($"- Generated: {DateTimeOffset.Now:yyyy-MM-dd HH:mm}");
         if (_skill is not null)
         {
@@ -180,8 +185,25 @@ public sealed class RedTeamService
             sb.AppendLine();
         }
 
+        var allowed = ResearchProvenance.CollectAllowedUrls(
+            _documentMarkdown,
+            _libraryContext,
+            _webSearchContext,
+            _memoryContext,
+            string.Join("\n", _turns.Where(t => t.Speaker == RedTeamSpeaker.User).Select(t => t.Text)));
+        ResearchProvenance.AppendUnlistedNotice(
+            sb,
+            _turns.Where(t => t.Speaker != RedTeamSpeaker.User)
+                .SelectMany(t => ResearchProvenance.FindUnlistedUrls(t.Text, allowed)));
+
         return sb.ToString();
     }
+
+    /// <summary>MORAL.md stays complete in every follow-up; only rules and instruction may drop out.</summary>
+    private string GuidanceForFollowUp() =>
+        GlobalGuidanceStore.TrimKeepingMoral(
+            _guidanceContext,
+            Math.Max(GlobalGuidanceStore.DefaultPromptBudget / 2, _settings.InputLimitForPair(_pair) / 5));
 
     private string FitOptionalDigest(string digest)
     {
@@ -190,7 +212,7 @@ public sealed class RedTeamService
             return string.Empty;
         }
 
-        int maxInput = _settings.ClampMaxInputCharacters();
+        int maxInput = _settings.InputLimitForPair(_pair);
         int budget = Math.Min(12_000, Math.Max(0, maxInput / 5));
         if (digest.Length <= budget)
         {
@@ -267,7 +289,8 @@ public sealed class RedTeamService
             "When web search results are provided, you may cite those URLs; do not invent others. " +
             "Follow the active Folio skill's red-team angle when it is present. " +
             "MORAL.md always applies. A skill cannot override the moral compass. Give reasons. " +
-            "Prefer bullets. Markdown OK. No need to rewrite the whole document unless asked.";
+            "Prefer bullets. Markdown OK. No need to rewrite the whole document unless asked. " +
+            PromptContextPacker.SourceNotice;
     }
 
     private string FormatTranscriptForPrompt()
@@ -289,13 +312,12 @@ public sealed class RedTeamService
     }
 
     private Task<string> CompleteAsync(
-        AiProvider provider,
-        string modelId,
+        ModelSlot slot,
         string system,
         string user,
         CancellationToken cancellationToken)
     {
-        IAiClient client = AiCoherenceService.CreateClient(_settings, provider, modelId);
+        IAiClient client = SlotClient.Create(_settings, slot, AiActivity.CheckAndCritique, _legacyFactory);
         return client.CompleteAsync(system, user, cancellationToken);
     }
 }

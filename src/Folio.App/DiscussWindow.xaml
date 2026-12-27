@@ -3,149 +3,167 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Discuss document"
         Height="860"
-        Width="980"
+        Width="1280"
         WindowStartupLocation="CenterOwner"
         MinHeight="560"
         MinWidth="760"
-        ShowInTaskbar="False">
-    <DockPanel Margin="12">
-        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
-            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
-                <Button x:Name="LibraryItemButton"
-                        Content="Library item…"
-                        Width="110" Height="28"
-                        Margin="0,0,8,0"
-                        Click="LibraryItem_Click"
-                        ToolTip="Discuss a document stored in a library project." />
-                <Button x:Name="LibraryButton"
-                        Content="Library…"
-                        Width="90" Height="28"
-                        Margin="0,0,8,0"
-                        Click="Library_Click"
-                        ToolTip="Optionally attach extra library context for the discussion." />
-                <Button x:Name="OpenTabButton"
-                        Content="Open as tab"
-                        Width="100" Height="28"
-                        Click="OpenTab_Click"
-                        ToolTip="Open the library item as an editable tab." />
-            </StackPanel>
-            <TextBlock x:Name="HeaderText" FontWeight="SemiBold" TextWrapping="Wrap"
-                       VerticalAlignment="Center" />
-        </DockPanel>
-
-        <Border DockPanel.Dock="Top" BorderBrush="#DDD" BorderThickness="1" Padding="10" Margin="0,0,0,8" Background="#FAFAFA">
-            <StackPanel>
-                <Grid Margin="0,0,0,8">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="70" />
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <TextBlock Text="Source:" VerticalAlignment="Center" />
-                    <ComboBox x:Name="SourceCombo" Grid.Column="1" Height="28"
-                              DisplayMemberPath="Label"
-                              SelectionChanged="SourceCombo_SelectionChanged" />
-                    <Button Grid.Column="2" Content="Refresh" Width="80" Height="28" Margin="8,0,0,0"
-                            Click="Refresh_Click"
-                            ToolTip="Reload the current source so later answers see your edits." />
-                </Grid>
-                <DockPanel Margin="0,0,0,6">
-                    <Button x:Name="SkillButton" DockPanel.Dock="Right" Content="Folio skill…"
-                            Width="110" Height="26" Margin="8,0,0,0" Click="Skill_Click"
-                            ToolTip="View or edit the Folio skill for this subject." />
-                    <TextBlock x:Name="SkillText" VerticalAlignment="Center" TextWrapping="Wrap"
-                               Text="Folio skill: resolving…" />
-                </DockPanel>
-                <CheckBox x:Name="GuidanceCheck" Content="Include global instruction and rules"
-                          Margin="0,0,0,4" IsChecked="True"
-                          Checked="Assist_Changed" Unchecked="Assist_Changed"
-                          ToolTip="Loads Library/guidance/FOLIO.md and RULES.md. MORAL.md always stays on. These files are a compass, not a fuse." />
-                <CheckBox x:Name="MemoryCheck" Content="Include geometric memory"
-                          Margin="0,0,0,8" IsChecked="True"
-                          Checked="Assist_Changed" Unchecked="Assist_Changed"
-                          ToolTip="Pull nearby notes from other library projects." />
-                <CheckBox x:Name="WebSearchCheck" Content="Include web search (falls back to other sources)" IsChecked="True"
-                          Margin="0,0,0,8" Checked="WebSearch_Changed" Unchecked="WebSearch_Changed" />
-                <Grid Margin="0,0,0,8">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="70" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-                    <TextBlock Text="Provider:" VerticalAlignment="Center" />
-                    <ComboBox x:Name="WebProviderCombo" Grid.Column="1" Height="28" IsEnabled="False" />
-                </Grid>
-                <TextBlock Text="Search queries (one per line, max 3):" Margin="0,0,0,4" />
-                <TextBox x:Name="SearchQueriesBox"
-                         AcceptsReturn="True"
-                         TextWrapping="Wrap"
-                         Height="44"
-                         IsEnabled="False"
-                         VerticalScrollBarVisibility="Auto" />
-                <DockPanel Margin="0,8,0,4">
-                    <Button x:Name="QuoteButton" DockPanel.Dock="Right" Content="Quote selection"
-                            Width="120" Height="26" Margin="8,0,0,0" Click="Quote_Click"
-                            ToolTip="Quote the selected text from the editor so the agent answers that part." />
-                    <Button x:Name="ClearQuoteButton" DockPanel.Dock="Right" Content="Clear quote"
-                            Width="90" Height="26" Margin="8,0,0,0" Click="ClearQuote_Click" />
-                    <TextBlock Text="Quoted passage (optional)" VerticalAlignment="Center" />
-                </DockPanel>
-                <TextBox x:Name="QuoteBox"
-                         AcceptsReturn="True"
-                         TextWrapping="Wrap"
-                         Height="56"
-                         VerticalScrollBarVisibility="Auto" />
-                <TextBlock x:Name="ContextStatusText" Margin="0,8,0,0" Foreground="#666" TextWrapping="Wrap"
-                           Text="Opening this window starts nothing. Type a question, then ask Model A, Model B, Model C, or both." />
-            </StackPanel>
-        </Border>
-
-        <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
-            <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,8,0,0">
-                <Button x:Name="SendButton" Content="Send" Width="80" Height="30"
-                        Margin="0,0,8,0" Click="Send_Click" IsDefault="True" />
-                <Button x:Name="AskAButton" Content="Ask A" Width="80" Height="30"
-                        Margin="0,0,8,0" Click="AskA_Click" />
-                <Button x:Name="AskBButton" Content="Ask B" Width="80" Height="30"
-                        Margin="0,0,8,0" Click="AskB_Click" />
-                <Button x:Name="AskCButton" Content="Ask C" Width="80" Height="30"
-                        Margin="0,0,8,0" Click="AskC_Click" Visibility="Collapsed" />
-                <Button x:Name="AskBothButton" Content="Ask both" Width="100" Height="30"
-                        Margin="0,0,8,0" Click="AskBoth_Click" />
-                <Button x:Name="InsertButton" Content="Insert last reply" Width="120" Height="30"
-                        Margin="0,0,8,0" Click="Insert_Click" IsEnabled="False"
-                        ToolTip="Insert the latest agent reply into the current editor tab." />
-                <Button x:Name="NotesButton" Content="Open as notes tab" Width="130" Height="30"
-                        Margin="0,0,8,0" Click="Notes_Click" IsEnabled="False" />
-                <Button x:Name="SaveLibraryButton" Content="Save to library…" Width="130" Height="30"
-                        Margin="0,0,8,0" Click="SaveLibrary_Click" IsEnabled="False" />
-                <Button Content="Close" Width="90" Height="30" IsCancel="True" Click="Close_Click" />
-            </StackPanel>
-
+        Background="#F3F4F6"
+        ShowInTaskbar="False"
+        PreviewKeyDown="Window_PreviewKeyDown"
+        Closing="Window_Closing"
+        Activated="Window_Activated"
+        SizeChanged="Window_SizeChanged">
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/Folio;component/Theme/FolioFluent.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </Window.Resources>
+    <DockPanel>
+        <Border DockPanel.Dock="Top" Padding="16,10">
             <Grid>
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="140" />
+                    <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <ComboBox x:Name="AgentCombo" Height="28" VerticalAlignment="Top" Margin="0,0,8,0"
-                          ToolTip="Agent used by Send. Ask A, Ask B, and Ask both stay available." />
-                <TextBox x:Name="UserInput"
-                         Grid.Column="1"
-                         AcceptsReturn="True"
-                         TextWrapping="Wrap"
-                         MinHeight="72"
-                         MaxHeight="140"
-                         VerticalScrollBarVisibility="Auto"
-                         PreviewKeyDown="UserInput_PreviewKeyDown" />
+                <Button x:Name="SetupToggleButton" Style="{StaticResource FolioQuietButton}" Click="SetupToggle_Click" Margin="0,0,8,0" Padding="8,5" ToolTip="Show or hide the setup panel" AutomationProperties.Name="Setup">
+                    <TextBlock Style="{StaticResource FolioIcon}" Text="&#xE700;" />
+                </Button>
+                <StackPanel Grid.Column="1">
+                    <TextBlock x:Name="HeaderText" Style="{StaticResource FolioHeading}" TextTrimming="CharacterEllipsis" />
+                    <TextBlock x:Name="ContextStatusText" Style="{StaticResource FolioSecondaryText}"
+                               Text="Opening this window starts nothing. Type a question, then ask Model A, Model B, Model C, or both." />
+                </StackPanel>
+                <StackPanel Grid.Column="2" Orientation="Horizontal">
+                    <Button x:Name="ArticleButton" Content="Write article…" Click="Article_Click" IsEnabled="False" Margin="0,0,8,0"
+                            ToolTip="Opens Blog post with this document and the discussion as input" />
+                    <Button x:Name="NotesButton" Content="Open as notes tab" Click="Notes_Click" IsEnabled="False" Margin="0,0,8,0" />
+                    <Button x:Name="SaveLibraryButton" Content="Save to library…" Click="SaveLibrary_Click" IsEnabled="False" Margin="0,0,8,0" />
+                    <Button Content="Close" Click="Close_Click" Style="{StaticResource FolioQuietButton}" />
+                </StackPanel>
             </Grid>
+        </Border>
+
+        <DockPanel DockPanel.Dock="Bottom">
+            <ProgressBar x:Name="RoundProgress" DockPanel.Dock="Top" Height="4" IsIndeterminate="True" Visibility="Collapsed" />
+            <TextBlock x:Name="StatusText" DockPanel.Dock="Top" Margin="16,8,16,0" TextWrapping="Wrap" Style="{StaticResource FolioSecondaryText}" />
+            <DockPanel DockPanel.Dock="Top" Margin="16,8,16,0">
+                <Button x:Name="ClearQuoteButton" DockPanel.Dock="Right" Content="Clear quote" Click="ClearQuote_Click" Margin="8,0,0,0" />
+                <Button x:Name="QuoteButton" DockPanel.Dock="Right" Content="Quote selection" Click="Quote_Click" Margin="8,0,0,0"
+                        ToolTip="Quote the text you selected in the document here, or in the editor." />
+                <Button x:Name="ScienceCheckButton" DockPanel.Dock="Right" Content="Check science"
+                        Click="ScienceCheck_Click" Margin="8,0,0,0"
+                        ToolTip="Checks the quote, or the editor selection, on this computer. Nothing is sent." />
+                <TextBox x:Name="QuoteBox" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="40" MaxHeight="72" VerticalScrollBarVisibility="Auto"
+                         ToolTip="Quoted passage (optional)" />
+            </DockPanel>
+            <TextBox x:Name="UserInput"
+                     DockPanel.Dock="Top"
+                     Margin="16,8,16,0"
+                     AcceptsReturn="True"
+                     TextWrapping="Wrap"
+                     MinHeight="56"
+                     MaxHeight="120"
+                     VerticalScrollBarVisibility="Auto"
+                     PreviewKeyDown="UserInput_PreviewKeyDown" />
+            <DockPanel Margin="16,8,16,12">
+                <ComboBox x:Name="AgentCombo" DockPanel.Dock="Left" Width="160" Margin="0,0,8,0" VerticalAlignment="Center"
+                          ToolTip="Agent used by Send. Ask A, Ask B, and Ask both stay available." />
+                <WrapPanel x:Name="AskButtonsPanel" HorizontalAlignment="Right">
+                    <Button x:Name="StopButton" Content="Stop" Click="Stop_Click" Visibility="Collapsed" Margin="0,0,8,8" />
+                    <Button x:Name="AskAButton" Content="Ask A" Click="AskA_Click" Margin="0,0,8,8" />
+                    <Button x:Name="AskBButton" Content="Ask B" Click="AskB_Click" Margin="0,0,8,8" />
+                    <Button x:Name="AskCButton" Content="Ask C" Click="AskC_Click" Visibility="Collapsed" Margin="0,0,8,8" />
+                    <Button x:Name="AskBothButton" Content="Ask both" Click="AskBoth_Click" Margin="0,0,8,8" />
+                    <Button x:Name="AskMenuButton" Content="Ask…" Click="AskMenu_Click" Visibility="Collapsed" Margin="0,0,8,8">
+                        <Button.ContextMenu>
+                            <ContextMenu>
+                                <MenuItem Header="Ask A" Click="AskA_Click" />
+                                <MenuItem Header="Ask B" Click="AskB_Click" />
+                                <MenuItem x:Name="AskCMenuItem" Header="Ask C" Click="AskC_Click" />
+                                <MenuItem Header="Ask both" Click="AskBoth_Click" />
+                            </ContextMenu>
+                        </Button.ContextMenu>
+                    </Button>
+                    <Button x:Name="InsertButton" Content="Insert last reply" Click="Insert_Click" IsEnabled="False" Margin="0,0,8,8"
+                            ToolTip="Insert the latest agent reply into the current editor tab." />
+                    <Button x:Name="SendButton" Content="Send" Style="{StaticResource FolioPrimaryButton}" Click="Send_Click" IsDefault="True" Margin="0,0,0,8" />
+                </WrapPanel>
+            </DockPanel>
         </DockPanel>
 
-        <TextBlock x:Name="StatusText" DockPanel.Dock="Bottom" Margin="0,0,0,8"
-                   Foreground="#666" TextWrapping="Wrap" />
-
-        <Border BorderBrush="#DDD" BorderThickness="1" Background="#FAFAFA">
-            <ScrollViewer x:Name="TranscriptScroll" VerticalScrollBarVisibility="Auto" Padding="10">
-                <StackPanel x:Name="TranscriptPanel" />
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition x:Name="SetupColumn" Width="288" />
+                <ColumnDefinition Width="*" MinWidth="180" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="1.1*" MinWidth="220" />
+            </Grid.ColumnDefinitions>
+            <ScrollViewer x:Name="SetupPanel" Grid.Column="0" VerticalScrollBarVisibility="Auto" Padding="12,8">
+                <StackPanel>
+                    <Expander Header="What you discuss" IsExpanded="True" Style="{StaticResource FolioSection}">
+                        <StackPanel>
+                            <ComboBox x:Name="SourceCombo" DisplayMemberPath="Label" SelectionChanged="SourceCombo_SelectionChanged" Margin="0,0,0,8" />
+                            <WrapPanel>
+                                <Button Content="Refresh" Click="Refresh_Click" Margin="0,0,8,8"
+                                        ToolTip="Reload the current source so later answers see your edits." />
+                                <Button x:Name="LibraryItemButton" Content="Choose document…" Click="LibraryItem_Click" Margin="0,0,8,8"
+                                        ToolTip="Discuss an open tab, a library item, or a file on disk." />
+                                <Button x:Name="OpenTabButton" Content="Open as tab" Click="OpenTab_Click"
+                                        ToolTip="Open this document as an editable tab." />
+                            </WrapPanel>
+                        </StackPanel>
+                    </Expander>
+                    <Expander Header="Library context" Style="{StaticResource FolioSection}">
+                        <Button x:Name="LibraryButton" Content="Library…" Click="Library_Click" HorizontalAlignment="Left"
+                                ToolTip="Optionally attach extra library context for the discussion." />
+                    </Expander>
+                    <Expander Header="Folio skill" Style="{StaticResource FolioSection}">
+                        <DockPanel>
+                            <Button x:Name="SkillButton" DockPanel.Dock="Right" Content="Folio skill…" Click="Skill_Click" Margin="8,0,0,0" />
+                            <TextBlock x:Name="SkillText" VerticalAlignment="Center" TextWrapping="Wrap" Text="Folio skill: resolving…" />
+                        </DockPanel>
+                    </Expander>
+                    <Expander Header="Context" Style="{StaticResource FolioSection}">
+                        <StackPanel>
+                            <CheckBox x:Name="GuidanceCheck" Content="Include global instruction and rules"
+                                      IsChecked="True" Checked="Assist_Changed" Unchecked="Assist_Changed" />
+                            <CheckBox x:Name="MemoryCheck" Content="Include geometric memory"
+                                      IsChecked="True" Checked="Assist_Changed" Unchecked="Assist_Changed" />
+                        </StackPanel>
+                    </Expander>
+                    <Expander Header="Web search" Style="{StaticResource FolioSection}">
+                        <StackPanel>
+                            <CheckBox x:Name="WebSearchCheck" Content="Include web search (falls back to other sources)" IsChecked="True"
+                                      Checked="WebSearch_Changed" Unchecked="WebSearch_Changed" />
+                            <ComboBox x:Name="WebProviderCombo" IsEnabled="False" Margin="0,8,0,8" />
+                            <TextBlock Text="Search queries (one per line, max 3):" Style="{StaticResource FolioSecondaryText}" />
+                            <TextBox x:Name="SearchQueriesBox" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="44" IsEnabled="False" />
+                        </StackPanel>
+                    </Expander>
+                </StackPanel>
             </ScrollViewer>
-        </Border>
+            <Border Grid.Column="1" Margin="8,8,0,8" Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="8">
+                <DockPanel>
+                    <TextBlock x:Name="DocumentInfoText" DockPanel.Dock="Top" Margin="12,8" Style="{StaticResource FolioSecondaryText}" TextTrimming="CharacterEllipsis" />
+                    <TextBox x:Name="DocumentBox" IsReadOnly="True" IsReadOnlyCaretVisible="True" TextWrapping="Wrap" BorderThickness="0"
+                             Background="Transparent" Padding="12,0,12,12" VerticalScrollBarVisibility="Auto" IsInactiveSelectionHighlightEnabled="True"
+                             AutomationProperties.Name="Document under discussion" />
+                </DockPanel>
+            </Border>
+            <GridSplitter Grid.Column="2" Width="8" HorizontalAlignment="Stretch" Background="Transparent" />
+            <Border Grid.Column="3" Margin="0,8,8,8" Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="8">
+                <Grid>
+                    <TextBlock x:Name="EmptyTranscriptText" Style="{StaticResource FolioSecondaryText}" TextWrapping="Wrap" TextAlignment="Center"
+                               VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="320" Margin="16"
+                               Text="Type a question below. The answers appear here. To ask about one passage, select it in the document and choose Quote selection." />
+                    <ScrollViewer x:Name="TranscriptScroll" VerticalScrollBarVisibility="Auto" Padding="10">
+                        <StackPanel x:Name="TranscriptPanel" MaxWidth="860" HorizontalAlignment="Stretch" />
+                    </ScrollViewer>
+                </Grid>
+            </Border>
+        </Grid>
     </DockPanel>
 </Window>

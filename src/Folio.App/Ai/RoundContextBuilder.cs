@@ -46,17 +46,20 @@ public static class RoundContextBuilder
         var notes = new List<string>();
         int max = settings.ClampMaxInputCharacters();
 
-        var assist = SessionAssistContext.Build(
-            settings,
-            documentMarkdown,
-            memoryQueryText ?? (documentTitle + "\n\n" + documentMarkdown),
-            attachLibrary,
-            attachProjectId,
-            attachItemIds,
-            includeMemory,
-            includeGuidance,
-            webSearchEnabled,
-            libraryStore);
+        var assist = await Task.Run(
+            () => SessionAssistContext.Build(
+                settings,
+                documentMarkdown,
+                memoryQueryText ?? (documentTitle + "\n\n" + documentMarkdown),
+                attachLibrary,
+                attachProjectId,
+                attachItemIds,
+                includeMemory,
+                includeGuidance,
+                webSearchEnabled,
+                libraryStore,
+                packDocumentMarkdown?.Length),
+            cancellationToken).ConfigureAwait(true);
         notes.AddRange(assist.Notes);
 
         if (webSearchEnabled)

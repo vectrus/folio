@@ -15,6 +15,17 @@ public partial class App : Application
         // One-way MDReader → Folio AppData copy (never deletes legacy data).
         LegacyDataMigrator.MigrateIfNeeded();
 
+        _ = AppSettings.Load();
+        string? settingsWarning = AppSettings.ConsumeLoadWarning();
+        if (!string.IsNullOrWhiteSpace(settingsWarning))
+        {
+            MessageBox.Show(
+                settingsWarning,
+                "Folio settings",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+        }
+
         // Needed so Encoding.GetEncoding(1252) (legacy Windows-1252 fallback
         // for markdown files without a BOM that aren't valid UTF-8) resolves
         // - .NET no longer ships legacy code pages built in.
@@ -43,14 +54,14 @@ public partial class App : Application
             return;
         }
 
+        Help.HelpWindow.RegisterF1();
         var mainWindow = new MainWindow();
         MainWindow = mainWindow;
         mainWindow.Show();
 
-        foreach (var path in args)
-        {
-            mainWindow.OpenFileInNewTab(path);
-        }
+        OpenRequested(mainWindow, args);
+
+        mainWindow.OfferRecovery();
 
         // No file argument (e.g. Start Menu): empty state with New / Open.
         if (mainWindow.TabCount == 0)
@@ -60,18 +71,32 @@ public partial class App : Application
 
         SingleInstance.StartListening(paths => Dispatcher.Invoke(() =>
         {
-            foreach (string path in paths)
-            {
-                mainWindow.OpenFileInNewTab(path);
-            }
-
             if (mainWindow.WindowState == WindowState.Minimized)
             {
                 mainWindow.WindowState = WindowState.Normal;
             }
 
             mainWindow.Activate();
+            OpenRequested(mainWindow, paths);
         }));
+    }
+
+    /// <summary>The installer starts Folio with this to show which extra programs are installed.</summary>
+    internal const string SetupCheckArgument = "--setup-check";
+
+    private static void OpenRequested(MainWindow window, IEnumerable<string> args)
+    {
+        foreach (string arg in args)
+        {
+            if (string.Equals(arg, SetupCheckArgument, StringComparison.OrdinalIgnoreCase))
+            {
+                window.ShowHelp(Help.HelpContent.SetupId);
+            }
+            else
+            {
+                window.OpenFileInNewTab(arg);
+            }
+        }
     }
 
     // Last-resort safety net: a single bad click (e.g. a markdown link whose

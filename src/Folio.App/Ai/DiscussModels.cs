@@ -1,3 +1,5 @@
+using Folio.App.Library;
+
 namespace Folio.App.Ai;
 
 /// <summary>
@@ -7,7 +9,8 @@ public sealed record DiscussTabSnapshot(
     string Key,
     string Title,
     string Markdown,
-    string SelectedText);
+    string SelectedText,
+    LibraryItemRef? Library = null);
 
 /// <summary>
 /// Live editor state the discussion window reads so the human can keep editing.

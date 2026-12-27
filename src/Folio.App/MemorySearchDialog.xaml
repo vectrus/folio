@@ -7,41 +7,42 @@
         WindowStartupLocation="CenterOwner"
         MinHeight="480"
         MinWidth="640"
+        Background="#F3F4F6"
         ShowInTaskbar="False">
-    <DockPanel Margin="12">
-        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
-            <Button x:Name="SearchButton" DockPanel.Dock="Right" Content="Search" Width="90" Height="28"
-                    Margin="8,0,0,0" Click="Search_Click" IsDefault="True" />
-            <TextBox x:Name="QueryBox" Height="28" VerticalContentAlignment="Center"
-                     ToolTip="Search titles, notes, books, and links stored in memory." />
-        </DockPanel>
-
-        <TextBlock x:Name="StatusText" DockPanel.Dock="Top" Foreground="#666" TextWrapping="Wrap" Margin="0,0,0,8"
-                   Text="Search memory, then add a hit to this session or store something new." />
-
-        <Border DockPanel.Dock="Bottom" BorderBrush="#DDD" BorderThickness="1" Padding="10" Margin="0,8,0,0" Background="#FAFAFA">
-            <StackPanel>
-                <TextBlock Text="Add to memory" FontWeight="SemiBold" Margin="0,0,0,6" />
-                <TextBox x:Name="NoteTitleBox" Height="26" Margin="0,0,0,6"
-                         ToolTip="Optional title for a new memory note." />
-                <TextBox x:Name="NoteBodyBox" AcceptsReturn="True" TextWrapping="Wrap" Height="64"
-                         VerticalScrollBarVisibility="Auto" Margin="0,0,0,8"
-                         ToolTip="Information to store in memory." />
-                <WrapPanel>
-                    <Button Content="Save note" Width="100" Height="28" Margin="0,0,8,0" Click="SaveNote_Click" />
-                    <Button Content="Add file…" Width="100" Height="28" Margin="0,0,8,0" Click="AddFile_Click" />
-                    <Button Content="Add URL…" Width="100" Height="28" Margin="0,0,8,0" Click="AddUrl_Click" />
-                </WrapPanel>
+    <DockPanel>
+        <Border DockPanel.Dock="Bottom" Background="#FFFFFF" BorderBrush="#E3E5E8" BorderThickness="0,1,0,0" Padding="24,12">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button x:Name="AddSelectedButton" Content="Add selected" MinWidth="120" Margin="0,0,8,0"
+                        Style="{DynamicResource FolioPrimaryButton}" Click="AddSelected_Click" />
+                <Button Content="Close" MinWidth="90" IsCancel="True" Click="Close_Click" />
             </StackPanel>
         </Border>
-
-        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
-            <Button x:Name="AddSelectedButton" Content="Add selected" Width="120" Height="30" Margin="0,0,8,0"
-                    Click="AddSelected_Click" />
-            <Button Content="Close" Width="90" Height="30" IsCancel="True" Click="Close_Click" />
-        </StackPanel>
-
-        <ListBox x:Name="HitList" SelectionMode="Extended" DisplayMemberPath="DisplayLabel"
-                 MouseDoubleClick="HitList_MouseDoubleClick" />
+        <DockPanel Margin="24">
+            <TextBlock DockPanel.Dock="Top" Text="Search memory" FontSize="20" FontWeight="SemiBold" Foreground="#1A2332" Margin="0,0,0,8" />
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                <Button x:Name="SearchButton" DockPanel.Dock="Right" Content="Search" MinWidth="90"
+                        Margin="8,0,0,0" Click="Search_Click" IsDefault="True" />
+                <TextBox x:Name="QueryBox" MinHeight="28" VerticalContentAlignment="Center"
+                         ToolTip="Search titles, notes, books, and links stored in memory." />
+            </DockPanel>
+            <TextBlock x:Name="StatusText" DockPanel.Dock="Top" Foreground="#5C6675" TextWrapping="Wrap" Margin="0,0,0,8"
+                       Text="Search memory, then add a hit to this session or store something new." />
+            <Expander x:Name="AddMemoryExpander" DockPanel.Dock="Bottom" Header="Add to memory" Margin="0,8,0,0">
+                <StackPanel Margin="0,8,0,0">
+                    <TextBox x:Name="NoteTitleBox" MinHeight="26" Margin="0,0,0,6"
+                             ToolTip="Optional title for a new memory note." />
+                    <TextBox x:Name="NoteBodyBox" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="64"
+                             VerticalScrollBarVisibility="Auto" Margin="0,0,0,8"
+                             ToolTip="Information to store in memory." />
+                    <WrapPanel>
+                        <Button Content="Save note" MinWidth="100" Margin="0,0,8,0" Click="SaveNote_Click" />
+                        <Button Content="Add file…" MinWidth="100" Margin="0,0,8,0" Click="AddFile_Click" />
+                        <Button Content="Add URL…" MinWidth="100" Click="AddUrl_Click" />
+                    </WrapPanel>
+                </StackPanel>
+            </Expander>
+            <ListBox x:Name="HitList" SelectionMode="Extended" DisplayMemberPath="DisplayLabel"
+                     MouseDoubleClick="HitList_MouseDoubleClick" />
+        </DockPanel>
     </DockPanel>
 </Window>

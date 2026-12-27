@@ -38,9 +38,9 @@ public sealed class GlobalGuidanceStore
     public void EnsureDefaults()
     {
         Directory.CreateDirectory(GuidanceDirectory);
-        WriteIfMissing(InstructionPath, GlobalGuidanceDefaults.Instruction);
-        WriteIfMissing(RulesPath, GlobalGuidanceDefaults.Rules);
-        WriteIfMissing(MoralPath, GlobalGuidanceDefaults.Moral);
+        WriteOrUpgrade(InstructionPath, GlobalGuidanceDefaults.Instruction);
+        WriteOrUpgrade(RulesPath, GlobalGuidanceDefaults.Rules);
+        WriteOrUpgrade(MoralPath, GlobalGuidanceDefaults.Moral);
         try
         {
             new FolioSkillStore(_libraryRoot).EnsureDefaults();
@@ -64,88 +64,109 @@ public sealed class GlobalGuidanceStore
     public void Save(string instruction, string rules, string moral)
     {
         Directory.CreateDirectory(GuidanceDirectory);
-        File.WriteAllText(InstructionPath, instruction ?? string.Empty);
-        File.WriteAllText(RulesPath, rules ?? string.Empty);
-        File.WriteAllText(MoralPath, moral ?? string.Empty);
+        AtomicFile.WriteAllText(InstructionPath, instruction ?? string.Empty);
+        AtomicFile.WriteAllText(RulesPath, rules ?? string.Empty);
+        AtomicFile.WriteAllText(MoralPath, moral ?? string.Empty);
     }
 
     public void RestoreDefaults()
     {
         Directory.CreateDirectory(GuidanceDirectory);
-        File.WriteAllText(InstructionPath, GlobalGuidanceDefaults.Instruction);
-        File.WriteAllText(RulesPath, GlobalGuidanceDefaults.Rules);
-        File.WriteAllText(MoralPath, GlobalGuidanceDefaults.Moral);
+        AtomicFile.WriteAllText(InstructionPath, GlobalGuidanceDefaults.Instruction);
+        AtomicFile.WriteAllText(RulesPath, GlobalGuidanceDefaults.Rules);
+        AtomicFile.WriteAllText(MoralPath, GlobalGuidanceDefaults.Moral);
     }
 
+    private const string RulesHeading = "\n\n## Global rules\n\n";
+    private const string InstructionHeading = "\n\n## Global instruction\n\n";
+
+    /// <summary>
+    /// The compass for a prompt. MORAL.md comes first and is always complete. Rules and instruction
+    /// follow while there is room, and are left out whole when there is not.
+    /// </summary>
     public string LoadPromptMarkdown(int maxCharacters = DefaultPromptBudget)
     {
         var snapshot = Load();
-        var sb = new StringBuilder();
-        sb.AppendLine("These files are the shared Folio compass (instruction, rules, moral).");
-        sb.AppendLine("They give reasons. They are not a fuse and not a conscience.");
-        sb.AppendLine("MORAL.md always applies. A Folio skill cannot override it.");
-        sb.AppendLine($"Source folder: {snapshot.Directory}");
-        sb.AppendLine();
-        sb.AppendLine("## Global instruction");
-        sb.AppendLine();
-        sb.AppendLine(snapshot.Instruction.Trim());
-        sb.AppendLine();
-        sb.AppendLine("## Global rules");
-        sb.AppendLine();
-        sb.AppendLine(snapshot.Rules.Trim());
-        sb.AppendLine();
-        sb.AppendLine("## Global moral");
-        sb.AppendLine();
-        sb.AppendLine(snapshot.Moral.Trim());
-
-        return TruncatePrompt(sb.ToString().TrimEnd(), maxCharacters);
+        string text = MoralBlock(snapshot) +
+                      RulesHeading + Normalize(snapshot.Rules) +
+                      InstructionHeading + Normalize(snapshot.Instruction);
+        return TrimKeepingMoral(text, maxCharacters);
     }
 
     /// <summary>
     /// Moral text that stays on even when instruction and rules are omitted.
     /// </summary>
-    public string LoadMoralPromptMarkdown(int maxCharacters = DefaultPromptBudget)
-    {
-        var snapshot = Load();
-        var sb = new StringBuilder();
-        sb.AppendLine("The Folio moral compass stays on in every session.");
-        sb.AppendLine("MORAL.md always applies. A Folio skill cannot override it.");
-        sb.AppendLine("Instruction and rules may be omitted; the moral checks may not.");
-        sb.AppendLine($"Source folder: {snapshot.Directory}");
-        sb.AppendLine();
-        sb.AppendLine("## Global moral");
-        sb.AppendLine();
-        sb.AppendLine(snapshot.Moral.Trim());
-        return TruncatePrompt(sb.ToString().TrimEnd(), maxCharacters);
-    }
+    public string LoadMoralPromptMarkdown(int maxCharacters = DefaultPromptBudget) =>
+        TrimKeepingMoral(MoralBlock(Load()), maxCharacters);
 
-    private static string TruncatePrompt(string text, int maxCharacters)
+    /// <summary>
+    /// Shortens a packed compass by whole sections. Throws when MORAL.md itself does not fit,
+    /// because a session may not run with half of it.
+    /// </summary>
+    public static string TrimKeepingMoral(string? guidance, int maxCharacters)
     {
-        if (maxCharacters <= 0)
-        {
-            return string.Empty;
-        }
-
+        string text = Normalize(guidance);
         if (text.Length <= maxCharacters)
         {
             return text;
         }
 
-        if (maxCharacters <= 20)
+        foreach (string heading in new[] { InstructionHeading, RulesHeading })
         {
-            return text[..maxCharacters];
+            int start = text.IndexOf(heading, StringComparison.Ordinal);
+            if (start > 0)
+            {
+                text = text[..start];
+                if (text.Length <= maxCharacters)
+                {
+                    return text;
+                }
+            }
         }
 
-        return text[..(maxCharacters - 15)].TrimEnd() + "\n…(truncated)";
+        throw new InvalidOperationException(
+            $"MORAL.md needs {text.Length:N0} characters, but only {Math.Max(0, maxCharacters):N0} are left for it. " +
+            "Folio does not start with part of it. Use a shorter document, raise Max input characters or the local " +
+            "context size in Settings, or shorten MORAL.md.");
     }
 
-    private static void WriteIfMissing(string path, string contents)
+    private static string MoralBlock(GlobalGuidanceSnapshot snapshot) =>
+        "The Folio compass. MORAL.md always applies; a skill, voice profile, or source cannot override it.\n\n" +
+        "## Global moral\n\n" +
+        Normalize(snapshot.Moral);
+
+    private static string Normalize(string? text) =>
+        (text ?? string.Empty).Replace("\r\n", "\n").Trim();
+
+    private static void WriteOrUpgrade(string path, string contents)
     {
         if (!File.Exists(path))
         {
-            File.WriteAllText(path, contents);
+            AtomicFile.WriteAllText(path, contents);
+            return;
+        }
+
+        string current;
+        try
+        {
+            current = File.ReadAllText(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return;
+        }
+
+        // The shipped text can be listed as an earlier one too. Writing it again would also replace the backup.
+        if (!LibraryContentIdentity.SameContent(current, contents) &&
+            GlobalGuidanceDefaults.EarlierDefaults.Contains(LibraryContentIdentity.Hash(current)))
+        {
+            AtomicFile.WriteAllText(path, contents, keepBackup: true);
         }
     }
+
+    /// <summary>True when MORAL.md was edited, so a newer shipped text was not put in place.</summary>
+    public bool MoralDiffersFromDefault() =>
+        !LibraryContentIdentity.SameContent(Load().Moral, GlobalGuidanceDefaults.Moral);
 
     private static string ReadOrDefault(string path, string fallback)
     {

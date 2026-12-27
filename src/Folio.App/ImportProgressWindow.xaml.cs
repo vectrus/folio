@@ -19,6 +19,7 @@ public partial class ImportProgressWindow : Window
     private ImportProgressWindow(string title)
     {
         InitializeComponent();
+        Folio.App.Theme.FolioDialogTheme.Apply(this);
         TitleText.Text = title;
         StatusText.Text = "Starting…";
         _timer.Tick += (_, _) => UpdateElapsed();

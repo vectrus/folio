@@ -30,6 +30,8 @@ public sealed class WebSearchService
     /// Searches with the chosen keyed provider(s). When a query gets no hits (key missing,
     /// rate limit, outage, empty result), falls back to the other keyed provider and then
     /// to keyless providers (DuckDuckGo, Wikipedia) so a search still happens.
+    /// <see cref="WebSearchProviderKind.Both"/> also queries scholarly article indexes.
+    /// <see cref="WebSearchProviderKind.Articles"/> searches those indexes only.
     /// </summary>
     public async Task<WebSearchResult> SearchAsync(
         WebSearchProviderKind provider,
@@ -39,10 +41,15 @@ public sealed class WebSearchService
         bool allowFallback = true)
     {
         var warnings = new List<string>();
-        IReadOnlyList<IWebSearchProvider> primary = CreateProviders(provider, warnings);
+        bool articlesOnly = provider == WebSearchProviderKind.Articles;
+        bool includeArticles = articlesOnly || provider == WebSearchProviderKind.Both;
+
+        IReadOnlyList<IWebSearchProvider> primary = articlesOnly
+            ? Array.Empty<IWebSearchProvider>()
+            : CreateProviders(provider, warnings);
 
         var fallbacks = new List<IWebSearchProvider>();
-        if (allowFallback)
+        if (!articlesOnly && allowFallback)
         {
             // The keyed provider that was not chosen is the first fallback.
             WebSearchProviderKind other = provider switch
@@ -61,22 +68,127 @@ public sealed class WebSearchService
             fallbacks.Add(new WikipediaSearchClient());
         }
 
+        IReadOnlyList<IWebSearchProvider> scholarly = includeArticles
+            ? ArticleSearch.CreateProviders()
+            : Array.Empty<IWebSearchProvider>();
+
         try
         {
-            return await SearchWithProvidersAsync(
-                primary,
-                fallbacks,
+            if (queries.Count == 0)
+            {
+                return new WebSearchResult(
+                    Array.Empty<WebSearchHit>(),
+                    string.Empty,
+                    "No search queries.",
+                    warnings);
+            }
+
+            WebSearchResult web = articlesOnly
+                ? new WebSearchResult(Array.Empty<WebSearchHit>(), string.Empty, string.Empty, warnings)
+                : await SearchWithProvidersAsync(
+                    primary,
+                    fallbacks,
+                    queries,
+                    maxResultsPerQuery,
+                    warnings,
+                    cancellationToken);
+
+            if (!includeArticles)
+            {
+                return web;
+            }
+
+            IReadOnlyList<WebSearchHit> articleHits = await SearchScholarlyAsync(
+                scholarly,
                 queries,
                 maxResultsPerQuery,
+                articlesOnly,
                 warnings,
                 cancellationToken);
+
+            IReadOnlyList<WebSearchHit> merged = MergeDedupe(web.Hits.Concat(articleHits));
+            string markdown = FormatMarkdown(queries, merged);
+            string label = articlesOnly ? "Article search" : "Web search";
+            string status = merged.Count == 0
+                ? $"{label} returned no results."
+                : $"{label}: {merged.Count} result(s) from {string.Join("+", merged.Select(h => h.Provider).Distinct())}.";
+
+            if (warnings.Count > 0)
+            {
+                status += " Some providers reported errors or were replaced by a fallback.";
+            }
+
+            return new WebSearchResult(merged, markdown, status, warnings);
         }
         finally
         {
-            foreach (IDisposable d in primary.Concat(fallbacks).OfType<IDisposable>())
+            foreach (IDisposable d in primary.Concat(fallbacks).Concat(scholarly).OfType<IDisposable>())
             {
                 d.Dispose();
             }
+        }
+    }
+
+    private static async Task<IReadOnlyList<WebSearchHit>> SearchScholarlyAsync(
+        IReadOnlyList<IWebSearchProvider> scholarly,
+        IReadOnlyList<string> queries,
+        int maxResultsPerQuery,
+        bool articlesOnly,
+        List<string> warnings,
+        CancellationToken cancellationToken)
+    {
+        var hits = new List<WebSearchHit>();
+        int cap = articlesOnly
+            ? Math.Clamp(maxResultsPerQuery * 2, 8, 16)
+            : Math.Clamp(maxResultsPerQuery, 3, 8);
+
+        foreach (string query in queries)
+        {
+            var batches = new List<IReadOnlyList<WebSearchHit>>();
+            var tasks = scholarly.Select(provider => SearchOneScholarlyAsync(
+                provider,
+                query,
+                maxResultsPerQuery,
+                cancellationToken)).ToArray();
+            (string Name, IReadOnlyList<WebSearchHit> Hits, string? Error)[] results =
+                await Task.WhenAll(tasks);
+            foreach (var result in results)
+            {
+                if (!string.IsNullOrWhiteSpace(result.Error))
+                {
+                    warnings.Add(result.Error);
+                }
+
+                batches.Add(result.Hits);
+            }
+
+            hits.AddRange(ArticleSearch.Interleave(batches, cap));
+        }
+
+        return hits;
+    }
+
+    private static async Task<(string Name, IReadOnlyList<WebSearchHit> Hits, string? Error)> SearchOneScholarlyAsync(
+        IWebSearchProvider provider,
+        string query,
+        int maxResults,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            IReadOnlyList<WebSearchHit> batch = await provider.SearchAsync(
+                query,
+                maxResults,
+                cancellationToken);
+            return (provider.Name, batch, null);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            return (provider.Name, Array.Empty<WebSearchHit>(), $"{provider.Name}: {ex.Message}");
         }
     }
 
@@ -229,7 +341,7 @@ public sealed class WebSearchService
         var merged = new List<WebSearchHit>();
         foreach (WebSearchHit hit in hits)
         {
-            string key = !string.IsNullOrWhiteSpace(hit.Url) ? hit.Url.Trim() : hit.Title.Trim();
+            string key = CanonicalHitKey(hit);
             if (string.IsNullOrWhiteSpace(key) || !seen.Add(key))
             {
                 continue;
@@ -276,6 +388,27 @@ public sealed class WebSearchService
         }
 
         return list;
+    }
+
+    private static string CanonicalHitKey(WebSearchHit hit)
+    {
+        if (!string.IsNullOrWhiteSpace(hit.Url))
+        {
+            string url = hit.Url.Trim();
+            int doiAt = url.IndexOf("doi.org/", StringComparison.OrdinalIgnoreCase);
+            if (doiAt >= 0)
+            {
+                string doi = url[(doiAt + 8)..].Trim().Trim('/');
+                if (!string.IsNullOrWhiteSpace(doi))
+                {
+                    return "https://doi.org/" + doi;
+                }
+            }
+
+            return url;
+        }
+
+        return hit.Title.Trim();
     }
 
     private static string EscapeMd(string text) =>

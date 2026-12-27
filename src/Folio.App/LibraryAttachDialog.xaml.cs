@@ -17,6 +17,7 @@ public partial class LibraryAttachDialog : Window
     public LibraryAttachDialog(int documentLength, int maxInputCharacters)
     {
         InitializeComponent();
+        Folio.App.Theme.FolioDialogTheme.Apply(this);
         _documentLength = Math.Max(0, documentLength);
         _maxInput = Math.Max(1, maxInputCharacters);
         _store = LibraryStore.FromSettings();
@@ -28,7 +29,7 @@ public partial class LibraryAttachDialog : Window
             ProjectCombo.SelectedIndex = 0;
         }
 
-        UpdateBudget();
+        IncludeCheck.IsChecked = projects.Count > 0;
         Include_Changed(this, new RoutedEventArgs());
     }
 

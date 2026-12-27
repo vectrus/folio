@@ -33,6 +33,7 @@ public partial class SaveWithLibraryDialog : Window
         Folio.App.Ingest.ImportedAssets? assets = null)
     {
         InitializeComponent();
+        Folio.App.Theme.FolioDialogTheme.Apply(this);
         _assets = assets;
         _store = LibraryStore.FromSettings();
         _markdown = markdown ?? string.Empty;
@@ -220,6 +221,18 @@ public partial class SaveWithLibraryDialog : Window
         {
             MessageBox.Show(this, $"Invalid path:\n{ex.Message}", "Folio",
                 MessageBoxButton.OK, MessageBoxImage.Error);
+            return;
+        }
+
+        if (File.Exists(fullPath) &&
+            MessageBox.Show(
+                this,
+                $"{Path.GetFileName(fullPath)} already exists in this folder. Overwrite it?",
+                "Folio",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Question,
+                MessageBoxResult.Yes) != MessageBoxResult.Yes)
+        {
             return;
         }
 

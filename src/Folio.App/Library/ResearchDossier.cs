@@ -38,7 +38,7 @@ public sealed class ResearchDossierLink
     };
 }
 
-public sealed class ResearchDossierLoad
+public sealed record ResearchDossierLoad
 {
     public required ResearchDossier Dossier { get; init; }
     public required string ProjectName { get; init; }
@@ -47,4 +47,7 @@ public sealed class ResearchDossierLoad
     public required string PriorNotes { get; init; }
     public required IReadOnlyList<SessionSource> Sources { get; init; }
     public required IReadOnlyList<WebSearchHit> FurtherReading { get; init; }
+
+    /// <summary>True when the open tab holds other text than the library item with the same title.</summary>
+    public bool DiffersFromLibrary { get; init; }
 }

@@ -40,6 +40,7 @@ public sealed class FolioSkillStore
         foreach (string id in FolioSkillDefaults.SeedIds)
         {
             WriteIfMissing(PathFor(id), FolioSkillDefaults.MarkdownFor(id));
+            RepairSeedReplacedByGuard(id);
         }
     }
 
@@ -328,6 +329,29 @@ public sealed class FolioSkillStore
         }
 
         return trimmed.Trim();
+    }
+
+    /// <summary>
+    /// Earlier versions could replace a shipped skill with the general one, because the safety check
+    /// misread sentences such as "do not propose dark patterns". That copy goes back to the seed.
+    /// </summary>
+    private void RepairSeedReplacedByGuard(string id)
+    {
+        if (string.Equals(id, FolioSkillDefaults.GeneralFactsId, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        string path = PathFor(id);
+        FolioSkill stored = Parse(File.ReadAllText(path), id);
+        FolioSkill? general = FolioSkillDefaults.TryGetSeed(FolioSkillDefaults.GeneralFactsId);
+        if (stored.Origin == FolioSkillOrigin.Generated &&
+            general is not null &&
+            stored.Method.Trim() == general.Method.Trim() &&
+            stored.Prompt.Trim() == general.Prompt.Trim())
+        {
+            AtomicFile.WriteAllText(path, FolioSkillDefaults.MarkdownFor(id), keepBackup: false);
+        }
     }
 
     private static void WriteIfMissing(string path, string contents)

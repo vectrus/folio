@@ -7,50 +7,87 @@
         WindowStartupLocation="CenterOwner"
         MinHeight="520"
         MinWidth="700"
-        ShowInTaskbar="False">
-    <DockPanel Margin="12">
-        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
-            <TextBlock x:Name="PathText" Foreground="#666" TextWrapping="Wrap" Margin="0,0,0,6" />
-            <TextBlock Foreground="#666" TextWrapping="Wrap" Margin="0,0,0,8"
-                       Text="These files are the shared compass for every library project, like CLAUDE.md or Cursor rules. They guide research and red-team. MORAL.md always stays on. Folio skills add a subject method. They are not a fuse: a prompt cannot guarantee refusal. Human review remains the last layer." />
-        </DockPanel>
+        Background="#F3F4F6"
+        ShowInTaskbar="False"
+        Closing="Window_Closing"
+        PreviewKeyDown="Window_PreviewKeyDown">
+    <DockPanel>
+        <Border DockPanel.Dock="Top" Padding="16,10">
+            <DockPanel>
+                <Button Content="Close" DockPanel.Dock="Right" Margin="16,0,0,0" Click="Close_Click" />
+                <StackPanel>
+                    <TextBlock Text="Guidance" FontSize="16" FontWeight="SemiBold" Foreground="#1A2332" />
+                    <TextBlock x:Name="PathText" Foreground="#5C6675" TextWrapping="Wrap" FontSize="12"
+                               ToolTip="These files are the shared compass for every library project, like CLAUDE.md or Cursor rules. They guide research and red-team. MORAL.md always stays on. Folio skills add a subject method. They are not a fuse: a prompt cannot guarantee refusal. Human review remains the last layer." />
+                    <TextBlock Foreground="#5C6675" TextWrapping="Wrap" FontSize="12" Margin="0,4,0,0"
+                               Text="A prompt cannot guarantee refusal. Human review remains the last layer." />
+                </StackPanel>
+            </DockPanel>
+        </Border>
 
-        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
-            <Button Content="Restore defaults…" Width="140" Height="30" Margin="0,0,8,0" Click="Restore_Click" />
-            <Button x:Name="RestoreSkillButton" Content="Restore seed skill…" Width="150" Height="30"
-                    Margin="0,0,8,0" Click="RestoreSkill_Click" />
-            <Button Content="Save" Width="100" Height="30" Margin="0,0,8,0" IsDefault="True" Click="Save_Click" />
-            <Button Content="Close" Width="100" Height="30" IsCancel="True" Click="Close_Click" />
-        </StackPanel>
+        <Border DockPanel.Dock="Bottom" Background="#FFFFFF" BorderBrush="#E3E5E8" BorderThickness="0,1,0,0" Padding="16,10">
+            <DockPanel>
+                <Button Content="Save" DockPanel.Dock="Right" MinWidth="100" Margin="8,0,0,0"
+                        Style="{DynamicResource FolioPrimaryButton}" IsDefault="True" Click="Save_Click" />
+                <Button Content="Restore defaults…" DockPanel.Dock="Right" Click="Restore_Click" />
+                <TextBlock x:Name="StatusText" VerticalAlignment="Center" Foreground="#5C6675" TextWrapping="Wrap" />
+            </DockPanel>
+        </Border>
 
-        <TextBlock x:Name="StatusText" DockPanel.Dock="Bottom" Foreground="#666" Margin="0,8,0,0" TextWrapping="Wrap" />
+        <Grid Margin="16,4,16,12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="240" />
+                <ColumnDefinition Width="12" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
 
-        <TabControl x:Name="Tabs">
-            <TabItem Header="FOLIO.md">
-                <TextBox x:Name="InstructionBox" AcceptsReturn="True" TextWrapping="Wrap"
-                         VerticalScrollBarVisibility="Auto" FontFamily="Cascadia Mono, Consolas, Courier New"
-                         Margin="0,8,0,0" />
-            </TabItem>
-            <TabItem Header="RULES.md">
-                <TextBox x:Name="RulesBox" AcceptsReturn="True" TextWrapping="Wrap"
-                         VerticalScrollBarVisibility="Auto" FontFamily="Cascadia Mono, Consolas, Courier New"
-                         Margin="0,8,0,0" />
-            </TabItem>
-            <TabItem Header="MORAL.md">
-                <TextBox x:Name="MoralBox" AcceptsReturn="True" TextWrapping="Wrap"
-                         VerticalScrollBarVisibility="Auto" FontFamily="Cascadia Mono, Consolas, Courier New"
-                         Margin="0,8,0,0" />
-            </TabItem>
-            <TabItem Header="Folio skills">
-                <DockPanel Margin="0,8,0,0">
-                    <ListBox x:Name="SkillList" DockPanel.Dock="Left" Width="220" Margin="0,0,8,0"
-                             DisplayMemberPath="DisplayLabel"
-                             SelectionChanged="SkillList_SelectionChanged" />
-                    <TextBox x:Name="SkillBox" AcceptsReturn="True" TextWrapping="Wrap"
-                             VerticalScrollBarVisibility="Auto"
-                             FontFamily="Cascadia Mono, Consolas, Courier New" />
+            <DockPanel Grid.Column="0">
+                <ListBox x:Name="SectionList" DockPanel.Dock="Top" Margin="0,0,0,8" Style="{DynamicResource FolioPlainList}"
+                         SelectionChanged="SectionList_SelectionChanged">
+                    <ListBoxItem Content="Instruction" Tag="0" />
+                    <ListBoxItem Content="Rules" Tag="1" />
+                    <ListBoxItem Content="Moral" Tag="2" />
+                    <ListBoxItem Content="Skills per subject" Tag="3" />
+                </ListBox>
+                <ListBox x:Name="SkillList" Visibility="Collapsed" DisplayMemberPath="DisplayLabel"
+                         SelectionChanged="SkillList_SelectionChanged" />
+            </DockPanel>
+
+            <DockPanel Grid.Column="2">
+                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                    <Button x:Name="RestoreSkillButton" Content="Restore seed skill…" DockPanel.Dock="Right"
+                            Click="RestoreSkill_Click" />
+                    <TextBlock x:Name="EditorTitleText" Text="Instruction" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
                 </DockPanel>
-            </TabItem>
-        </TabControl>
+                <TabControl x:Name="Tabs" SelectionChanged="Tabs_SelectionChanged">
+                    <TabControl.Template>
+                        <ControlTemplate TargetType="TabControl">
+                            <ContentPresenter ContentSource="SelectedContent" />
+                        </ControlTemplate>
+                    </TabControl.Template>
+                    <TabItem Header="FOLIO.md">
+                        <TextBox x:Name="InstructionBox" AcceptsReturn="True" TextWrapping="Wrap"
+                                 VerticalScrollBarVisibility="Auto" FontFamily="Cascadia Mono, Consolas, Courier New"
+                                 TextChanged="Editor_TextChanged" />
+                    </TabItem>
+                    <TabItem Header="RULES.md">
+                        <TextBox x:Name="RulesBox" AcceptsReturn="True" TextWrapping="Wrap"
+                                 VerticalScrollBarVisibility="Auto" FontFamily="Cascadia Mono, Consolas, Courier New"
+                                 TextChanged="Editor_TextChanged" />
+                    </TabItem>
+                    <TabItem Header="MORAL.md">
+                        <TextBox x:Name="MoralBox" AcceptsReturn="True" TextWrapping="Wrap"
+                                 VerticalScrollBarVisibility="Auto" FontFamily="Cascadia Mono, Consolas, Courier New"
+                                 TextChanged="Editor_TextChanged" />
+                    </TabItem>
+                    <TabItem Header="Folio skills">
+                        <TextBox x:Name="SkillBox" AcceptsReturn="True" TextWrapping="Wrap"
+                                 VerticalScrollBarVisibility="Auto"
+                                 FontFamily="Cascadia Mono, Consolas, Courier New"
+                                 TextChanged="Editor_TextChanged" />
+                    </TabItem>
+                </TabControl>
+            </DockPanel>
+        </Grid>
     </DockPanel>
 </Window>

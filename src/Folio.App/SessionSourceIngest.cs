@@ -17,7 +17,10 @@ public static class SessionSourceIngest
         "Documents|*.md;*.markdown;*.docx;*.pdf|" +
         "Markdown|*.md;*.markdown|Word|*.docx|PDF|*.pdf|All files|*.*";
 
-    public static async Task<IReadOnlyList<SessionSource>> PickFilesAsync(Window owner, bool saveToMemory)
+    public static async Task<IReadOnlyList<SessionSource>> PickFilesAsync(
+        Window owner,
+        bool saveToMemory,
+        bool restoreHidden = false)
     {
         var dialog = new OpenFileDialog
         {
@@ -50,7 +53,7 @@ public static class SessionSourceIngest
                 string title = Path.GetFileNameWithoutExtension(path);
                 if (saveToMemory)
                 {
-                    TrySaveToMemory(title, result.Markdown!, path);
+                    TrySaveToMemory(title, result.Markdown!, path, restoreHidden);
                 }
 
                 added.Add(new SessionSource(title, SessionSourceKind.File, result.Markdown!, hint: path));
@@ -78,7 +81,7 @@ public static class SessionSourceIngest
         return added;
     }
 
-    public static Task<SessionSource?> PickUrlAsync(Window owner, bool saveToMemory)
+    public static Task<SessionSource?> PickUrlAsync(Window owner, bool saveToMemory, bool restoreHidden = false)
     {
         var dialog = new ImportUrlDialog { Owner = owner };
         if (dialog.ShowDialog() != true || string.IsNullOrWhiteSpace(dialog.ResultMarkdown))
@@ -92,7 +95,7 @@ public static class SessionSourceIngest
         string? url = TryExtractUrl(dialog.ResultMarkdown!);
         if (saveToMemory)
         {
-            TrySaveToMemory(title, dialog.ResultMarkdown!, url);
+            TrySaveToMemory(title, dialog.ResultMarkdown!, url, restoreHidden);
         }
 
         return Task.FromResult<SessionSource?>(
@@ -214,15 +217,27 @@ public static class SessionSourceIngest
             libraryItemId: hit.Node.ItemId);
     }
 
-    public static void TrySaveToMemory(string title, string markdown, string? sourceHint)
+    public static bool TrySaveToMemory(
+        string title,
+        string markdown,
+        string? sourceHint,
+        bool restoreHidden = false)
     {
         try
         {
-            MemoryLibraryStore.FromSettings().Save(title, markdown, LibraryItemKind.Source, sourceHint);
+            var memory = MemoryLibraryStore.FromSettings();
+            memory.Save(
+                title,
+                markdown,
+                LibraryItemKind.Source,
+                sourceHint,
+                restoreHidden);
+            return memory.LastSaveRestoredHidden;
         }
         catch
         {
             // Session attach still succeeds if memory save fails.
+            return false;
         }
     }
 

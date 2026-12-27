@@ -24,6 +24,8 @@ public sealed class MemoryLibraryStore
 
     public LibraryStore Library => _store;
 
+    public bool LastSaveRestoredHidden { get; private set; }
+
     public static string? RefuseIfEmpty(string? body) =>
         string.IsNullOrWhiteSpace(body) ? EmptyBodyRefusal : null;
 
@@ -65,7 +67,8 @@ public sealed class MemoryLibraryStore
         string title,
         string markdown,
         LibraryItemKind kind = LibraryItemKind.Source,
-        string? sourceHint = null)
+        string? sourceHint = null,
+        bool restoreHidden = true)
     {
         string? refuse = RefuseIfEmpty(markdown);
         if (refuse is not null)
@@ -73,20 +76,37 @@ public sealed class MemoryLibraryStore
             throw new InvalidOperationException(refuse);
         }
 
+        LastSaveRestoredHidden = false;
         var project = EnsureProject();
         string body = markdown.Trim();
-        var existing = _store.FindCanonical(body, sourceHint);
+        var existing = _store.FindSameContent(body);
         if (existing is not null)
         {
+            if (restoreHidden && existing.Value.Item.HiddenFromMemory)
+            {
+                _store.RestoreToMemory(existing.Value.Project.Id, existing.Value.Item.Id);
+                existing.Value.Item.HiddenFromMemory = false;
+                LastSaveRestoredHidden = true;
+            }
+
             return existing.Value.Item;
         }
 
-        return _store.AddMarkdownItem(
+        // Text that changed at the same source replaces the earlier version, which goes to the trash.
+        var saved = _store.AddMarkdownItem(
             project.Id,
             string.IsNullOrWhiteSpace(title) ? "Untitled memory" : title.Trim(),
             body,
             kind,
             sourceHint: sourceHint,
             createdBy: LibraryCreatedBy.Memory);
+        if (restoreHidden && saved.HiddenFromMemory)
+        {
+            _store.RestoreToMemory(project.Id, saved.Id);
+            saved.HiddenFromMemory = false;
+            LastSaveRestoredHidden = true;
+        }
+
+        return saved;
     }
 }

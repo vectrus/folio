@@ -11,12 +11,26 @@ namespace Folio.App;
 /// </summary>
 public static class WebViewEnvironment
 {
+    private static readonly object Gate = new();
     private static Task<CoreWebView2Environment>? _environmentTask;
+    private static int _ownerThreadId;
 
     public static Task<CoreWebView2Environment> GetAsync()
     {
-        _environmentTask ??= CreateAsync();
-        return _environmentTask;
+        lock (Gate)
+        {
+            int threadId = Environment.CurrentManagedThreadId;
+            if (_environmentTask is null
+                || _ownerThreadId != threadId
+                || _environmentTask.IsCanceled
+                || _environmentTask.IsFaulted)
+            {
+                _ownerThreadId = threadId;
+                _environmentTask = CreateAsync();
+            }
+
+            return _environmentTask;
+        }
     }
 
     private static async Task<CoreWebView2Environment> CreateAsync()

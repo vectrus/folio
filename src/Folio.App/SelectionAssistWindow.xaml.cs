@@ -30,15 +30,17 @@ public partial class SelectionAssistWindow : Window
         string documentMarkdown,
         int selectionStart,
         int selectionLength,
-        SelectionAssistAction initialAction)
+        SelectionAssistAction initialAction,
+        Science.ScienceCheckReport? localCheck = null)
     {
         InitializeComponent();
+        Folio.App.Theme.FolioDialogTheme.Apply(this);
 
         _settings = AppSettings.Load();
         string guidance = string.Empty;
         try
         {
-            guidance = GlobalGuidanceStore.FromSettings(_settings).LoadMoralPromptMarkdown(4_000);
+            guidance = GlobalGuidanceStore.FromSettings(_settings).LoadMoralPromptMarkdown();
         }
         catch
         {
@@ -51,7 +53,8 @@ public partial class SelectionAssistWindow : Window
             documentMarkdown,
             selectionStart,
             selectionLength,
-            guidance);
+            guidance,
+            localCheckMarkdown: localCheck?.ToMarkdown());
         _original = _service.Selection;
 
         Title = $"Edit selection with AI · {documentTitle}";
@@ -66,6 +69,14 @@ public partial class SelectionAssistWindow : Window
         SearchQueriesBox.Text = string.Join(
             Environment.NewLine,
             SelectionAssistService.SuggestQueries(_original));
+        if (localCheck is { OpenClaims.Count: > 0 })
+        {
+            InstructionBox.Text = SelectionAssistService.UncheckedClaimsQuestion(localCheck.OpenClaims);
+            SearchQueriesBox.Text = string.Join(
+                Environment.NewLine,
+                SelectionAssistService.SuggestQueries(
+                    string.Join(' ', localCheck.OpenClaims.Select(c => c.TrimEnd('.', ' ') + "."))));
+        }
 
         _uiReady = true;
 
@@ -76,6 +87,13 @@ public partial class SelectionAssistWindow : Window
                 WebSearchCheck.IsChecked = true;
                 StatusText.Text =
                     "Press Research to check this selection. Web search is on; edit the queries first if you like.";
+                if (localCheck is not null)
+                {
+                    StatusText.Text =
+                        "The claims that were not checked locally are listed above, and the report goes along. " +
+                        "Press Research to start. Web search is on; untick it if you do not want that.";
+                }
+
                 Loaded += (_, _) => ResearchButton.Focus();
                 break;
             case SelectionAssistAction.RedTeam:
@@ -119,7 +137,7 @@ public partial class SelectionAssistWindow : Window
 
         if (!a && !b && !c)
         {
-            StatusText.Text = "Add an API key for Model A, Model B, or Model C under Edit → Settings…";
+            StatusText.Text = "Make Model A, Model B, or Model C ready under Edit → Settings…";
         }
     }
 
@@ -127,6 +145,7 @@ public partial class SelectionAssistWindow : Window
     {
         WebProviderCombo.Items.Clear();
         WebProviderCombo.Items.Add(WebSearchProviderKind.Both);
+        WebProviderCombo.Items.Add(WebSearchProviderKind.Articles);
         WebProviderCombo.Items.Add(WebSearchProviderKind.Tavily);
         WebProviderCombo.Items.Add(WebSearchProviderKind.Brave);
 
@@ -138,8 +157,8 @@ public partial class SelectionAssistWindow : Window
         };
 
         ProviderHintText.Text = _settings.HasTavilyKey() || _settings.HasBraveKey()
-            ? "If a provider fails or returns nothing, Folio falls back to the other key, then DuckDuckGo and Wikipedia."
-            : "No Tavily/Brave key set. Folio will search with DuckDuckGo and Wikipedia instead.";
+            ? "If a provider fails or returns nothing, Folio falls back to the other key, then DuckDuckGo and Wikipedia. Both also searches DOAJ and other article indexes. Articles searches those indexes only."
+            : "No Tavily/Brave key set. Folio will search with DuckDuckGo, Wikipedia, and scholarly article indexes. Choose Articles for papers only.";
     }
 
     private void Model_Changed(object sender, RoutedEventArgs e) => RefreshButtons();
@@ -189,6 +208,7 @@ public partial class SelectionAssistWindow : Window
         RedTeamButton.IsEnabled = !_busy && modelOk;
         StopButton.IsEnabled = _busy;
         AcceptButton.IsEnabled = !_busy && HasDraft;
+        AcceptButton.FontWeight = AcceptButton.IsEnabled ? FontWeights.SemiBold : FontWeights.Normal;
         BuildOnDraftCheck.IsEnabled = !_busy && HasDraft;
         if (!HasDraft)
         {

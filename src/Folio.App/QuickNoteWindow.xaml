@@ -7,46 +7,45 @@
         MinHeight="480"
         MinWidth="700"
         WindowStartupLocation="CenterOwner"
+        Background="#F3F4F6"
         ShowInTaskbar="False">
-    <DockPanel Margin="12">
-        <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Foreground="#666" Margin="0,0,0,8"
-                   Text="Jot a thought now. Folio keeps it in the library until you want it as an idea for an article. Saving starts no model and publishes nothing." />
-
-        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
-            <Button x:Name="NewButton" Content="New note" Width="100" Height="30" Margin="0,0,8,0" Click="New_Click" />
-            <Button x:Name="SaveButton" Content="Save note" Width="100" Height="30" Margin="0,0,8,0"
-                    IsDefault="True" Click="Save_Click" />
-            <Button x:Name="ArticleButton" Content="Use as article idea" Width="150" Height="30" Margin="0,0,8,0"
-                    Click="Article_Click"
-                    ToolTip="Save this note, then open Blog post with it as the brief." />
-            <Button x:Name="OpenTabButton" Content="Open as tab" Width="110" Height="30" Margin="0,0,8,0" Click="OpenTab_Click" />
-            <Button x:Name="DeleteButton" Content="Delete" Width="90" Height="30" Margin="0,0,8,0" Click="Delete_Click" />
-            <Button Content="Close" Width="90" Height="30" IsCancel="True" Click="Close_Click" />
-        </StackPanel>
-
-        <TextBlock x:Name="StatusText" DockPanel.Dock="Bottom" Margin="0,8,0,0" Foreground="#666" TextWrapping="Wrap" />
-
-        <Grid>
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="260" />
-                <ColumnDefinition Width="12" />
-                <ColumnDefinition Width="*" />
-            </Grid.ColumnDefinitions>
-
-            <DockPanel Grid.Column="0">
-                <TextBlock DockPanel.Dock="Top" Text="Saved notes" FontWeight="SemiBold" Margin="0,0,0,6" />
-                <ListBox x:Name="NoteList" DisplayMemberPath="DisplayLabel"
-                         SelectionChanged="NoteList_SelectionChanged" />
+    <DockPanel>
+        <Border DockPanel.Dock="Bottom" Background="#FFFFFF" BorderBrush="#E3E5E8" BorderThickness="0,1,0,0" Padding="24,12">
+            <DockPanel>
+                <Button x:Name="DeleteButton" Content="Delete" DockPanel.Dock="Left" MinWidth="90" Click="Delete_Click" />
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                    <Button x:Name="NewButton" Content="New note" MinWidth="100" Margin="0,0,8,0" Click="New_Click" />
+                    <Button x:Name="SaveButton" Content="Save note" MinWidth="100" Margin="0,0,8,0"
+                            Style="{DynamicResource FolioPrimaryButton}" IsDefault="True" Click="Save_Click" />
+                    <Button x:Name="ArticleButton" Content="Use as article idea" MinWidth="150" Margin="0,0,8,0"
+                            Click="Article_Click" ToolTip="Save this note, then open Blog post with it as the brief." />
+                    <Button x:Name="OpenTabButton" Content="Open as tab" MinWidth="110" Margin="0,0,8,0" Click="OpenTab_Click" />
+                    <Button Content="Close" MinWidth="90" IsCancel="True" Click="Close_Click" />
+                </StackPanel>
             </DockPanel>
-
-            <DockPanel Grid.Column="2">
-                <TextBlock DockPanel.Dock="Top" Text="Title (optional)" Margin="0,0,0,4" />
-                <TextBox x:Name="TitleBox" DockPanel.Dock="Top" Height="28" Margin="0,0,0,8"
-                         VerticalContentAlignment="Center" />
-                <TextBlock DockPanel.Dock="Top" Text="Note" Margin="0,0,0,4" />
-                <TextBox x:Name="BodyBox" AcceptsReturn="True" TextWrapping="Wrap"
-                         VerticalScrollBarVisibility="Auto" />
-            </DockPanel>
-        </Grid>
+        </Border>
+        <DockPanel Margin="24">
+            <TextBlock DockPanel.Dock="Top" Text="Quick note" FontSize="20" FontWeight="SemiBold" Foreground="#1A2332" Margin="0,0,0,4" />
+            <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Foreground="#5C6675" Margin="0,0,0,8"
+                       Text="Jot a thought now. Folio keeps it in the library until you want it as an idea for an article. Saving starts no model and publishes nothing." />
+            <TextBlock x:Name="StatusText" DockPanel.Dock="Bottom" Margin="0,8,0,0" Foreground="#5C6675" TextWrapping="Wrap" />
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="260" />
+                    <ColumnDefinition Width="12" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <DockPanel Grid.Column="0">
+                    <TextBlock DockPanel.Dock="Top" Text="Saved notes" FontWeight="SemiBold" Margin="0,0,0,6" />
+                    <ListBox x:Name="NoteList" DisplayMemberPath="DisplayLabel" SelectionChanged="NoteList_SelectionChanged" />
+                </DockPanel>
+                <DockPanel Grid.Column="2">
+                    <TextBlock DockPanel.Dock="Top" Text="Title (optional)" Margin="0,0,0,4" />
+                    <TextBox x:Name="TitleBox" DockPanel.Dock="Top" MinHeight="28" Margin="0,0,0,8" VerticalContentAlignment="Center" />
+                    <TextBlock DockPanel.Dock="Top" Text="Note" Margin="0,0,0,4" />
+                    <TextBox x:Name="BodyBox" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" />
+                </DockPanel>
+            </Grid>
+        </DockPanel>
     </DockPanel>
 </Window>

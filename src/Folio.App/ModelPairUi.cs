@@ -58,7 +58,40 @@ internal static class ModelPairUi
         new(settings.NormalizeSlot(SelectedSlot(primaryCombo)), settings.NormalizeSlot(SelectedSlot(partnerCombo, ModelSlot.B)));
 
     public static string HeaderLine(AppSettings settings, ModelPair pair) =>
-        $"Role A: {settings.RoleDisplay(pair.Primary)} · Role B: {settings.RoleDisplay(pair.Partner)}";
+        $"Role A: {settings.RoleDisplay(pair.Primary)} · Role B: {settings.RoleDisplay(pair.Partner)} · Text goes to {settings.DescribeDestination(pair)}";
+
+    public const string NoSecondModel = "None";
+
+    /// <summary>One model for the work, and a second one that the person can leave out.</summary>
+    public static void FillOptionalPairCombos(
+        ComboBox primaryCombo, ComboBox secondCombo, AppSettings settings, ModelPair pair, bool useSecond)
+    {
+        FillSlotCombo(primaryCombo, settings, pair.Primary);
+        FillSlotCombo(secondCombo, settings, pair.Partner);
+        secondCombo.Items.Insert(0, NoSecondModel);
+        if (!useSecond)
+        {
+            secondCombo.SelectedIndex = 0;
+        }
+    }
+
+    /// <summary>The same slot twice means that there is no second model.</summary>
+    public static ModelPair SelectedOptionalPair(ComboBox primaryCombo, ComboBox secondCombo, AppSettings settings)
+    {
+        ModelSlot primary = settings.NormalizeSlot(SelectedSlot(primaryCombo));
+        return new ModelPair(primary, settings.NormalizeSlot(SelectedSlot(secondCombo, primary)));
+    }
+
+    /// <summary>Null when the chosen model or models can be used.</summary>
+    public static string? OptionalPairProblem(AppSettings settings, ModelPair pair) =>
+        !settings.CanUseSlot(pair.Primary) ? settings.DescribeSlotBlocker(pair.Primary)
+        : !settings.CanUseSlot(pair.Partner) ? settings.DescribeSlotBlocker(pair.Partner) + " Or choose None as second model."
+        : null;
+
+    public static string OptionalHeaderLine(AppSettings settings, ModelPair pair) =>
+        pair.IsDistinct
+            ? $"Writer: {settings.RoleDisplay(pair.Primary)} · Second model: {settings.RoleDisplay(pair.Partner)} · Text goes to {settings.DescribeDestination(pair)}"
+            : $"Model: {settings.RoleDisplay(pair.Primary)} · Text goes to {settings.DescribeDestination(pair)}";
 
     public static string DualModelNeedKeysMessage(string activity) =>
         $"{activity} needs API keys for two different model slots. Configure them under Edit → Settings…";
@@ -72,12 +105,12 @@ internal static class ModelPairUi
 
         if (!settings.CanUseSlot(pair.Primary))
         {
-            return $"Configure an API key for Model {pair.Primary.Letter()} under Edit → Settings…";
+            return settings.DescribeSlotBlocker(pair.Primary);
         }
 
         if (!settings.CanUseSlot(pair.Partner))
         {
-            return $"Configure an API key for Model {pair.Partner.Letter()} under Edit → Settings…";
+            return settings.DescribeSlotBlocker(pair.Partner);
         }
 
         return DualModelNeedKeysMessage("This round");

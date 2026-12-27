@@ -13,20 +13,37 @@ public static class AiModelLimits
     public const int SettingsMaxOutputTokens = 128_000;
 
     /// <summary>Hard cap for completion tokens for this provider/model.</summary>
-    public static int GetMaxOutputTokensCap(AiProvider provider, string? modelId)
+    public static int GetMaxOutputTokensCap(AiProvider provider, string? modelId) =>
+        GetMaxOutputTokensCap(
+            provider == AiProvider.OpenAi ? AiConnectionKind.OpenAi : AiConnectionKind.Anthropic,
+            modelId);
+
+    /// <summary>
+    /// Caps come from the connection kind first. Model-name tables apply only to Anthropic and OpenAI.
+    /// </summary>
+    public static int GetMaxOutputTokensCap(AiConnectionKind kind, string? modelId)
     {
         string model = (modelId ?? string.Empty).Trim().ToLowerInvariant();
-        return provider == AiProvider.OpenAi
-            ? GetOpenAiCap(model)
-            : GetAnthropicCap(model);
+        return kind switch
+        {
+            AiConnectionKind.OpenAi => GetOpenAiCap(model),
+            AiConnectionKind.Anthropic => GetAnthropicCap(model),
+            _ => SettingsMaxOutputTokens,
+        };
     }
 
     /// <summary>
     /// Clamp a user-requested max output to what the model accepts (and global min/max).
     /// </summary>
-    public static int ClampOutputTokens(AiProvider provider, string? modelId, int requested)
+    public static int ClampOutputTokens(AiProvider provider, string? modelId, int requested) =>
+        ClampOutputTokens(
+            provider == AiProvider.OpenAi ? AiConnectionKind.OpenAi : AiConnectionKind.Anthropic,
+            modelId,
+            requested);
+
+    public static int ClampOutputTokens(AiConnectionKind kind, string? modelId, int requested)
     {
-        int cap = GetMaxOutputTokensCap(provider, modelId);
+        int cap = GetMaxOutputTokensCap(kind, modelId);
         int value = requested <= 0 ? Math.Min(DefaultRequestedMaxOutputTokens, cap) : requested;
         int effectiveCap = Math.Max(MinOutputTokens, Math.Min(cap, SettingsMaxOutputTokens));
         return Math.Clamp(value, MinOutputTokens, effectiveCap);

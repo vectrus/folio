@@ -12,7 +12,7 @@ public sealed class FolioSkillService
 
     private readonly AppSettings _settings;
     private readonly FolioSkillStore _store;
-    private readonly AiClientFactory _factory;
+    private readonly AiClientFactory? _legacyFactory;
 
     public FolioSkillService(
         AppSettings settings,
@@ -21,7 +21,7 @@ public sealed class FolioSkillService
     {
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
         _store = store ?? FolioSkillStore.FromSettings(settings);
-        _factory = factory ?? ((provider, modelId) => AiCoherenceService.CreateClient(_settings, provider, modelId));
+        _legacyFactory = factory;
     }
 
     public FolioSkillStore Store => _store;
@@ -45,7 +45,8 @@ public sealed class FolioSkillService
     {
         if (userSelected is not null)
         {
-            return _store.Save(userSelected);
+            FolioSkillGuardResult chosen = FolioSkillGuard.Apply(userSelected);
+            return chosen.Rewritten ? chosen.Skill : _store.Save(userSelected);
         }
 
         FolioSkillRouteResult preview = Preview(documentTitle, documentMarkdown, extraTerms);
@@ -65,7 +66,7 @@ public sealed class FolioSkillService
         ModelSlot writer = ModelSlot.A)
     {
         _store.EnsureDefaults();
-        string moral = LoadMoral();
+        string moral = LoadMoral(_settings);
         string head = documentMarkdown ?? string.Empty;
         if (head.Length > FolioSkillRouter.DocumentHeadChars)
         {
@@ -81,7 +82,8 @@ public sealed class FolioSkillService
             "A Folio skill is a method for one subject. It is not a Guidance company pack. " +
             "MORAL.md always remains in force. Never tell a later model to ignore the moral compass. " +
             "Do not treat people as means. Do not propose dark patterns, hidden scoring of people, or collecting personal data. " +
-            "Separate facts from interpretation. Keep open discussion alive. Return only the skill Markdown.";
+            "Separate facts from interpretation. Keep open discussion alive. Return only the skill Markdown. " +
+            PromptContextPacker.SourceNotice;
 
         string user =
             "Write one Folio skill for the document subject below.\n" +
@@ -111,7 +113,7 @@ public sealed class FolioSkillService
         ModelSlot slot = _settings.CanUseSlot(writer)
             ? writer
             : _settings.UsableSlots().FirstOrDefault();
-        IAiClient client = _factory(_settings.ProviderOf(slot), _settings.ModelIdOf(slot));
+        IAiClient client = SlotClient.Create(_settings, slot, AiActivity.SummarizeAndCombine, _legacyFactory);
         string reply = await client.CompleteAsync(system, user, cancellationToken);
         FolioSkill parsed = FolioSkillStore.Parse(reply, FallbackIdFromTitle(documentTitle));
         parsed = parsed with { Origin = FolioSkillOrigin.Generated };
@@ -140,8 +142,9 @@ public sealed class FolioSkillService
         {
             return GlobalGuidanceStore.FromSettings(settings).LoadMoralPromptMarkdown(maxCharacters);
         }
-        catch
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
         {
+            // The file is locked or gone. The shipped text applies until it can be read again.
             return GlobalGuidanceDefaults.Moral;
         }
     }

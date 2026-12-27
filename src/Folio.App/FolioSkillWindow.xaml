@@ -7,22 +7,24 @@
         WindowStartupLocation="CenterOwner"
         MinHeight="480"
         MinWidth="640"
+        Background="#F3F4F6"
         ShowInTaskbar="False">
-    <DockPanel Margin="12">
-        <TextBlock DockPanel.Dock="Top" Foreground="#666" TextWrapping="Wrap" Margin="0,0,0,8"
-                   Text="This skill steers research and red-team for the current subject. You can edit it before the round. MORAL.md stays on and cannot be overridden." />
-
-        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
-            <Button x:Name="GenerateButton" Content="Generate with Model A" Width="170" Height="30"
-                    Margin="0,0,8,0" Click="Generate_Click" />
-            <Button Content="Save" Width="100" Height="30" Margin="0,0,8,0" IsDefault="True" Click="Save_Click" />
-            <Button Content="Close" Width="100" Height="30" IsCancel="True" Click="Close_Click" />
-        </StackPanel>
-
-        <TextBlock x:Name="StatusText" DockPanel.Dock="Bottom" Foreground="#666" Margin="0,8,0,0" TextWrapping="Wrap" />
-
-        <TextBox x:Name="SkillBox" AcceptsReturn="True" TextWrapping="Wrap"
-                 VerticalScrollBarVisibility="Auto"
-                 FontFamily="Cascadia Mono, Consolas, Courier New" />
+    <DockPanel>
+        <Border DockPanel.Dock="Bottom" Background="#FFFFFF" BorderBrush="#E3E5E8" BorderThickness="0,1,0,0" Padding="24,12">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button x:Name="GenerateButton" Content="Generate with Model A" MinWidth="170" Margin="0,0,8,0" Click="Generate_Click" />
+                <Button Content="Save" MinWidth="100" Margin="0,0,8,0" Style="{DynamicResource FolioPrimaryButton}"
+                        IsDefault="True" Click="Save_Click" />
+                <Button Content="Close" MinWidth="100" IsCancel="True" Click="Close_Click" />
+            </StackPanel>
+        </Border>
+        <DockPanel Margin="24">
+            <TextBlock DockPanel.Dock="Top" Text="Folio skill" FontSize="20" FontWeight="SemiBold" Foreground="#1A2332" Margin="0,0,0,4" />
+            <TextBlock DockPanel.Dock="Top" Foreground="#5C6675" TextWrapping="Wrap" Margin="0,0,0,8"
+                       Text="This skill steers research and red-team for the current subject. You can edit it before the round. MORAL.md stays on and cannot be overridden." />
+            <TextBlock x:Name="StatusText" DockPanel.Dock="Bottom" Foreground="#5C6675" Margin="0,8,0,0" TextWrapping="Wrap" />
+            <TextBox x:Name="SkillBox" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
+                     FontFamily="Cascadia Mono, Consolas, Courier New" />
+        </DockPanel>
     </DockPanel>
 </Window>

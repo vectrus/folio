@@ -25,7 +25,7 @@ public class InnovationResearchTests
         Assert.Contains("Candidate gaps", prompt);
         Assert.Contains("Folio skill", prompt);
         Assert.Contains("Constraint brief", prompt);
-        Assert.Contains("Wiens belang dient dit?", prompt);
+        Assert.Contains("Whose interest does this serve?", prompt);
         Assert.True(FolioSkillGuard.PromptStillContainsMoral(prompt, moral));
     }
 
@@ -97,7 +97,7 @@ public class InnovationResearchTests
                 webSearchEnabled: false,
                 libraryStore: library);
 
-            Assert.Contains("Wiens belang dient dit?", assist.GuidanceMarkdown);
+            Assert.Contains("Whose interest does this serve?", assist.GuidanceMarkdown);
 
             var prior = NewService(
                 ResearchMode.PriorArt,
@@ -110,8 +110,8 @@ public class InnovationResearchTests
 
             string priorPrompt = prior.BuildPrimaryUserPrompt();
             string contradictionPrompt = contradiction.BuildPrimaryUserPrompt();
-            Assert.Contains("Wiens belang dient dit?", priorPrompt);
-            Assert.Contains("Wiens belang dient dit?", contradictionPrompt);
+            Assert.Contains("Whose interest does this serve?", priorPrompt);
+            Assert.Contains("Whose interest does this serve?", contradictionPrompt);
             Assert.Contains("## Global moral", priorPrompt);
             Assert.DoesNotContain("You assist research and red-team work on Markdown sources.", priorPrompt);
             Assert.DoesNotContain("## Global rules", priorPrompt);
@@ -237,7 +237,7 @@ public class InnovationResearchTests
         Assert.Contains("Label every item as a hypothesis", prompt);
         Assert.Contains("cheapest next check", prompt);
         Assert.Contains("Do not declare a winner", prompt);
-        Assert.Contains("Wiens belang dient dit?", prompt);
+        Assert.Contains("Whose interest does this serve?", prompt);
         Assert.Contains("MORAL.md", prompt);
     }
 

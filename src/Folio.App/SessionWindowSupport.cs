@@ -15,6 +15,40 @@ internal static class SessionWindowSupport
         list.DisplayMemberPath = nameof(SessionSource.DisplayLabel);
     }
 
+    /// <summary>Lets the person choose library documents that both models then read in full.</summary>
+    public static IReadOnlyList<SessionSource> PickLibrarySources(Window owner, string? projectId = null)
+    {
+        var dialog = new DocumentPickDialog(
+            "Add from the library",
+            "The models read the text of the documents you choose. They are in your library already, so nothing is copied.",
+            several: true,
+            projectId: projectId)
+        {
+            Owner = owner,
+        };
+        return dialog.ShowDialog() == true ? dialog.Picked.Select(p => p.ToSource()).ToList() : [];
+    }
+
+    public static int SourceBudget(AppSettings settings) =>
+        Math.Max(2_000, settings.ClampMaxInputCharacters() / 3);
+
+    /// <summary>Says what happened after adding sources, also when nothing was added or not all of it fits.</summary>
+    public static string AddedStatus(string status, int asked, int added, SessionSourceBag bag)
+    {
+        if (asked > 0 && added == 0)
+        {
+            return "Nothing added: already in the list, or without text.";
+        }
+
+        int budget = SourceBudget(AppSettings.Load());
+        int shortened = bag.CountShortened(budget);
+        string text = added < asked ? $"{status} {asked - added} skipped: already in the list, or without text." : status;
+        return shortened == 0
+            ? text
+            : $"{text} {shortened} of {bag.Sources.Count} sources are too long to read in full; each keeps its first part. " +
+              "Choose fewer sources, or raise Max input characters in Settings.";
+    }
+
     public static void RefreshFurtherReadingList(ListBox list, SessionSourceBag bag)
     {
         list.ItemsSource = null;
@@ -46,9 +80,20 @@ internal static class SessionWindowSupport
             store,
             queryText,
             Math.Max(2_000, settings.ClampMaxInputCharacters() / 4),
+            excludeProjectIds: store.ListPrivateProjectIds(),
             mentionText: mentionText);
         return query.Markdown ?? string.Empty;
     }
+
+    public static Task<string> RefreshMemoryMarkdownAsync(
+        AppSettings settings,
+        string queryText,
+        string? mentionText,
+        bool includeMemory,
+        CancellationToken cancellationToken = default) =>
+        Task.Run(
+            () => RefreshMemoryMarkdown(settings, queryText, mentionText, includeMemory),
+            cancellationToken);
 
     public static void OpenFurtherReading(Window owner, ListBox list)
     {
@@ -61,7 +106,10 @@ internal static class SessionWindowSupport
 
         try
         {
-            Process.Start(new ProcessStartInfo(choice.Hit.Url) { UseShellExecute = true });
+            if (!ExternalLinks.TryOpen(choice.Hit.Url))
+            {
+                throw new InvalidOperationException("Folio opens web addresses only: " + choice.Hit.Url);
+            }
         }
         catch (Exception ex)
         {

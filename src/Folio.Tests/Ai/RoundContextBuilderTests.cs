@@ -178,7 +178,7 @@ public class RoundContextBuilderTests
     {
         using var temp = TempLibrary.Create();
         var settings = new AppSettings { MaxInputCharacters = 10_000 };
-        string document = new string('d', 9_000);
+        string document = new string('d', 7_000);
 
         var packed = await RoundContextBuilder.BuildAsync(
             settings,

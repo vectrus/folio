@@ -89,6 +89,24 @@ public class SessionSourceBagTests
     }
 
     [Fact]
+    public void FormatSourcesMarkdown_GivesEverySourceAShare_WhenALongOneComesFirst()
+    {
+        var bag = new SessionSourceBag();
+        bag.TryAdd(new SessionSource("Long book", SessionSourceKind.Library, new string('a', 50_000), libraryProjectId: "p", libraryItemId: "1"));
+        bag.TryAdd(new SessionSource("Second book", SessionSourceKind.Library, "Start of the second. " + new string('b', 50_000), libraryProjectId: "p", libraryItemId: "2", localOnly: true));
+        bag.TryAdd(new SessionSource("Short note", SessionSourceKind.Library, "All of the short note.", libraryProjectId: "p", libraryItemId: "3"));
+
+        string sources = bag.FormatSourcesMarkdown(10_000);
+        Assert.InRange(sources.Length, 9_500, 10_000);
+        Assert.Contains("### Long book", sources);
+        Assert.Contains("Start of the second.", sources);
+        Assert.Contains(LocalOnlyText.Marker, sources);
+        Assert.Contains("All of the short note.", sources);
+        Assert.Equal(2, bag.CountShortened(10_000));
+        Assert.Equal(0, bag.CountShortened(200_000));
+    }
+
+    [Fact]
     public void CombinedSearchText_IncludesAttachedBookTitle()
     {
         var bag = new SessionSourceBag();

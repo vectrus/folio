@@ -157,6 +157,15 @@ public sealed class OcrmypdfEngine : IPdfOcrEngine, IOcrProgressSource
             psi.Environment["TESSDATA_PREFIX"] = _tessdataPath;
         }
 
+        // Installed but not on PATH is common on Windows; OCRmyPDF only looks at PATH.
+        psi.Environment["PATH"] = ToolLocator.AppendToPath(
+            Environment.GetEnvironmentVariable("PATH"),
+            new[]
+            {
+                Path.GetDirectoryName(ToolLocator.FindTesseract()),
+                Path.GetDirectoryName(OllamaVisionEngine.FindGhostscript(null)),
+            });
+
         try
         {
             using var process = new Process { StartInfo = psi };

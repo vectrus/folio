@@ -1,0 +1,13 @@
+<Window x:Class="Folio.App.MemoryAnalyzeWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:Folio.App"
+        Title="Analyze memory"
+        Height="640"
+        Width="860"
+        MinHeight="420"
+        MinWidth="640"
+        WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False">
+    <local:MemoryAnalyzePanel x:Name="AnalyzePanel" />
+</Window>

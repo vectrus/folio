@@ -23,6 +23,7 @@ public partial class QuickNoteWindow : Window
         QuickNoteStore? notes = null)
     {
         InitializeComponent();
+        Folio.App.Theme.FolioDialogTheme.Apply(this);
         _openMarkdown = openMarkdown ?? throw new ArgumentNullException(nameof(openMarkdown));
         _notes = notes ?? QuickNoteStore.FromSettings();
         _uiReady = true;

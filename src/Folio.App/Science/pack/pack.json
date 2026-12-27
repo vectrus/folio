@@ -1,0 +1,15 @@
+{
+  "id": "folio-science-pack",
+  "version": "1.0.0",
+  "sources": {
+    "codata2022": { "title": "NIST, CODATA 2022 recommended values", "url": "https://physics.nist.gov/cuu/Constants/Table/allascii.txt", "retrieved": "2026-12-27" },
+    "si": { "title": "BIPM, SI Brochure", "url": "https://www.bipm.org/en/publications/si-brochure", "retrieved": "2026-12-27" },
+    "sp811": { "title": "NIST Special Publication 811, conversion factors", "url": "https://www.nist.gov/pml/special-publication-811", "retrieved": "2026-12-27" },
+    "up1": { "title": "OpenStax, University Physics Volume 1", "url": "https://openstax.org/details/books/university-physics-volume-1", "retrieved": "2026-12-27" },
+    "up2": { "title": "OpenStax, University Physics Volume 2", "url": "https://openstax.org/details/books/university-physics-volume-2", "retrieved": "2026-12-27" },
+    "up3": { "title": "OpenStax, University Physics Volume 3", "url": "https://openstax.org/details/books/university-physics-volume-3", "retrieved": "2026-12-27" },
+    "alg": { "title": "OpenStax, Algebra and Trigonometry 2e", "url": "https://openstax.org/details/books/algebra-and-trigonometry-2e", "retrieved": "2026-12-27" },
+    "calc1": { "title": "OpenStax, Calculus Volume 1", "url": "https://openstax.org/details/books/calculus-volume-1", "retrieved": "2026-12-27" },
+    "calc2": { "title": "OpenStax, Calculus Volume 2", "url": "https://openstax.org/details/books/calculus-volume-2", "retrieved": "2026-12-27" }
+  }
+}

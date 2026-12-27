@@ -4,6 +4,8 @@ using System.Windows.Media;
 using Folio.App.Ai;
 using Folio.App.Library;
 using Folio.App.Search;
+using Folio.App.Theme;
+using Folio.App.Voice;
 
 namespace Folio.App;
 
@@ -16,9 +18,6 @@ public partial class BlogWindow : Window
     private CancellationTokenSource? _cts;
     private bool _busy;
     private bool _uiReady;
-    private bool _attachLibrary;
-    private string? _attachProjectId;
-    private IReadOnlyList<string> _attachItemIds = Array.Empty<string>();
     private bool _suppressPairEvents;
     private readonly SessionSourceBag _sources = new();
 
@@ -29,6 +28,7 @@ public partial class BlogWindow : Window
         string? initialBrief = null)
     {
         InitializeComponent();
+        FolioTheme.Apply(this);
         _uiReady = true;
         _documentTitle = string.IsNullOrWhiteSpace(documentTitle) ? "Untitled" : documentTitle;
         _documentMarkdown = documentMarkdown ?? string.Empty;
@@ -37,7 +37,7 @@ public partial class BlogWindow : Window
         LanguageCombo.Items.Add("Nederlands");
         LanguageCombo.Items.Add("English");
         LanguageCombo.SelectedIndex = 0;
-        VoiceBox.Text = BlogVoice.DefaultProfile("nl");
+        LoadStyle();
         if (!string.IsNullOrWhiteSpace(initialBrief))
         {
             BriefBox.Text = initialBrief.Trim();
@@ -48,24 +48,228 @@ public partial class BlogWindow : Window
         InitModelPairCombos();
         RefreshHeader();
         RefreshSourceUi();
+        RefreshBasedOn();
 
-        var settings = AppSettings.Load();
-        if (!settings.CanRedTeam())
-        {
-            StatusText.Text = ModelPairUi.DualModelNeedKeysMessage("A blog draft");
-            StartButton.IsEnabled = false;
-        }
-        else
+        BuildCheckCards();
+        if (StartButton.IsEnabled)
         {
             StatusText.Text = string.IsNullOrWhiteSpace(initialBrief)
-                ? "Optional brief and examples from you, then Start. A writes the draft; B checks sources, introductions, and tone. Nothing is published."
-                : "Saved note loaded as the article idea. Add examples if you have them, then Start. Nothing is published.";
-            RefreshStartAvailability();
+                ? "Say what the article is about, then press Start. After the draft you edit, discuss, and check as often as you want."
+                : "Saved note loaded as the article idea. Add examples if you have them, then press Start.";
         }
 
         WebSearch_Changed(this, new RoutedEventArgs());
         RefreshPasteUi();
     }
+
+    /// <summary>Tabs that are open in the main window, for the document list.</summary>
+    public Func<IReadOnlyList<DiscussTabSnapshot>>? OpenDocuments { get; init; }
+
+    /// <summary>Shows a saved article in a tab that saves back to it.</summary>
+    public Action<string, string, LibraryItemRef>? OpenLibraryItem { get; init; }
+
+    private LibraryItemRef? _documentItem;
+    private LibraryItemRef? _article;
+    private IReadOnlyList<string> _inputItemIds = [];
+
+    private readonly List<string> _recoveredSourceIds = [];
+    private string? _documentFile;
+
+    /// <summary>
+    /// Fills the session from research, a discussion, or a library item. Sources that Folio recorded for
+    /// this text come along. Starts nothing.
+    /// </summary>
+    public void Prefill(
+        ArticleInput input,
+        LibraryItemRef? documentItem = null,
+        string? documentFile = null,
+        string? researchSessionId = null)
+    {
+        _documentTitle = string.IsNullOrWhiteSpace(input.Title) ? "Untitled" : input.Title;
+        _documentMarkdown = input.Markdown;
+        _documentItem = documentItem;
+        _documentFile = documentFile;
+        _article = null;
+        _inputItemIds = input.SourceItemIds;
+        foreach (string id in _recoveredSourceIds)
+        {
+            // They belonged to the document that was chosen before.
+            _sources.Remove(id);
+        }
+
+        _recoveredSourceIds.Clear();
+        foreach (SessionSource source in input.Sources)
+        {
+            _sources.TryAdd(source);
+        }
+
+        _sources.AddFurtherReading(input.Links);
+        string message = RecoverSources(documentItem, documentFile, researchSessionId);
+        SearchQueriesBox.Text = _documentTitle;
+        FurtherReadingExpander.IsExpanded = _sources.FurtherReading.Count > 0;
+        RefreshHeader();
+        RefreshSourceUi();
+        RefreshBasedOn();
+        if (StartButton.IsEnabled)
+        {
+            StatusText.Text = message.Length > 0
+                ? message + " Say what the article is about, then press Start."
+                : input.Sources.Count == 0
+                    ? "The document is loaded. Say what the article is about, then press Start."
+                    : $"The document and {input.Sources.Count} source(s) are loaded. Say what the article is about, then press Start.";
+        }
+    }
+
+    private string RecoverSources(LibraryItemRef? documentItem, string? documentFile, string? researchSessionId)
+    {
+        RecoveredSources found = RecoveredSources.None;
+        if (!string.IsNullOrWhiteSpace(_documentMarkdown))
+        {
+            try
+            {
+                found = ResearchSourceFinder.Find(
+                    LibraryStore.FromSettings(), _documentMarkdown, documentItem, documentFile, researchSessionId);
+            }
+            catch (Exception ex)
+            {
+                CrashLog.Write("BlogWindow.RecoverSources", ex);
+                found = RecoveredSources.None with { Message = "Folio could not read the sources of this text: " + ex.Message };
+            }
+        }
+
+        foreach (SessionSource source in found.Sources.Where(_sources.TryAdd))
+        {
+            _recoveredSourceIds.Add(source.Id);
+        }
+
+        _sources.AddFurtherReading(found.Links);
+        SourcesNote.Text = found.Message;
+        SourcesNote.Visibility = found.Message.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        return found.Message;
+    }
+
+    private void RefreshBasedOn()
+    {
+        bool empty = string.IsNullOrWhiteSpace(_documentMarkdown);
+        BasedOnText.Text = empty
+            ? "No document. The article starts from your brief and the sources on the left."
+            : $"{_documentTitle} · {_documentMarkdown.Length:N0} characters";
+        NoDocumentButton.Visibility = empty ? Visibility.Collapsed : Visibility.Visible;
+        EditDocumentButton.Visibility = NoDocumentButton.Visibility;
+    }
+
+    private void ChooseDocuments_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy || !InSetup)
+        {
+            return;
+        }
+
+        var dialog = new DocumentPickDialog(
+            "What is the article based on?",
+            "Any research, discussion, note, or other document. The first one you choose becomes the main document; the others become sources.",
+            several: true,
+            OpenDocuments?.Invoke())
+        {
+            Owner = this,
+        };
+        if (dialog.ShowDialog() != true || dialog.Picked.Count == 0)
+        {
+            return;
+        }
+
+        PickedDocument main = dialog.Picked[0];
+        Prefill(
+            new ArticleInput(
+                main.Title,
+                main.Markdown,
+                dialog.Picked.Skip(1).Select(p => p.ToSource()).ToList(),
+                [],
+                dialog.Picked.Select(p => p.Library?.ItemId).OfType<string>().ToList()),
+            main.Library);
+    }
+
+    private void NoDocument_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_busy && InSetup)
+        {
+            Prefill(new ArticleInput("Untitled", string.Empty, [], [], []));
+        }
+    }
+
+    private void SaveArticle_Click(object sender, RoutedEventArgs e) => SaveArticle();
+
+    private bool SaveArticle()
+    {
+        if (_session?.BuildArticleMarkdown() is not { } article)
+        {
+            StatusText.Text = "There is no article to save yet.";
+            return false;
+        }
+
+        try
+        {
+            string title = ArticleStore.TitleOf(article, _documentTitle);
+            var articles = ArticleStore.FromSettings();
+            _article = articles.SaveDraft(title, article, InputItemIds(), _article ?? ArticleBeingEdited(articles),
+                _editsDocument ? _documentFile : null);
+            _savedArticle = article;
+            KeepArticleSources(articles.Library, _article);
+            RecoveryStore.Forget(_articleRecoveryId);
+            OpenLibraryItem?.Invoke(article, title, _article);
+            StatusText.Text = articles.Library.GetProject(_article.ProjectId)?.Role == ArticleStore.PublishedRole
+                ? $"Saved \"{title}\" over the article in {ArticleStore.PublishedProjectName}. The version on your website does not change."
+                : $"Saved \"{title}\" under Article drafts and opened it as a tab. When it is out, choose Library > Mark as published.";
+            return true;
+        }
+        catch (Exception ex)
+        {
+            CrashLog.Write("BlogWindow.SaveArticle", ex);
+            StatusText.Text = ex.Message;
+            return false;
+        }
+    }
+
+    /// <summary>An article from the library is saved over itself. Any other text gives a new article.</summary>
+    private LibraryItemRef? ArticleBeingEdited(ArticleStore articles)
+    {
+        LibraryItemRef? item = _editsDocument && _documentItem is not null
+            ? LibraryItemSaver.Resolve(articles.Library, _documentItem)
+            : null;
+        return item is not null &&
+               articles.Library.GetProject(item.ProjectId)?.Role is ArticleStore.DraftRole or ArticleStore.PublishedRole
+            ? item
+            : null;
+    }
+
+    /// <summary>Opening Blog post on the saved article later brings the same sources back.</summary>
+    private void KeepArticleSources(LibraryStore store, LibraryItemRef article)
+    {
+        try
+        {
+            SessionSource? document = _editsDocument || string.IsNullOrWhiteSpace(_documentMarkdown)
+                ? null
+                : new SessionSource(
+                    _documentTitle,
+                    _documentItem is null ? SessionSourceKind.Text : SessionSourceKind.Library,
+                    _documentMarkdown,
+                    libraryProjectId: _documentItem?.ProjectId,
+                    libraryItemId: _documentItem?.ItemId);
+            new ResearchOriginStore(store).Keep(article.ItemId, document, _sources.Sources, _sources.FurtherReading);
+        }
+        catch (Exception ex)
+        {
+            CrashLog.Write("BlogWindow.KeepArticleSources", ex);
+        }
+    }
+
+    private List<string> InputItemIds() =>
+        _inputItemIds
+            // An article is not made from itself.
+            .Where(id => !_editsDocument || !string.Equals(id, _documentItem?.ItemId, StringComparison.OrdinalIgnoreCase))
+            .Concat(_sources.Sources.Select(s => s.LibraryItemId).OfType<string>())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
 
     private string SelectedLanguage =>
         LanguageCombo.SelectedIndex == 1 ? "en" : "nl";
@@ -74,47 +278,42 @@ public partial class BlogWindow : Window
     {
         var settings = AppSettings.Load();
         _suppressPairEvents = true;
-        ModelPairUi.FillPairCombos(PrimaryModelCombo, PartnerModelCombo, settings, settings.BlogPair());
+        ModelPairUi.FillOptionalPairCombos(
+            PrimaryModelCombo, PartnerModelCombo, settings, settings.BlogPair(), settings.BlogUsesSecondModel);
         _suppressPairEvents = false;
         RefreshStartAvailability();
     }
 
     private ModelPair SelectedPair() =>
-        ModelPairUi.SelectedPair(PrimaryModelCombo, PartnerModelCombo, AppSettings.Load());
+        ModelPairUi.SelectedOptionalPair(PrimaryModelCombo, PartnerModelCombo, AppSettings.Load());
 
     private void ModelPair_Changed(object sender, SelectionChangedEventArgs e)
     {
-        if (!_uiReady || _suppressPairEvents || _session is not null)
+        if (!_uiReady || _suppressPairEvents)
         {
             return;
         }
 
+        _session?.UsePair(SelectedPair());
         RefreshHeader();
         RefreshStartAvailability();
+        SetBusyUi(_busy);
     }
 
     private void RefreshStartAvailability()
     {
-        if (_session is not null)
+        string? problem = ModelPairUi.OptionalPairProblem(AppSettings.Load(), SelectedPair());
+        StartButton.IsEnabled = !_busy && (problem is null || !InSetup);
+        if (problem is not null && !_busy)
         {
-            return;
-        }
-
-        var settings = AppSettings.Load();
-        ModelPair pair = SelectedPair();
-        StartButton.IsEnabled = !_busy && settings.CanUsePair(pair);
-        if (!settings.CanUsePair(pair) && !_busy)
-        {
-            StatusText.Text = ModelPairUi.PairNeedKeysMessage(settings, pair);
+            StatusText.Text = problem;
         }
     }
 
     private void RefreshHeader()
     {
         var settings = AppSettings.Load();
-        HeaderText.Text =
-            $"Document: {_documentTitle}\n" +
-            ModelPairUi.HeaderLine(settings, SelectedPair());
+        SessionHeader.Show(HeaderText, _documentTitle, ModelPairUi.OptionalHeaderLine(settings, SelectedPair()));
     }
 
     private void InitWebProviderCombo()
@@ -131,7 +330,9 @@ public partial class BlogWindow : Window
             WebProviderCombo.Items.Add(WebSearchProviderKind.Brave);
         }
 
-        // Both = keyed providers first, then DuckDuckGo/Wikipedia; always available.
+        // Articles = keyless scholarly indexes (DOAJ, OpenAlex, Crossref, PubMed, Europe PMC, arXiv).
+        WebProviderCombo.Items.Add(WebSearchProviderKind.Articles);
+        // Both = keyed providers first, then DuckDuckGo/Wikipedia, plus scholarly articles; always available.
         WebProviderCombo.Items.Add(WebSearchProviderKind.Both);
 
         if (WebProviderCombo.Items.Count > 0)
@@ -142,17 +343,52 @@ public partial class BlogWindow : Window
 
     private void LanguageCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (!_uiReady || _session is not null)
+        if (!_uiReady || !InSetup)
         {
             return;
         }
 
-        VoiceBox.Text = BlogVoice.DefaultProfile(SelectedLanguage);
+        LoadStyle();
+    }
+
+    /// <summary>The saved profile and own texts for the chosen language.</summary>
+    private void LoadStyle()
+    {
+        var style = VoiceProfileStore.FromSettings();
+        VoiceBox.Text = style.LoadProfile(SelectedLanguage);
+        int samples = style.ListSamples(SelectedLanguage).Count;
+        UseSamplesCheck.IsEnabled = samples > 0;
+        UseSamplesCheck.Content = samples == 0
+            ? "No own texts added yet"
+            : $"Use your own texts as examples of style ({samples})";
+    }
+
+    private void StyleAndVoice_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy || !InSetup)
+        {
+            return;
+        }
+
+        new VoiceWindow(SelectedLanguage) { Owner = this }.ShowDialog();
+        LoadStyle();
+    }
+
+    private void ReadAloud_Click(object sender, RoutedEventArgs e)
+    {
+        string? draft = _session?.BuildArticleMarkdown();
+        if (string.IsNullOrWhiteSpace(draft))
+        {
+            StatusText.Text = "There is no draft to read yet.";
+            return;
+        }
+
+        new ReadAloudWindow(_documentTitle, draft, SelectedLanguage) { Owner = this }.ShowDialog();
     }
 
     private void ResetVoice_Click(object sender, RoutedEventArgs e)
     {
-        if (_busy || _session is not null)
+        if (_busy || !InSetup)
         {
             return;
         }
@@ -187,7 +423,7 @@ public partial class BlogWindow : Window
 
     private void SavedNote_Click(object sender, RoutedEventArgs e)
     {
-        if (_busy || _session is not null)
+        if (_busy || !InSetup)
         {
             MessageBox.Show(this, "A saved note can only be chosen before a blog draft starts.",
                 "Folio", MessageBoxButton.OK, MessageBoxImage.Information);
@@ -210,6 +446,7 @@ public partial class BlogWindow : Window
             _documentTitle = note.Title;
             _documentMarkdown = note.Body;
             RefreshHeader();
+            RefreshBasedOn();
         }
 
         ContextStatusText.Text = $"Using saved note \"{note.Title}\" as the article idea. Start still waits for you.";
@@ -218,30 +455,16 @@ public partial class BlogWindow : Window
 
     private void Library_Click(object sender, RoutedEventArgs e)
     {
-        if (_busy || _session is not null)
-        {
-            MessageBox.Show(this, "Library attach can only be changed before a blog draft starts.",
-                "Folio", MessageBoxButton.OK, MessageBoxImage.Information);
-            return;
-        }
-
-        var settings = AppSettings.Load();
-        var dialog = new LibraryAttachDialog(_documentMarkdown.Length, settings.ClampMaxInputCharacters())
-        {
-            Owner = this,
-        };
-
-        if (dialog.ShowDialog() != true)
+        if (_busy)
         {
             return;
         }
 
-        _attachLibrary = dialog.IncludeLibrary;
-        _attachProjectId = dialog.SelectedProjectId;
-        _attachItemIds = dialog.SelectedItemIds;
-        ContextStatusText.Text = _attachLibrary
-            ? "Library context will be included after Start. Moral stays on."
-            : "Opening this window starts nothing. The draft stays unpublished.";
+        var picked = SessionWindowSupport.PickLibrarySources(this);
+        if (picked.Count > 0)
+        {
+            AddSources(picked, $"Added {picked.Count} library document(s) as sources.");
+        }
     }
 
     private async void AddFile_Click(object sender, RoutedEventArgs e)
@@ -289,7 +512,7 @@ public partial class BlogWindow : Window
 
     private void AddPasteContext_Click(object sender, RoutedEventArgs e)
     {
-        if (_busy || _session is not null)
+        if (_busy || !InSetup)
         {
             return;
         }
@@ -321,9 +544,21 @@ public partial class BlogWindow : Window
 
     private void RefreshPasteUi()
     {
-        bool showPaste = _session is null;
-        PasteContextPanel.Visibility = showPaste ? Visibility.Visible : Visibility.Collapsed;
-        TranscriptHost.Visibility = showPaste ? Visibility.Collapsed : Visibility.Visible;
+        bool showPaste = InSetup;
+        SavedNoteButton.Visibility = showPaste ? Visibility.Visible : Visibility.Collapsed;
+        foreach (Button after in new[] { SaveArticleButton, ReadAloudButton, NotesButton, SaveLibraryButton })
+        {
+            after.Visibility = showPaste ? Visibility.Collapsed : Visibility.Visible;
+        }
+
+        BeforeDraftScroll.Visibility = showPaste ? Visibility.Visible : Visibility.Collapsed;
+        ArticlePanel.Visibility = showPaste ? Visibility.Collapsed : Visibility.Visible;
+        BackToArticleButton.Visibility = showPaste && _session is not null ? Visibility.Visible : Visibility.Collapsed;
+        StartButton.Content = showPaste ? "Start blog draft" : "New draft…";
+        StartButton.Style = (Style)FindResource(showPaste ? "FolioPrimaryButton" : "FolioQuietButton");
+        PasteExpander.Header = string.IsNullOrWhiteSpace(PasteContextBox.Text)
+            ? "Paste extra text"
+            : "Paste extra text · added as a source when you start";
         PasteContextBox.IsEnabled = showPaste && !_busy;
         AddPasteContextButton.IsEnabled = showPaste && !_busy;
     }
@@ -347,6 +582,24 @@ public partial class BlogWindow : Window
         }
 
         AddSources(dialog.SelectedSources, $"Added {dialog.SelectedSources.Count} memory item(s) to this session.");
+    }
+
+    private void MemoryMap_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy)
+        {
+            return;
+        }
+
+        var store = LibraryStore.FromSettings();
+        var dialog = new MemoryWindow(
+            (markdown, title) => _openNotesTab(markdown),
+            store,
+            sources => AddSources(sources, $"Added {sources.Count} memory item(s) to this session."))
+        {
+            Owner = this,
+        };
+        dialog.ShowDialog();
     }
 
     private void SearchLinks_Click(object sender, RoutedEventArgs e)
@@ -469,16 +722,14 @@ public partial class BlogWindow : Window
 
     private void AddSources(IEnumerable<SessionSource> sources, string? status)
     {
-        foreach (var source in sources)
-        {
-            _sources.TryAdd(source);
-        }
+        List<SessionSource> asked = sources.ToList();
+        int added = asked.Count(_sources.TryAdd);
 
         RefreshSourceUi();
         PushSourcesToSession();
         if (!string.IsNullOrWhiteSpace(status))
         {
-            StatusText.Text = status;
+            StatusText.Text = SessionWindowSupport.AddedStatus(status, asked.Count, added, _sources);
         }
     }
 
@@ -486,6 +737,10 @@ public partial class BlogWindow : Window
     {
         SessionWindowSupport.RefreshSourceList(SourceList, _sources);
         SessionWindowSupport.RefreshFurtherReadingList(FurtherReadingList, _sources);
+        SourcesExpander.Header = _sources.Sources.Count == 0 ? "Sources" : $"Sources ({_sources.Sources.Count})";
+        FurtherReadingExpander.Header =
+            _sources.FurtherReading.Count == 0 ? "Further reading" : $"Further reading ({_sources.FurtherReading.Count})";
+        PreferLocalCheck.Visibility = LocalCheckSource.IsAttached(_sources) ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void PushSourcesToSession()
@@ -499,32 +754,104 @@ public partial class BlogWindow : Window
         int budget = Math.Max(2_000, settings.ClampMaxInputCharacters() / 3);
         _session.UpdateAssistContext(
             sessionSourcesContext: _sources.FormatSourcesMarkdown(budget),
-            furtherReadingContext: _sources.FormatFurtherReadingMarkdown());
+            furtherReadingContext: _sources.FormatFurtherReadingMarkdown(),
+            localCheckInstruction: LocalCheckInstruction);
+    }
+
+    internal ScienceCheckRequest? DraftScienceRequest(TextBox source, string label) =>
+        ScienceRequest(source.SelectedText, $"Selection in the draft by {label}", "Select part of the draft first.");
+
+    /// <summary>Text selected in the editor when this window opened.</summary>
+    internal string EditorSelection
+    {
+        get => _editorSelection;
+        set
+        {
+            _editorSelection = value ?? string.Empty;
+            CheckEditorSelectionMenuItem.IsEnabled = !string.IsNullOrWhiteSpace(_editorSelection);
+        }
+    }
+
+    private string _editorSelection = string.Empty;
+
+    private string LocalCheckInstruction =>
+        LocalCheckSource.InstructionFor(_sources, PreferLocalCheck.IsChecked == true);
+
+    private void PreferLocalCheck_Click(object sender, RoutedEventArgs e) => PushSourcesToSession();
+
+    private void CheckEditorSelection_Click(object sender, RoutedEventArgs e) =>
+        ShowScienceCheck(ScienceRequest(_editorSelection, "Selection", "Select text in the editor before opening this window."));
+
+    private void CheckDocument_Click(object sender, RoutedEventArgs e) =>
+        ShowScienceCheck(ScienceRequest(_documentMarkdown, "Current document", "This document is empty."));
+
+    private void ShowScienceCheck(ScienceCheckRequest? request)
+    {
+        if (_busy || request is null)
+        {
+            return;
+        }
+
+        new ScienceCheckWindow(request) { Owner = this }.ShowDialog();
+    }
+
+    /// <summary>Null, with the reason in the status line, when there is no text.</summary>
+    internal ScienceCheckRequest? ScienceRequest(string? text, string scope, string emptyMessage)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            StatusText.Text = emptyMessage;
+            return null;
+        }
+
+        return new ScienceCheckRequest(_documentTitle, scope, text)
+        {
+            AddAsSource = report => AddSources(
+                [LocalCheckSource.From(report)],
+                "Added the local science check to this session. Nothing was started."),
+        };
+    }
+
+    private readonly string _recoveryId = Guid.NewGuid().ToString("N");
+
+    private readonly string _articleRecoveryId = Guid.NewGuid().ToString("N");
+
+    /// <summary>A round costs time and money, and so does writing. Both survive a crash until this window closes.</summary>
+    private void KeepForRecovery()
+    {
+        if (_session is null)
+        {
+            return;
+        }
+
+        RecoveryStore.Keep(_recoveryId, "Blog draft: " + _documentTitle, null, _session.BuildNotesMarkdown());
+        if (HasUnsavedArticle)
+        {
+            RecoveryStore.Keep(_articleRecoveryId, "Article: " + _documentTitle, null, _session.BuildArticleMarkdown()!, _article);
+        }
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        _recoveryTimer.Stop();
+        RecoveryStore.Forget(_recoveryId);
+        RecoveryStore.Forget(_articleRecoveryId);
+        base.OnClosed(e);
     }
 
     private void AppendTurn(RedTeamTurn turn)
     {
+        KeepForRecovery();
         var block = new Border
         {
             Margin = new Thickness(0, 0, 0, 12),
             Padding = new Thickness(10),
-            Background = turn.Speaker switch
-            {
-                RedTeamSpeaker.User => new SolidColorBrush(Color.FromRgb(0xEE, 0xF5, 0xFF)),
-                RedTeamSpeaker.ModelA => new SolidColorBrush(Color.FromRgb(0xFF, 0xF8, 0xE7)),
-                _ => new SolidColorBrush(Color.FromRgb(0xE8, 0xF4, 0xFC)),
-            },
+            Background = SpeakerPalette.Background(turn.Speaker),
             CornerRadius = new CornerRadius(4),
         };
 
         var stack = new StackPanel();
-        stack.Children.Add(new TextBlock
-        {
-            Text = $"{turn.Label} · {turn.At:HH:mm:ss}",
-            FontWeight = FontWeights.SemiBold,
-            Margin = new Thickness(0, 0, 0, 6),
-        });
-        stack.Children.Add(new TextBox
+        var body = new TextBox
         {
             Text = turn.Text,
             TextWrapping = TextWrapping.Wrap,
@@ -532,7 +859,16 @@ public partial class BlogWindow : Window
             BorderThickness = new Thickness(0),
             Background = Brushes.Transparent,
             Padding = new Thickness(0),
+        };
+        var header = new DockPanel { Margin = new Thickness(0, 0, 0, 6) };
+        header.Children.Add(new TextBlock
+        {
+            Text = $"{turn.Label} · {turn.At:HH:mm:ss}",
+            FontWeight = FontWeights.SemiBold,
+            VerticalAlignment = VerticalAlignment.Center,
         });
+        stack.Children.Add(header);
+        stack.Children.Add(body);
         block.Child = stack;
         TranscriptPanel.Children.Add(block);
         TranscriptScroll.ScrollToEnd();
@@ -547,18 +883,31 @@ public partial class BlogWindow : Window
 
         var settings = AppSettings.Load();
         ModelPair pair = SelectedPair();
-        if (!settings.CanUsePair(pair))
+        if (ModelPairUi.OptionalPairProblem(settings, pair) is { } problem)
         {
-            MessageBox.Show(this, ModelPairUi.PairNeedKeysMessage(settings, pair), "Folio",
-                MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(this, problem, "Folio", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
 
-        settings.RememberBlogPair(pair);
+        if (!InSetup)
+        {
+            // Back to the first page, so the brief and the sources can change as well.
+            _showSetup = true;
+            SetBusyUi(false);
+            StatusText.Text = "Change the brief or the sources, then press Start. Your article stays until you confirm.";
+            return;
+        }
+
+        settings.BlogPrimarySlot = pair.Primary;
+        settings.BlogUsesSecondModel = pair.IsDistinct;
+        if (pair.IsDistinct)
+        {
+            settings.BlogPartnerSlot = pair.Partner;
+        }
+
         try { settings.Save(); } catch { /* best effort */ }
 
-        string brief = (BriefBox.Text ?? string.Empty).Trim();
-        string? refuse = BlogPostService.RefuseIfCannotStart(_documentMarkdown, brief);
+        string? refuse = BlogPostService.RefuseIfCannotStart(_documentMarkdown, BriefBox.Text);
         if (refuse is not null)
         {
             StatusText.Text = refuse;
@@ -566,93 +915,161 @@ public partial class BlogWindow : Window
             return;
         }
 
-        _busy = true;
-        SetBusyUi(true);
-        _cts = new CancellationTokenSource();
-        TranscriptPanel.Children.Clear();
+        if (_session is not null && !Confirm(
+                "A new draft replaces the article in the editor, and the discussion and checks start again. " +
+                "Ctrl+Z in the editor brings the old text back. Write a new draft?"))
+        {
+            return;
+        }
 
-        try
+        await RunBusyAsync(async cancellation =>
         {
             ConsumePasteContext();
-            int sourceBudget = Math.Max(2_000, settings.ClampMaxInputCharacters() / 3);
-            var packed = await RoundContextBuilder.BuildAsync(
-                settings,
-                _documentTitle,
-                _documentMarkdown,
-                _attachLibrary,
-                _attachProjectId,
-                _attachItemIds,
-                MemoryCheck.IsChecked == true,
-                GuidanceCheck.IsChecked == true,
-                WebSearchCheck.IsChecked == true,
-                SearchQueriesBox.Text,
-                WebProviderCombo.SelectedItem is WebSearchProviderKind webProviderKind
-                    ? webProviderKind
-                    : WebSearchProviderKind.Both,
-                _cts.Token,
-                memoryQueryText: _sources.CombinedSearchText(
-                    _documentTitle,
-                    _documentMarkdown + "\n\n" + (BriefBox.Text ?? string.Empty)),
-                webSearchFallbackQuery: string.IsNullOrWhiteSpace(BriefBox.Text) ? _documentTitle : BriefBox.Text.Trim(),
-                packDocumentMarkdown: string.IsNullOrWhiteSpace(_documentMarkdown) ? (BriefBox.Text ?? "brief") : _documentMarkdown,
-                includeWebSearchWarnings: false,
-                onStatus: status => StatusText.Text = status,
-                sessionSourcesMarkdown: _sources.FormatSourcesMarkdown(sourceBudget),
-                furtherReadingMarkdown: _sources.FormatFurtherReadingMarkdown());
-            if (packed.WebHits is { Count: > 0 })
-            {
-                _sources.AddFurtherReading(packed.WebHits);
-                packed = packed with { FurtherReadingMarkdown = _sources.FormatFurtherReadingMarkdown() };
-            }
+            BlogPostService session = await CreateSessionAsync(settings, pair, webSearch: WebSearchCheck.IsChecked == true, cancellation);
+            StatusText.Text += " Writing the draft…";
+            string draft = await session.RunPrimaryDraftAsync(cancellation);
+            ShowArticle(session, draft, editsDocument: false);
+            StatusText.Text = "The draft is in the editor. Edit it, discuss it, and run the checks when you want. Nothing is published." +
+                              (session.OmittedUrls.Count == 0
+                                  ? string.Empty
+                                  : $" Folio left out {session.OmittedUrls.Count} web address(es) that no source contains.");
+        });
+    }
 
-            RefreshSourceUi();
-            _session = new BlogPostService(
-                settings,
-                _documentTitle,
-                _documentMarkdown,
-                brief,
-                ExamplesBox.Text,
-                VoiceBox.Text,
-                SelectedLanguage,
-                packed.LibraryMarkdown,
-                packed.WebSearchMarkdown,
-                packed.MemoryMarkdown,
-                packed.GuidanceMarkdown,
-                pair: pair,
-                sessionSourcesContext: packed.SessionSourcesMarkdown,
-                furtherReadingContext: packed.FurtherReadingMarkdown);
+    private async void EditDocument_Click(object sender, RoutedEventArgs e) => await EditDocumentAsync();
 
-            StatusText.Text = packed.StatusSummary + " Model A writing the draft…";
-            AppendTurn(await _session.RunPrimaryDraftAsync(_cts.Token));
+    /// <summary>The person's own text becomes the article. No model is asked.</summary>
+    internal async Task EditDocumentAsync()
+    {
+        if (_busy || !InSetup || string.IsNullOrWhiteSpace(_documentMarkdown))
+        {
+            return;
+        }
 
-            StatusText.Text = "Model B checking sources, introductions, and tone…";
-            AppendTurn(await _session.RunVerificationPassAsync(_cts.Token));
+        if (_session is not null && !Confirm(
+                "This replaces the article in the editor, and the discussion and checks start again. Go on?"))
+        {
+            return;
+        }
 
-            StatusText.Text = "Draft round done. Ask follow-ups below. Nothing is published.";
-            RefreshPasteUi();
-            UserInput.IsEnabled = true;
-            AskBothButton.IsEnabled = true;
-            AskAButton.IsEnabled = true;
-            AskBButton.IsEnabled = true;
-            NotesButton.IsEnabled = _session.OpeningRoundComplete;
-            SaveLibraryButton.IsEnabled = _session.OpeningRoundComplete;
-            StartButton.Content = "Restart blog draft";
+        await RunBusyAsync(async cancellation =>
+        {
+            ConsumePasteContext();
+            BlogPostService session = await CreateSessionAsync(AppSettings.Load(), SelectedPair(), webSearch: false, cancellation);
+            session.StartFromDocument();
+            _savedArticle = session.BuildArticleMarkdown();
+            ShowArticle(session, session.Draft!, editsDocument: true);
+            StatusText.Text = "Your text is in the editor. Edit it, discuss it, and run the checks when you want.";
+        });
+    }
+
+    private async Task<BlogPostService> CreateSessionAsync(
+        AppSettings settings, ModelPair pair, bool webSearch, CancellationToken cancellation)
+    {
+        string brief = (BriefBox.Text ?? string.Empty).Trim();
+        string document = LocalOnlyText.ForPrompt(_documentItem, _documentMarkdown);
+        var packed = await RoundContextBuilder.BuildAsync(
+            settings,
+            _documentTitle,
+            document,
+            attachLibrary: false,
+            attachProjectId: null,
+            attachItemIds: null,
+            MemoryCheck.IsChecked == true,
+            GuidanceCheck.IsChecked == true,
+            webSearch,
+            SearchQueriesBox.Text,
+            WebProviderCombo.SelectedItem is WebSearchProviderKind webProviderKind
+                ? webProviderKind
+                : WebSearchProviderKind.Both,
+            cancellation,
+            memoryQueryText: _sources.CombinedSearchText(_documentTitle, _documentMarkdown + "\n\n" + brief),
+            webSearchFallbackQuery: brief.Length == 0 ? _documentTitle : brief,
+            packDocumentMarkdown: string.IsNullOrWhiteSpace(_documentMarkdown) ? (brief.Length == 0 ? "brief" : brief) : document,
+            includeWebSearchWarnings: false,
+            onStatus: status => StatusText.Text = status,
+            sessionSourcesMarkdown: _sources.FormatSourcesMarkdown(SessionWindowSupport.SourceBudget(settings)),
+            furtherReadingMarkdown: _sources.FormatFurtherReadingMarkdown());
+        if (packed.WebHits is { Count: > 0 })
+        {
+            _sources.AddFurtherReading(packed.WebHits);
+            packed = packed with { FurtherReadingMarkdown = _sources.FormatFurtherReadingMarkdown() };
+        }
+
+        RefreshSourceUi();
+        StatusText.Text = packed.StatusSummary;
+        return new BlogPostService(
+            settings,
+            _documentTitle,
+            document,
+            brief,
+            ExamplesBox.Text,
+            VoiceBox.Text,
+            SelectedLanguage,
+            packed.LibraryMarkdown,
+            packed.WebSearchMarkdown,
+            packed.MemoryMarkdown,
+            packed.GuidanceMarkdown,
+            factory: ClientFactoryForTests,
+            pair: pair,
+            sessionSourcesContext: packed.SessionSourcesMarkdown,
+            furtherReadingContext: packed.FurtherReadingMarkdown,
+            localCheckInstruction: LocalCheckInstruction,
+            writingSamples: UseSamplesCheck.IsChecked == true
+                ? VoiceProfileStore.FromSettings(settings).BuildSamplesPrompt(SelectedLanguage)
+                : null);
+    }
+
+    private void ShowArticle(BlogPostService session, string text, bool editsDocument)
+    {
+        _session = session;
+        _showSetup = false;
+        _editsDocument = editsDocument;
+        TranscriptPanel.Children.Clear();
+        BuildCheckCards();
+        // Through the selection, so Ctrl+Z also undoes a replaced article.
+        DraftBox.SelectAll();
+        DraftBox.SelectedText = text;
+        DraftBox.Select(0, 0);
+        DraftBox.ScrollToHome();
+        if (SetupPanel.Visibility == Visibility.Visible)
+        {
+            // The article and the discussion need the room. The button at the top left shows the panel again.
+            SetupToggle_Click(this, new RoutedEventArgs());
+        }
+
+        KeepForRecovery();
+    }
+
+    /// <summary>One round at a time, with Stop, and with the window usable again whatever happens.</summary>
+    private async Task RunBusyAsync(Func<CancellationToken, Task> round)
+    {
+        _busy = true;
+        _cts = new CancellationTokenSource();
+        SetBusyUi(true);
+        try
+        {
+            await round(_cts.Token);
         }
         catch (OperationCanceledException)
         {
-            StatusText.Text = "Cancelled.";
+            StatusText.Text = "Stopped. Your text did not change.";
         }
         catch (Exception ex)
         {
+            CrashLog.Write("BlogWindow", ex);
             StatusText.Text = ex.Message;
-            MessageBox.Show(this, ex.Message, "Folio", MessageBoxButton.OK, MessageBoxImage.Error);
+            if (IsVisible)
+            {
+                MessageBox.Show(this, ex.Message, "Folio", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
         }
         finally
         {
             _busy = false;
-            SetBusyUi(false);
             _cts?.Dispose();
             _cts = null;
+            SetBusyUi(false);
         }
     }
 
@@ -665,7 +1082,16 @@ public partial class BlogWindow : Window
     private async void AskB_Click(object sender, RoutedEventArgs e) =>
         await AskAsync(askA: false, askB: true);
 
-    private async Task AskAsync(bool askA, bool askB)
+    private void BackToArticle_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_busy)
+        {
+            _showSetup = false;
+            SetBusyUi(false);
+        }
+    }
+
+    internal async Task AskAsync(bool askA, bool askB)
     {
         if (_busy || _session is null)
         {
@@ -679,80 +1105,71 @@ public partial class BlogWindow : Window
             return;
         }
 
-        _busy = true;
-        SetBusyUi(true);
-        _cts = new CancellationTokenSource();
-
-        try
+        string selection = DraftBox.SelectedText;
+        BlogPostService session = _session;
+        await RunBusyAsync(async cancellation =>
         {
-            _session.AddUserTurn(message);
-            AppendTurn(_session.Turns[^1]);
-            UserInput.Clear();
-
+            session.SetDraft(DraftBox.Text);
             if (MemoryCheck.IsChecked == true)
             {
-                string memory = SessionWindowSupport.RefreshMemoryMarkdown(
+                string memory = await SessionWindowSupport.RefreshMemoryMarkdownAsync(
                     AppSettings.Load(),
                     _sources.CombinedSearchText(_documentTitle, _documentMarkdown) + "\n\n" + message,
                     message,
-                    includeMemory: true);
-                _session.UpdateAssistContext(memoryContext: memory);
+                    includeMemory: true,
+                    cancellation);
+                session.UpdateAssistContext(memoryContext: memory);
+            }
+            else
+            {
+                session.UpdateAssistContext(memoryContext: string.Empty);
             }
 
             PushSourcesToSession();
+            session.AddUserTurn(string.IsNullOrWhiteSpace(selection)
+                ? message
+                : $"{message}\n\n(About: \"{Shorten(selection, 200)}\")");
+            AppendTurn(session.Turns[^1]);
+            UserInput.Clear();
 
+            int changes = 0;
             if (askA)
             {
-                StatusText.Text = "Model A answering…";
-                AppendTurn(await _session.AskModelAsync(RedTeamSpeaker.ModelA, message, _cts.Token));
+                StatusText.Text = $"{session.ModelALabel} is answering…";
+                changes += ShowReply(await session.DiscussAsync(RedTeamSpeaker.ModelA, message, selection, cancellation));
             }
 
-            if (askB)
+            if (askB && session.HasSecondModel)
             {
-                StatusText.Text = "Model B answering…";
-                AppendTurn(await _session.AskModelAsync(RedTeamSpeaker.ModelB, message, _cts.Token));
+                StatusText.Text = $"{session.ModelBLabel} is answering…";
+                changes += ShowReply(await session.DiscussAsync(RedTeamSpeaker.ModelB, message, selection, cancellation));
             }
 
-            StatusText.Text = "Ready for another question. The draft stays unpublished.";
-            NotesButton.IsEnabled = true;
-            SaveLibraryButton.IsEnabled = true;
-        }
-        catch (OperationCanceledException)
-        {
-            StatusText.Text = "Cancelled.";
-        }
-        catch (Exception ex)
-        {
-            StatusText.Text = ex.Message;
-            MessageBox.Show(this, ex.Message, "Folio", MessageBoxButton.OK, MessageBoxImage.Error);
-        }
-        finally
-        {
-            _busy = false;
-            SetBusyUi(false);
-            _cts?.Dispose();
-            _cts = null;
-        }
+            StatusText.Text = changes == 0
+                ? "Answered. Your text did not change."
+                : $"{changes} proposed {(changes == 1 ? "change" : "changes")}. Your text changes only when you accept one.";
+        });
     }
 
     private void Notes_Click(object sender, RoutedEventArgs e)
     {
-        if (_session is null || !_session.OpeningRoundComplete)
+        if (_session is null || !_session.HasDraft)
         {
-            StatusText.Text = "Model B's pass is required before notes can be opened.";
+            StatusText.Text = "There is no article yet.";
             return;
         }
 
         _openNotesTab(_session.BuildNotesMarkdown());
+        _closeWithoutQuestion = true;
         DialogResult = true;
         Close();
     }
 
     private void SaveLibrary_Click(object sender, RoutedEventArgs e)
     {
-        if (_session is null || !_session.OpeningRoundComplete)
+        if (_session is null || !_session.HasDraft)
         {
-            StatusText.Text = "Model B's pass is required before notes can be saved.";
+            StatusText.Text = "There is no article yet.";
             return;
         }
 
@@ -760,7 +1177,9 @@ public partial class BlogWindow : Window
             $"Blog draft: {_documentTitle}",
             _session.BuildNotesMarkdown(),
             LibraryItemKind.Blog,
-            preferredProjectId: _attachProjectId,
+            preferredProjectId: _documentItem?.ProjectId ??
+                                _sources.Sources.Select(s => s.LibraryProjectId).FirstOrDefault(id => id is not null),
+            derivedFromItemIds: InputItemIds(),
             createdBy: LibraryCreatedBy.Blog)
         {
             Owner = this,
@@ -772,25 +1191,113 @@ public partial class BlogWindow : Window
         }
     }
 
-    private void Close_Click(object sender, RoutedEventArgs e)
+    private void Close_Click(object sender, RoutedEventArgs e) => TryCloseWindow();
+
+    private void Stop_Click(object sender, RoutedEventArgs e)
     {
         if (_busy && _cts is not null)
         {
             _cts.Cancel();
-            StatusText.Text = "Cancelling…";
+            StatusText.Text = "Stopping… The window stays open.";
+        }
+    }
+
+    private void AddMenu_Click(object sender, RoutedEventArgs e)
+    {
+        if (AddMenuButton.ContextMenu is { } menu)
+        {
+            menu.PlacementTarget = AddMenuButton;
+            menu.IsOpen = true;
+        }
+    }
+
+    private void SetupToggle_Click(object sender, RoutedEventArgs e)
+    {
+        bool hide = SetupPanel.Visibility == Visibility.Visible;
+        SetupPanel.Visibility = hide ? Visibility.Collapsed : Visibility.Visible;
+        SetupColumn.Width = hide ? new GridLength(0) : new GridLength(288);
+    }
+
+    private void SourceList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        RemoveSourceButton.Visibility = SourceList.SelectedItems.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void PasteContextBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (!_uiReady)
+        {
             return;
         }
 
-        Close();
+        PasteExpander.Header = string.IsNullOrWhiteSpace(PasteContextBox.Text)
+            ? "Paste extra text"
+            : "Paste extra text · added as a source when you start";
     }
+
+    private void Window_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == System.Windows.Input.Key.Escape)
+        {
+            e.Handled = true;
+            TryCloseWindow();
+        }
+    }
+
+    private void Window_Closing(object sender, System.ComponentModel.CancelEventArgs e)
+    {
+        if (_busy && !SessionRoundUi.ConfirmStopAndClose(this))
+        {
+            e.Cancel = true;
+            return;
+        }
+
+        if (!_closeWithoutQuestion && HasUnsavedArticle)
+        {
+            MessageBoxResult answer = CloseAnswerForTests ?? MessageBox.Show(
+                this,
+                "The article has changes that are not saved. Save it under Article drafts?",
+                "Folio",
+                MessageBoxButton.YesNoCancel,
+                MessageBoxImage.Question);
+            if (answer == MessageBoxResult.Cancel || (answer == MessageBoxResult.Yes && !SaveArticle()))
+            {
+                e.Cancel = true;
+                return;
+            }
+        }
+
+        if (_busy)
+        {
+            _cts?.Cancel();
+        }
+    }
+
+    private void TryCloseWindow() => Close();
+
+    internal void SetBusyForTests(bool busy)
+    {
+        _busy = busy;
+        _cts = busy ? new CancellationTokenSource() : null;
+        SetBusyUi(busy);
+    }
+
+    internal CancellationTokenSource? TokenForTests => _cts;
+    internal string BriefForTests => BriefBox.Text;
+    internal void StopForTests() => Stop_Click(this, new RoutedEventArgs());
+    internal void CloseForTests() => Close_Click(this, new RoutedEventArgs());
 
     private void SetBusyUi(bool busy)
     {
-        StartButton.IsEnabled = !busy && (_session is not null || AppSettings.Load().CanUsePair(SelectedPair()));
-        PrimaryModelCombo.IsEnabled = !busy && _session is null;
-        PartnerModelCombo.IsEnabled = !busy && _session is null;
-        LibraryButton.IsEnabled = !busy && _session is null;
-        SavedNoteButton.IsEnabled = !busy && _session is null;
+        bool setup = !busy && InSetup;
+        bool modelsReady = ModelPairUi.OptionalPairProblem(AppSettings.Load(), SelectedPair()) is null;
+        StartButton.IsEnabled = !busy && (modelsReady || !InSetup);
+        BackToArticleButton.IsEnabled = !busy;
+        EditDocumentButton.IsEnabled = setup;
+        PrimaryModelCombo.IsEnabled = !busy;
+        PartnerModelCombo.IsEnabled = !busy;
+        LibraryButton.IsEnabled = !busy;
+        SavedNoteButton.IsEnabled = setup;
         AddFileButton.IsEnabled = !busy;
         AddUrlButton.IsEnabled = !busy;
         AddTextButton.IsEnabled = !busy;
@@ -799,22 +1306,33 @@ public partial class BlogWindow : Window
         RemoveSourceButton.IsEnabled = !busy;
         RemoveFurtherReadingButton.IsEnabled = !busy;
         SaveSourcesToMemoryCheck.IsEnabled = !busy;
-        LanguageCombo.IsEnabled = !busy && _session is null;
-        BriefBox.IsEnabled = !busy && _session is null;
-        ExamplesBox.IsEnabled = !busy && _session is null;
-        VoiceBox.IsEnabled = !busy && _session is null;
-        GuidanceCheck.IsEnabled = !busy && _session is null;
-        MemoryCheck.IsEnabled = !busy && _session is null;
-        WebSearchCheck.IsEnabled = !busy && _session is null;
-        WebProviderCombo.IsEnabled = !busy && _session is null && WebSearchCheck.IsChecked == true;
-        SearchQueriesBox.IsEnabled = !busy && _session is null && WebSearchCheck.IsChecked == true;
-        AskBothButton.IsEnabled = !busy && _session is not null;
-        AskAButton.IsEnabled = !busy && _session is not null;
-        AskBButton.IsEnabled = !busy && _session is not null;
-        NotesButton.IsEnabled = !busy && _session is not null && _session.OpeningRoundComplete;
-        SaveLibraryButton.IsEnabled = !busy && _session is not null && _session.OpeningRoundComplete;
+        LanguageCombo.IsEnabled = setup;
+        BriefBox.IsEnabled = setup;
+        ExamplesBox.IsEnabled = setup;
+        VoiceBox.IsEnabled = setup;
+        GuidanceCheck.IsEnabled = setup;
+        MemoryCheck.IsEnabled = !busy;
+        WebSearchCheck.IsEnabled = setup;
+        WebProviderCombo.IsEnabled = setup && WebSearchCheck.IsChecked == true;
+        SearchQueriesBox.IsEnabled = setup && WebSearchCheck.IsChecked == true;
+        bool working = _session is { HasDraft: true };
+        bool second = SelectedPair().IsDistinct;
+        AskAButton.IsEnabled = !busy && modelsReady && _session is not null;
+        AskBButton.IsEnabled = AskAButton.IsEnabled && second;
+        AskBothButton.IsEnabled = AskBButton.IsEnabled;
+        AskAButton.Content = second ? "Ask writer" : "Ask";
+        AskBButton.Visibility = second ? Visibility.Visible : Visibility.Collapsed;
+        AskBothButton.Visibility = AskBButton.Visibility;
+        NotesButton.IsEnabled = !busy && working;
+        ReadAloudButton.IsEnabled = NotesButton.IsEnabled;
+        SaveArticleButton.IsEnabled = NotesButton.IsEnabled;
+        SaveLibraryButton.IsEnabled = NotesButton.IsEnabled;
         UserInput.IsEnabled = !busy && _session is not null;
+        CheckAllButton.IsEnabled = !busy && working && modelsReady;
+        RefreshCheckCards();
+        StopButton.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
+        RoundProgress.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
         RefreshPasteUi();
-        Cursor = busy ? System.Windows.Input.Cursors.Wait : null;
+        Cursor = null;
     }
 }

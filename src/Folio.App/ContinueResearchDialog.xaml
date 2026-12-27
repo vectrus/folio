@@ -7,16 +7,22 @@
         WindowStartupLocation="CenterOwner"
         MinHeight="360"
         MinWidth="560"
+        Background="#F3F4F6"
         ShowInTaskbar="False">
-    <DockPanel Margin="12">
-        <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Foreground="#666" Margin="0,0,0,8"
-                   Text="Re-open a saved research session. The original document, used files, links, and prior notes stay together." />
-        <TextBlock x:Name="StatusText" DockPanel.Dock="Top" Foreground="#666" TextWrapping="Wrap" Margin="0,0,0,8" />
-        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
-            <Button Content="Continue" Width="110" Height="30" Margin="0,0,8,0" IsDefault="True" Click="Continue_Click" />
-            <Button Content="Cancel" Width="90" Height="30" IsCancel="True" Click="Cancel_Click" />
-        </StackPanel>
-        <ListBox x:Name="SessionList" DisplayMemberPath="DisplayLabel"
-                 MouseDoubleClick="SessionList_MouseDoubleClick" />
+    <DockPanel>
+        <Border DockPanel.Dock="Bottom" Background="#FFFFFF" BorderBrush="#E3E5E8" BorderThickness="0,1,0,0" Padding="24,12">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Content="Continue" MinWidth="110" Margin="0,0,8,0" Style="{DynamicResource FolioPrimaryButton}"
+                        IsDefault="True" Click="Continue_Click" />
+                <Button Content="Cancel" MinWidth="90" IsCancel="True" Click="Cancel_Click" />
+            </StackPanel>
+        </Border>
+        <DockPanel Margin="24">
+            <TextBlock DockPanel.Dock="Top" Text="Continue previous research" FontSize="20" FontWeight="SemiBold" Foreground="#1A2332" Margin="0,0,0,4" />
+            <TextBlock DockPanel.Dock="Top" TextWrapping="Wrap" Foreground="#5C6675" Margin="0,0,0,8"
+                       Text="Re-open a saved research session. The original document, used files, links, and prior notes stay together." />
+            <TextBlock x:Name="StatusText" DockPanel.Dock="Top" Foreground="#5C6675" TextWrapping="Wrap" Margin="0,0,0,8" />
+            <ListBox x:Name="SessionList" DisplayMemberPath="DisplayLabel" MouseDoubleClick="SessionList_MouseDoubleClick" />
+        </DockPanel>
     </DockPanel>
 </Window>

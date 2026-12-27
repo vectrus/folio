@@ -4,6 +4,7 @@ using System.Windows.Media;
 using Folio.App.Ai;
 using Folio.App.Library;
 using Folio.App.Search;
+using Folio.App.Theme;
 
 namespace Folio.App;
 
@@ -28,6 +29,7 @@ public partial class RedTeamWindow : Window
     public RedTeamWindow(string documentTitle, string documentMarkdown, Action<string> openNotesTab)
     {
         InitializeComponent();
+        FolioTheme.Apply(this);
         _uiReady = true;
         _documentTitle = documentTitle;
         _documentMarkdown = documentMarkdown;
@@ -116,9 +118,7 @@ public partial class RedTeamWindow : Window
     private void RefreshHeader()
     {
         var settings = AppSettings.Load();
-        HeaderText.Text =
-            $"Document: {_documentTitle}\n" +
-            ModelPairUi.HeaderLine(settings, SelectedPair());
+        SessionHeader.Show(HeaderText, _documentTitle, ModelPairUi.HeaderLine(settings, SelectedPair()));
     }
 
     private void InitWebProviderCombo()
@@ -135,7 +135,9 @@ public partial class RedTeamWindow : Window
             WebProviderCombo.Items.Add(WebSearchProviderKind.Brave);
         }
 
-        // Both = keyed providers first, then DuckDuckGo/Wikipedia; always available.
+        // Articles = keyless scholarly indexes (DOAJ, OpenAlex, Crossref, PubMed, Europe PMC, arXiv).
+        WebProviderCombo.Items.Add(WebSearchProviderKind.Articles);
+        // Both = keyed providers first, then DuckDuckGo/Wikipedia, plus scholarly articles; always available.
         WebProviderCombo.Items.Add(WebSearchProviderKind.Both);
 
         if (WebProviderCombo.Items.Count > 0)
@@ -344,18 +346,31 @@ public partial class RedTeamWindow : Window
         return false;
     }
 
+    private readonly string _recoveryId = Guid.NewGuid().ToString("N");
+
+    /// <summary>A round costs time and money, so its text survives a crash until this window closes.</summary>
+    private void KeepForRecovery()
+    {
+        if (_session is not null)
+        {
+            RecoveryStore.Keep(_recoveryId, "Red-team: " + _documentTitle, null, _session.BuildNotesMarkdown());
+        }
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        RecoveryStore.Forget(_recoveryId);
+        base.OnClosed(e);
+    }
+
     private void AppendTurn(RedTeamTurn turn)
     {
+        KeepForRecovery();
         var block = new Border
         {
             Margin = new Thickness(0, 0, 0, 12),
             Padding = new Thickness(10),
-            Background = turn.Speaker switch
-            {
-                RedTeamSpeaker.User => new SolidColorBrush(Color.FromRgb(0xEE, 0xF5, 0xFF)),
-                RedTeamSpeaker.ModelA => new SolidColorBrush(Color.FromRgb(0xF4, 0xF0, 0xFA)),
-                _ => new SolidColorBrush(Color.FromRgb(0xF0, 0xF7, 0xF0)),
-            },
+            Background = SpeakerPalette.Background(turn.Speaker),
             CornerRadius = new CornerRadius(4),
         };
 
@@ -574,16 +589,69 @@ public partial class RedTeamWindow : Window
         }
     }
 
-    private void Close_Click(object sender, RoutedEventArgs e)
+    private void Close_Click(object sender, RoutedEventArgs e) => TryCloseWindow();
+
+    private void Stop_Click(object sender, RoutedEventArgs e)
     {
         if (_busy && _cts is not null)
         {
             _cts.Cancel();
-            StatusText.Text = "Cancelling…";
+            StatusText.Text = "Stopping… The window stays open.";
+        }
+    }
+
+    private void SetupToggle_Click(object sender, RoutedEventArgs e)
+    {
+        bool hide = SetupPanel.Visibility == Visibility.Visible;
+        SetupPanel.Visibility = hide ? Visibility.Collapsed : Visibility.Visible;
+        SetupColumn.Width = hide ? new GridLength(0) : new GridLength(288);
+    }
+
+    private void Window_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == System.Windows.Input.Key.Escape)
+        {
+            e.Handled = true;
+            TryCloseWindow();
+        }
+    }
+
+    private void Window_Closing(object sender, System.ComponentModel.CancelEventArgs e)
+    {
+        if (_busy && !SessionRoundUi.ConfirmStopAndClose(this))
+        {
+            e.Cancel = true;
             return;
         }
 
+        if (_busy)
+        {
+            _cts?.Cancel();
+        }
+    }
+
+    private void TryCloseWindow()
+    {
+        if (_busy && !SessionRoundUi.ConfirmStopAndClose(this))
+        {
+            return;
+        }
+
+        if (_busy)
+        {
+            _cts?.Cancel();
+        }
+
         Close();
+    }
+
+    private void Window_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (e.NewSize.Width < 900)
+        {
+            SetupPanel.Visibility = Visibility.Collapsed;
+            SetupColumn.Width = new GridLength(0);
+        }
     }
 
     private void SetBusyUi(bool busy)
@@ -604,6 +672,14 @@ public partial class RedTeamWindow : Window
         NotesButton.IsEnabled = !busy && _session is not null && _session.Turns.Count > 0;
         SaveLibraryButton.IsEnabled = !busy && _session is not null && _session.Turns.Count > 0;
         UserInput.IsEnabled = !busy && _session is not null;
-        Cursor = busy ? System.Windows.Input.Cursors.Wait : null;
+        StopButton.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
+        RoundProgress.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
+        FixedForSessionText.Visibility = _session is not null ? Visibility.Visible : Visibility.Collapsed;
+        if (_session is not null)
+        {
+            StartButton.Style = (Style)FindResource("FolioStandardButton");
+        }
+
+        Cursor = null;
     }
 }

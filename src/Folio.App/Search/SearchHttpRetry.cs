@@ -12,6 +12,8 @@ internal static class SearchHttpRetry
         TimeSpan.FromMilliseconds(1500),
     };
 
+    private static readonly TimeSpan MaxRetryWait = TimeSpan.FromSeconds(20);
+
     public static async Task<HttpResponseMessage> SendAsync(
         HttpClient http,
         Func<HttpRequestMessage> createRequest,
@@ -31,6 +33,12 @@ internal static class SearchHttpRetry
             }
 
             TimeSpan delay = GetRetryAfterDelay(response) ?? RetryDelays[attempt];
+            if (delay > MaxRetryWait)
+            {
+                // Waiting minutes for one search service would look like a hang.
+                return response;
+            }
+
             await Task.Delay(delay, cancellationToken);
         }
     }

@@ -5,8 +5,12 @@ using System.Windows.Media;
 using Folio.App.Ai;
 using Folio.App.Library;
 using Folio.App.Search;
+using Folio.App.Theme;
 
 namespace Folio.App;
+
+/// <summary>Notes that Research puts in a tab: the session they came from, and whether that session is saved.</summary>
+public sealed record OpenedNotes(string OriginId, bool SavedInLibrary);
 
 public partial class ResearchWindow : Window
 {
@@ -31,6 +35,23 @@ public partial class ResearchWindow : Window
     private bool _uiReady;
     private bool _suppressPairEvents;
     private bool _suppressResultEvents;
+    private readonly string _originId = ResearchOriginStore.NewId();
+    private LibraryItemRef? _continuedDocument;
+    private bool _continued;
+
+    internal void SetBusyForTests(bool busy)
+    {
+        _busy = busy;
+        _cts = busy ? new CancellationTokenSource() : null;
+        SetBusyUi(busy);
+    }
+
+    internal bool IsBusyForTests => _busy;
+    internal CancellationTokenSource? TokenForTests => _cts;
+    internal System.Windows.Controls.Button StartButtonForTests => StartButton;
+    internal string StatusTextForTests => StatusText.Text;
+    internal void StopForTests() => Stop_Click(this, new RoutedEventArgs());
+    internal void CloseForTests() => Close_Click(this, new RoutedEventArgs());
 
     public ResearchWindow(string documentTitle, string documentMarkdown, Action<string> openNotesTab)
         : this(documentTitle, documentMarkdown, openNotesTab, ResearchMode.Research)
@@ -44,6 +65,7 @@ public partial class ResearchWindow : Window
         ResearchMode mode)
     {
         InitializeComponent();
+        FolioTheme.Apply(this);
         _uiReady = true;
         _documentTitle = documentTitle;
         _documentMarkdown = documentMarkdown;
@@ -92,9 +114,20 @@ public partial class ResearchWindow : Window
 
         try
         {
-            var load = ResearchDossierStore.TryLoadForOpenDocument(LibraryStore.FromSettings(), _documentTitle);
+            var load = ResearchDossierStore.TryLoadForOpenDocument(
+                LibraryStore.FromSettings(),
+                _documentTitle,
+                _documentMarkdown);
             if (load is null)
             {
+                return;
+            }
+
+            if (load.DiffersFromLibrary)
+            {
+                StatusText.Text =
+                    "The library has saved research with this title, made with another version of the text. " +
+                    "This session uses the text in your tab. Choose Continue to add the saved notes and sources.";
                 return;
             }
 
@@ -169,6 +202,10 @@ public partial class ResearchWindow : Window
         _documentMarkdown = load.DocumentMarkdown;
         _priorNotes = load.PriorNotes ?? string.Empty;
         _continueNotesItemId = load.Dossier.NotesItemId;
+        _continued = true;
+        _continuedDocument = string.IsNullOrWhiteSpace(load.Dossier.OriginalItemId)
+            ? null
+            : new LibraryItemRef(load.Dossier.ProjectId, load.Dossier.OriginalItemId);
         PrefillLibraryAttach(load.Dossier.ProjectId, load.Dossier.SourceItemIds);
         PrefillDerivedFrom(load.Dossier.SourceItemIds);
         PrefillAttachedNotes(_priorNotes, load.Dossier.SourceItemIds);
@@ -205,7 +242,9 @@ public partial class ResearchWindow : Window
             WebProviderCombo.Items.Add(WebSearchProviderKind.Brave);
         }
 
-        // Both = keyed providers first, then DuckDuckGo/Wikipedia; always available.
+        // Articles = keyless scholarly indexes (DOAJ, OpenAlex, Crossref, PubMed, Europe PMC, arXiv).
+        WebProviderCombo.Items.Add(WebSearchProviderKind.Articles);
+        // Both = keyed providers first, then DuckDuckGo/Wikipedia, plus scholarly articles; always available.
         WebProviderCombo.Items.Add(WebSearchProviderKind.Both);
 
         if (WebProviderCombo.Items.Count > 0)
@@ -260,9 +299,7 @@ public partial class ResearchWindow : Window
     private void RefreshHeader()
     {
         var settings = AppSettings.Load();
-        HeaderText.Text =
-            $"Document: {_documentTitle}\n" +
-            ModelPairUi.HeaderLine(settings, SelectedPair());
+        SessionHeader.Show(HeaderText, _documentTitle, ModelPairUi.HeaderLine(settings, SelectedPair()));
     }
 
     private void WebSearch_Changed(object sender, RoutedEventArgs e)
@@ -302,7 +339,10 @@ public partial class ResearchWindow : Window
 
         try
         {
-            var current = ResearchDossierStore.TryLoadForOpenDocument(LibraryStore.FromSettings(), _documentTitle);
+            var current = ResearchDossierStore.TryLoadForOpenDocument(
+                LibraryStore.FromSettings(),
+                _documentTitle,
+                _documentMarkdown);
             if (current is not null)
             {
                 PrefillContinue(current);
@@ -323,7 +363,7 @@ public partial class ResearchWindow : Window
         PrefillContinue(dialog.SelectedLoad);
     }
 
-    private void TryRestoreContinuedSession()
+    private async void TryRestoreContinuedSession()
     {
         if (string.IsNullOrWhiteSpace(_priorNotes) || _session is not null)
         {
@@ -334,7 +374,7 @@ public partial class ResearchWindow : Window
         {
             var settings = AppSettings.Load();
             int budget = Math.Max(2_000, settings.ClampMaxInputCharacters() / 3);
-            var assist = SessionAssistContext.Build(
+            var assist = await Task.Run(() => SessionAssistContext.Build(
                 settings,
                 _documentMarkdown,
                 _sources.CombinedSearchText(_documentTitle, _documentMarkdown),
@@ -343,7 +383,7 @@ public partial class ResearchWindow : Window
                 _attachItemIds,
                 MemoryCheck.IsChecked == true,
                 GuidanceCheck.IsChecked == true,
-                webSearchEnabled: false);
+                webSearchEnabled: false));
             _session = new ResearchService(
                 settings,
                 _documentTitle,
@@ -358,7 +398,9 @@ public partial class ResearchWindow : Window
                 sourceItemIds: CombinedSourceIds(),
                 pair: SelectedPair(),
                 sessionSourcesContext: _sources.FormatSourcesMarkdown(budget),
-                furtherReadingContext: _sources.FormatFurtherReadingMarkdown());
+                furtherReadingContext: _sources.FormatFurtherReadingMarkdown(),
+                localCheckInstruction: LocalCheckInstruction,
+                originId: _originId);
             _session.RestorePriorNotes(_priorNotes);
             TranscriptPanel.Children.Clear();
             foreach (var turn in _session.Turns)
@@ -373,6 +415,7 @@ public partial class ResearchWindow : Window
             AskAButton.IsEnabled = true;
             AskBButton.IsEnabled = true;
             NotesButton.IsEnabled = true;
+            ArticleButton.IsEnabled = NotesButton.IsEnabled && WriteArticle is not null;
             SaveLibraryButton.IsEnabled = true;
             StartButton.Content = "Expand " + ResearchModeInfo.DisplayName(_mode).ToLowerInvariant() + " round";
             ContinueButton.IsEnabled = false;
@@ -402,9 +445,17 @@ public partial class ResearchWindow : Window
 
             foreach (var source in _sources.Sources)
             {
-                if (!string.IsNullOrWhiteSpace(source.LibraryItemId) &&
-                    string.Equals(source.LibraryProjectId, _attachProjectId, StringComparison.OrdinalIgnoreCase))
+                if (source.Kind == SessionSourceKind.LocalCheck)
                 {
+                    // A check goes to the library only when the person saves the research.
+                    continue;
+                }
+
+                if (!string.IsNullOrWhiteSpace(source.LibraryItemId) &&
+                    (source.LocalOnly ||
+                     string.Equals(source.LibraryProjectId, _attachProjectId, StringComparison.OrdinalIgnoreCase)))
+                {
+                    // Text that only local models may read never moves to another project.
                     continue;
                 }
 
@@ -432,6 +483,21 @@ public partial class ResearchWindow : Window
     }
 
     private void Library_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy)
+        {
+            return;
+        }
+
+        var picked = SessionWindowSupport.PickLibrarySources(this, _attachProjectId);
+        if (picked.Count > 0)
+        {
+            AddSources(picked, $"Added {picked.Count} library document(s) as sources.");
+        }
+    }
+
+    /// <summary>Changes the project that came along with "Continue research" in the library.</summary>
+    private void AttachedProject_Click(object sender, RoutedEventArgs e)
     {
         if (_busy || _session is not null)
         {
@@ -479,6 +545,8 @@ public partial class ResearchWindow : Window
             return;
         }
 
+        AttachedProjectMenuItem.Visibility =
+            _attachLibrary && _session is null ? Visibility.Visible : Visibility.Collapsed;
         var parts = new List<string>();
         parts.Add("Moral");
         if (GuidanceCheck.IsChecked == true)
@@ -599,8 +667,14 @@ public partial class ResearchWindow : Window
     private void RefreshPasteUi()
     {
         bool showPaste = _session is null;
+        BeforeRoundPanel.Visibility = showPaste ? Visibility.Visible : Visibility.Collapsed;
         PasteContextPanel.Visibility = showPaste ? Visibility.Visible : Visibility.Collapsed;
         TranscriptHost.Visibility = showPaste ? Visibility.Collapsed : Visibility.Visible;
+        UserInput.Visibility = showPaste ? Visibility.Collapsed : Visibility.Visible;
+        StartButton.Style = (Style)FindResource(showPaste ? "FolioPrimaryButton" : "FolioQuietButton");
+        AskBothButton.Style = (Style)FindResource(showPaste ? "FolioStandardButton" : "FolioPrimaryButton");
+        ModelAEmptyHint.Visibility = string.IsNullOrWhiteSpace(ModelAResultBox.Text) ? Visibility.Visible : Visibility.Collapsed;
+        ModelBEmptyHint.Visibility = string.IsNullOrWhiteSpace(ModelBResultBox.Text) ? Visibility.Visible : Visibility.Collapsed;
         PasteContextBox.IsEnabled = showPaste && !_busy;
         AddPasteContextButton.IsEnabled = showPaste && !_busy;
         RefreshResultUi();
@@ -613,6 +687,8 @@ public partial class ResearchWindow : Window
         ModelBResultBox.IsReadOnly = !canEdit;
         AddModelASelectionButton.IsEnabled = canEdit;
         AddModelBSelectionButton.IsEnabled = canEdit;
+        CheckModelASelectionButton.IsEnabled = canEdit;
+        CheckModelBSelectionButton.IsEnabled = canEdit;
         if (_session is null)
         {
             ModelAResultHeader.Text = "Model A result";
@@ -669,6 +745,67 @@ public partial class ResearchWindow : Window
     private void AddModelBSelection_Click(object sender, RoutedEventArgs e) =>
         AddResultSelectionToChat(ModelBResultBox, "Model B");
 
+    private void CheckModelASelection_Click(object sender, RoutedEventArgs e) =>
+        ShowScienceCheck(ResultScienceRequest(ModelAResultBox, "Model A"));
+
+    private void CheckModelBSelection_Click(object sender, RoutedEventArgs e) =>
+        ShowScienceCheck(ResultScienceRequest(ModelBResultBox, "Model B"));
+
+    internal ScienceCheckRequest? ResultScienceRequest(TextBox source, string which) =>
+        ScienceRequest(source.SelectedText, $"Selection in the {which} result", $"Select part of the {which} result first.");
+
+    /// <summary>Text selected in the editor when this window opened.</summary>
+    internal string EditorSelection
+    {
+        get => _editorSelection;
+        set
+        {
+            _editorSelection = value ?? string.Empty;
+            CheckEditorSelectionMenuItem.IsEnabled = !string.IsNullOrWhiteSpace(_editorSelection);
+        }
+    }
+
+    private string _editorSelection = string.Empty;
+
+    private string LocalCheckInstruction =>
+        LocalCheckSource.InstructionFor(_sources, PreferLocalCheck.IsChecked == true);
+
+    private void PreferLocalCheck_Click(object sender, RoutedEventArgs e) => PushSourcesToSession();
+
+    private void CheckEditorSelection_Click(object sender, RoutedEventArgs e) =>
+        ShowScienceCheck(ScienceRequest(_editorSelection, "Selection", "Select text in the editor before opening this window."));
+
+    private void CheckDocument_Click(object sender, RoutedEventArgs e) =>
+        ShowScienceCheck(ScienceRequest(_documentMarkdown, "Current document", "This document is empty."));
+
+    private void ShowScienceCheck(ScienceCheckRequest? request)
+    {
+        if (_busy || request is null)
+        {
+            return;
+        }
+
+        new ScienceCheckWindow(request) { Owner = this }.ShowDialog();
+    }
+
+    /// <summary>Null, with the reason in the status line, when there is no text.</summary>
+    internal ScienceCheckRequest? ScienceRequest(string? text, string scope, string emptyMessage)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            StatusText.Text = emptyMessage;
+            return null;
+        }
+
+        return new ScienceCheckRequest(_documentTitle, scope, text)
+        {
+            OpenNotes = _openNotesTab,
+            AddAsSource = report => AddSources(
+                [LocalCheckSource.From(report)],
+                "Added the local science check to this session. Nothing was started."),
+        };
+    }
+
     private void AddResultSelectionToChat(TextBox source, string which)
     {
         string selected = source.SelectedText ?? string.Empty;
@@ -713,6 +850,24 @@ public partial class ResearchWindow : Window
         }
 
         AddSources(dialog.SelectedSources, $"Added {dialog.SelectedSources.Count} memory item(s) to this session.");
+    }
+
+    private void MemoryMap_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy)
+        {
+            return;
+        }
+
+        var store = LibraryStore.FromSettings();
+        var dialog = new MemoryWindow(
+            (markdown, title) => _openNotesTab(markdown),
+            store,
+            sources => AddSources(sources, $"Added {sources.Count} memory item(s) to this session."))
+        {
+            Owner = this,
+        };
+        dialog.ShowDialog();
     }
 
     private void SearchLinks_Click(object sender, RoutedEventArgs e)
@@ -839,7 +994,8 @@ public partial class ResearchWindow : Window
     private void AddSources(IEnumerable<SessionSource> sources, string? status)
     {
         int added = 0;
-        foreach (var source in sources)
+        List<SessionSource> asked = sources.ToList();
+        foreach (var source in asked)
         {
             if (_sources.TryAdd(source))
             {
@@ -862,9 +1018,7 @@ public partial class ResearchWindow : Window
 
         if (!string.IsNullOrWhiteSpace(status))
         {
-            StatusText.Text = added == 0 && sources.Any()
-                ? "Those sources were already attached."
-                : status;
+            StatusText.Text = SessionWindowSupport.AddedStatus(status, asked.Count, added, _sources);
         }
     }
 
@@ -872,6 +1026,7 @@ public partial class ResearchWindow : Window
     {
         SessionWindowSupport.RefreshSourceList(SourceList, _sources);
         SessionWindowSupport.RefreshFurtherReadingList(FurtherReadingList, _sources);
+        PreferLocalCheck.Visibility = LocalCheckSource.IsAttached(_sources) ? Visibility.Visible : Visibility.Collapsed;
         UpdateContextStatus();
     }
 
@@ -886,7 +1041,8 @@ public partial class ResearchWindow : Window
         int budget = Math.Max(2_000, settings.ClampMaxInputCharacters() / 3);
         _session.UpdateAssistContext(
             sessionSourcesContext: _sources.FormatSourcesMarkdown(budget),
-            furtherReadingContext: _sources.FormatFurtherReadingMarkdown());
+            furtherReadingContext: _sources.FormatFurtherReadingMarkdown(),
+            localCheckInstruction: LocalCheckInstruction);
     }
 
     private IReadOnlyList<string> MemoryTerms()
@@ -986,19 +1142,32 @@ public partial class ResearchWindow : Window
         return false;
     }
 
+    private readonly string _recoveryId = Guid.NewGuid().ToString("N");
+
+    /// <summary>A round costs time and money, so its text survives a crash until this window closes.</summary>
+    private void KeepForRecovery()
+    {
+        if (_session is not null)
+        {
+            RecoveryStore.Keep(_recoveryId, "Research: " + _documentTitle, null, _session.BuildNotesMarkdown());
+        }
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        RecoveryStore.Forget(_recoveryId);
+        base.OnClosed(e);
+    }
+
     private void AppendTurn(RedTeamTurn turn)
     {
+        KeepForRecovery();
         bool modelTurn = turn.Speaker is RedTeamSpeaker.ModelA or RedTeamSpeaker.ModelB;
         var block = new Border
         {
             Margin = new Thickness(0, 0, 0, 12),
             Padding = new Thickness(10),
-            Background = turn.Speaker switch
-            {
-                RedTeamSpeaker.User => new SolidColorBrush(Color.FromRgb(0xEE, 0xF5, 0xFF)),
-                RedTeamSpeaker.ModelA => new SolidColorBrush(Color.FromRgb(0xFF, 0xF8, 0xE7)),
-                _ => new SolidColorBrush(Color.FromRgb(0xE8, 0xF4, 0xFC)),
-            },
+            Background = SpeakerPalette.Background(turn.Speaker),
             CornerRadius = new CornerRadius(4),
         };
 
@@ -1135,7 +1304,9 @@ public partial class ResearchWindow : Window
                 CombinedSourceIds(),
                 pair: pair,
                 sessionSourcesContext: packed.SessionSourcesMarkdown,
-                furtherReadingContext: packed.FurtherReadingMarkdown);
+                furtherReadingContext: packed.FurtherReadingMarkdown,
+                localCheckInstruction: LocalCheckInstruction,
+                originId: _originId);
 
             StatusText.Text = packed.StatusSummary + " Model A researching…";
             AppendTurn(await _session.RunPrimaryResearchAsync(_cts.Token));
@@ -1151,6 +1322,7 @@ public partial class ResearchWindow : Window
             AskAButton.IsEnabled = true;
             AskBButton.IsEnabled = true;
             NotesButton.IsEnabled = _session.OpeningRoundComplete;
+            ArticleButton.IsEnabled = NotesButton.IsEnabled && WriteArticle is not null;
             SaveLibraryButton.IsEnabled = _session.OpeningRoundComplete;
             StartButton.Content = "Restart " + ResearchModeInfo.DisplayName(_mode).ToLowerInvariant() + " round";
         }
@@ -1213,11 +1385,12 @@ public partial class ResearchWindow : Window
 
             if (MemoryCheck.IsChecked == true)
             {
-                string memory = SessionWindowSupport.RefreshMemoryMarkdown(
+                string memory = await SessionWindowSupport.RefreshMemoryMarkdownAsync(
                     AppSettings.Load(),
                     _sources.CombinedSearchText(_documentTitle, _documentMarkdown) + "\n\n" + message,
                     message,
-                    includeMemory: true);
+                    includeMemory: true,
+                    _cts.Token);
                 _session.UpdateAssistContext(memoryContext: memory);
             }
 
@@ -1238,6 +1411,7 @@ public partial class ResearchWindow : Window
             StatusText.Text = "Ready for another question. Edit the results on the right, or add a selected passage to the chat.";
             RefreshResultPanes();
             NotesButton.IsEnabled = true;
+            ArticleButton.IsEnabled = NotesButton.IsEnabled && WriteArticle is not null;
             SaveLibraryButton.IsEnabled = true;
         }
         catch (OperationCanceledException)
@@ -1350,9 +1524,107 @@ public partial class ResearchWindow : Window
         }
 
         FlushResultEdits();
-        _openNotesTab(_session.BuildNotesMarkdown());
+        KeepOrigin();
+        if (OpenNotesTab is null)
+        {
+            _openNotesTab(_session.BuildNotesMarkdown());
+        }
+        else
+        {
+            OpenNotesTab(_session.BuildNotesMarkdown(), new OpenedNotes(_originId, SavedInLibrary: _continueNotesItemId is not null));
+        }
+
         DialogResult = true;
         Close();
+    }
+
+    /// <summary>Opens the notes in a tab that remembers this session. Without it, only the text is passed on.</summary>
+    public Action<string, OpenedNotes>? OpenNotesTab { get; init; }
+
+    /// <summary>The library item of the document in the tab, when it has one.</summary>
+    public LibraryItemRef? DocumentItem { get; init; }
+
+    /// <summary>
+    /// Records the document, the sources, and the links under the id in the notes. Notes in a tab can then
+    /// find them back, for example in Blog post.
+    /// </summary>
+    internal void KeepOrigin()
+    {
+        try
+        {
+            var store = LibraryStore.FromSettings();
+            LibraryItemRef? documentItem = _continued ? _continuedDocument : DocumentItem;
+            SessionSource? document = string.IsNullOrWhiteSpace(_documentMarkdown)
+                ? null
+                : new SessionSource(
+                    _documentTitle,
+                    documentItem is null ? SessionSourceKind.Text : SessionSourceKind.Library,
+                    _documentMarkdown,
+                    libraryProjectId: documentItem?.ProjectId,
+                    libraryItemId: documentItem?.ItemId);
+            var sources = _sources.Sources.ToList();
+            var known = sources.Select(s => s.LibraryItemId)
+                .Append(documentItem?.ItemId)
+                .Append(_continueNotesItemId)
+                .OfType<string>()
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            foreach (string id in UsedLibraryItemIds(store).Where(id => known.Add(id)))
+            {
+                if (LibraryItemSaver.Resolve(store, new LibraryItemRef(_attachProjectId ?? string.Empty, id)) is { } item)
+                {
+                    sources.Add(new SessionSource(
+                        store.GetProject(item.ProjectId)!.Items.First(i => string.Equals(i.Id, id, StringComparison.OrdinalIgnoreCase)).Title,
+                        SessionSourceKind.Library,
+                        store.ReadItemMarkdown(item.ProjectId, item.ItemId),
+                        libraryProjectId: item.ProjectId,
+                        libraryItemId: item.ItemId));
+                }
+            }
+
+            new ResearchOriginStore(store).Keep(
+                _originId,
+                document,
+                sources.Where(s => _continueNotesItemId is null ||
+                                   !string.Equals(s.LibraryItemId, _continueNotesItemId, StringComparison.OrdinalIgnoreCase)),
+                _sources.FurtherReading);
+        }
+        catch (Exception ex)
+        {
+            // The notes themselves are worth more than their link to the sources.
+            CrashLog.Write("ResearchWindow.KeepOrigin", ex);
+        }
+    }
+
+    /// <summary>Chosen library items, and the items of an attached project when none were chosen.</summary>
+    private IEnumerable<string> UsedLibraryItemIds(LibraryStore store) =>
+        _attachLibrary && _attachItemIds.Count == 0 && _attachProjectId is not null
+            ? CombinedSourceIds().Concat(LibraryContextBuilder.DefaultItems(store, _attachProjectId).Select(i => i.Id))
+            : CombinedSourceIds();
+
+    /// <summary>Opens Blog post with this input.</summary>
+    public Action<ArticleInput, Window>? WriteArticle { get; init; }
+
+    private void Article_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy || _session is null || WriteArticle is null)
+        {
+            return;
+        }
+
+        FlushResultEdits();
+        var notes = new SessionSource(
+            $"{ResearchModeInfo.DisplayName(_mode)}: {_documentTitle}",
+            SessionSourceKind.Text,
+            _session.BuildNotesMarkdown());
+        var ids = CombinedSourceIds().ToList();
+        if (_continueNotesItemId is not null)
+        {
+            ids.Add(_continueNotesItemId);
+        }
+
+        WriteArticle(
+            new ArticleInput(_documentTitle, _documentMarkdown, [notes, .. _sources.Sources], _sources.FurtherReading, ids),
+            this);
     }
 
     private void SaveLibrary_Click(object sender, RoutedEventArgs e)
@@ -1383,6 +1655,7 @@ public partial class ResearchWindow : Window
                     notesItemId: _continueNotesItemId);
                 _continueNotesItemId = dossier.NotesItemId;
                 PersistSourcesToAttachedProject();
+                KeepOriginForItem(store);
                 var project = store.GetProject(_attachProjectId);
                 StatusText.Text =
                     $"Updated the existing research notes in \"{project?.Name ?? "the saved project"}\": original document, used files, notes, and links.";
@@ -1427,6 +1700,7 @@ public partial class ResearchWindow : Window
                 _attachLibrary = true;
                 _attachProjectId = dialog.SavedProjectId;
                 PersistSourcesToAttachedProject();
+                KeepOriginForItem(store);
 
                 StatusText.Text =
                     $"Saved research dossier to \"{dialog.SavedProjectName}\": original document, used files, notes, and links.";
@@ -1438,13 +1712,94 @@ public partial class ResearchWindow : Window
         }
     }
 
-    private void Close_Click(object sender, RoutedEventArgs e)
+    private void KeepOriginForItem(LibraryStore store)
+    {
+        KeepOrigin();
+        if (_continueNotesItemId is not null)
+        {
+            new ResearchOriginStore(store).KeepForItem(_originId, _continueNotesItemId);
+        }
+    }
+
+    private void Close_Click(object sender, RoutedEventArgs e) => TryCloseWindow();
+
+    private void Stop_Click(object sender, RoutedEventArgs e)
     {
         if (_busy && _cts is not null)
         {
             _cts.Cancel();
-            StatusText.Text = "Cancelling…";
+            StatusText.Text = "Stopping… The window stays open.";
+        }
+    }
+
+    private void AddMenu_Click(object sender, RoutedEventArgs e)
+    {
+        if (AddMenuButton.ContextMenu is { } menu)
+        {
+            menu.PlacementTarget = AddMenuButton;
+            menu.IsOpen = true;
+        }
+    }
+
+    private void SetupToggle_Click(object sender, RoutedEventArgs e)
+    {
+        bool hide = SetupPanel.Visibility == Visibility.Visible;
+        SetupPanel.Visibility = hide ? Visibility.Collapsed : Visibility.Visible;
+        SetupColumn.Width = hide ? new GridLength(0) : new GridLength(288);
+    }
+
+    private void SourceList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        RemoveSourceButton.Visibility = SourceList.SelectedItems.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void Window_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (_session is not null && e.NewSize.Width < 1180)
+        {
+            SetupPanel.Visibility = Visibility.Collapsed;
+            SetupColumn.Width = new GridLength(0);
+        }
+    }
+
+    private void Window_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == System.Windows.Input.Key.Escape)
+        {
+            e.Handled = true;
+            TryCloseWindow();
+        }
+
+        if (e.Key == System.Windows.Input.Key.Delete && SourceList.IsKeyboardFocusWithin)
+        {
+            RemoveSource_Click(sender, e);
+        }
+    }
+
+    private void Window_Closing(object sender, System.ComponentModel.CancelEventArgs e)
+    {
+        if (_busy && !SessionRoundUi.ConfirmStopAndClose(this))
+        {
+            e.Cancel = true;
             return;
+        }
+
+        if (_busy)
+        {
+            _cts?.Cancel();
+        }
+    }
+
+    private void TryCloseWindow()
+    {
+        if (_busy && !SessionRoundUi.ConfirmStopAndClose(this))
+        {
+            return;
+        }
+
+        if (_busy)
+        {
+            _cts?.Cancel();
         }
 
         Close();
@@ -1456,7 +1811,7 @@ public partial class ResearchWindow : Window
         PrimaryModelCombo.IsEnabled = !busy && _session is null;
         PartnerModelCombo.IsEnabled = !busy && _session is null;
         ContinueButton.IsEnabled = !busy && _session is null;
-        LibraryButton.IsEnabled = !busy && _session is null;
+        LibraryButton.IsEnabled = !busy;
         AddFileButton.IsEnabled = !busy;
         AddUrlButton.IsEnabled = !busy;
         AddTextButton.IsEnabled = !busy;
@@ -1475,13 +1830,16 @@ public partial class ResearchWindow : Window
         AskAButton.IsEnabled = !busy && _session is not null;
         AskBButton.IsEnabled = !busy && _session is not null;
         NotesButton.IsEnabled = !busy && _session is not null && _session.OpeningRoundComplete;
+        ArticleButton.IsEnabled = NotesButton.IsEnabled && WriteArticle is not null;
         SaveLibraryButton.IsEnabled = !busy && _session is not null && _session.OpeningRoundComplete;
         UserInput.IsEnabled = !busy && _session is not null;
+        StopButton.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
+        RoundProgress.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
         RefreshPasteUi();
         RefreshResultUi();
         ConstraintBriefBox.IsEnabled = !busy && _session is null;
         AttachedNotesBox.IsEnabled = !busy && _session is null;
         AttachNotesButton.IsEnabled = !busy && _session is null;
-        Cursor = busy ? System.Windows.Input.Cursors.Wait : null;
+        Cursor = null;
     }
 }

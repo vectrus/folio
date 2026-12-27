@@ -16,6 +16,31 @@ public static class LibraryContextBuilder
         IReadOnlyCollection<string>? itemIds,
         int maxCharacters)
     {
+        var built = BuildCore(store, projectId, itemIds, maxCharacters);
+        return built.Markdown.Length > 0 && store.GetProject(projectId)?.Sharing == ProjectSharing.LocalModelsOnly
+            ? built with { Markdown = LocalOnlyText.Label(built.Markdown) }
+            : built;
+    }
+
+    /// <summary>The items that a session reads when a project is attached without choosing any.</summary>
+    public static IReadOnlyList<LibraryItem> DefaultItems(LibraryStore store, string projectId) =>
+        store.GetProject(projectId) is { } project
+            ? DefaultItems(project, store.GetAgentManifest(projectId) ?? ProjectAgentSync.BuildManifest(project))
+            : [];
+
+    private static IReadOnlyList<LibraryItem> DefaultItems(LibraryProject project, ProjectAgentManifest manifest)
+    {
+        var focus = new HashSet<string>(manifest.FocusItemIds, StringComparer.OrdinalIgnoreCase);
+        var focused = project.Items.Where(i => focus.Contains(i.Id)).ToList();
+        return focused.Count > 0 ? focused : project.Items;
+    }
+
+    private static LibraryContextResult BuildCore(
+        LibraryStore store,
+        string projectId,
+        IReadOnlyCollection<string>? itemIds,
+        int maxCharacters)
+    {
         if (maxCharacters <= 0)
         {
             return new LibraryContextResult(string.Empty, 0, Truncated: true, "No budget left for library context.");
@@ -40,14 +65,9 @@ public static class LibraryContextBuilder
             var wanted = new HashSet<string>(itemIds, StringComparer.OrdinalIgnoreCase);
             items = project.Items.Where(i => wanted.Contains(i.Id));
         }
-        else if (manifest.FocusItemIds.Count > 0)
+        else
         {
-            var wanted = new HashSet<string>(manifest.FocusItemIds, StringComparer.OrdinalIgnoreCase);
-            var focused = project.Items.Where(i => wanted.Contains(i.Id)).ToList();
-            if (focused.Count > 0)
-            {
-                items = focused;
-            }
+            items = DefaultItems(project, manifest);
         }
 
         var selected = items.OrderBy(i => i.CreatedUtc).ToList();
@@ -68,6 +88,9 @@ public static class LibraryContextBuilder
 
         int included = 0;
         bool truncated = false;
+        var sources = selected.Any(i => i.IsLink || i.DerivedFromItemIds is { Count: > 0 })
+            ? new DerivedSources(store, store.ListProjects())
+            : null;
 
         foreach (var item in selected)
         {
@@ -92,6 +115,11 @@ public static class LibraryContextBuilder
             if (item.DerivedFromItemIds is { Count: > 0 })
             {
                 section.AppendLine($"Derived from: {string.Join(", ", item.DerivedFromItemIds)}");
+            }
+
+            if (sources?.StatusOf(item.Id)?.PromptNote is { } sourceNote)
+            {
+                section.AppendLine(sourceNote);
             }
 
             section.AppendLine();

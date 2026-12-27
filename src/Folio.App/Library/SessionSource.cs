@@ -7,6 +7,7 @@ public enum SessionSourceKind
     Library,
     Memory,
     Text,
+    LocalCheck,
 }
 
 /// <summary>
@@ -22,8 +23,10 @@ public sealed class SessionSource
         string? url = null,
         string? hint = null,
         string? libraryProjectId = null,
-        string? libraryItemId = null)
+        string? libraryItemId = null,
+        bool localOnly = false)
     {
+        LocalOnly = localOnly;
         Id = Guid.NewGuid().ToString("N");
         Title = string.IsNullOrWhiteSpace(title) ? "Untitled source" : title.Trim();
         Kind = kind;
@@ -43,6 +46,9 @@ public sealed class SessionSource
     public string? LibraryProjectId { get; }
     public string? LibraryItemId { get; }
 
+    /// <summary>From a project that only local models may read.</summary>
+    public bool LocalOnly { get; }
+
     public string DisplayLabel
     {
         get
@@ -54,6 +60,7 @@ public sealed class SessionSource
                 SessionSourceKind.Library => "library",
                 SessionSourceKind.Memory => "memory",
                 SessionSourceKind.Text => "text",
+                SessionSourceKind.LocalCheck => "local check",
                 _ => "source",
             };
             return $"{Title} ({kind})";

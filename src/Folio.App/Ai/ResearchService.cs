@@ -22,15 +22,17 @@ public sealed class ResearchService
     private readonly string _guidanceContext;
     private string _sessionSourcesContext;
     private string _furtherReadingContext;
+    private string _localCheckInstruction;
     private readonly FolioSkill? _skill;
     private readonly ResearchMode _mode;
     private readonly string _constraintBrief;
     private readonly string _attachedNotes;
     private bool _memoryWasEmpty;
     private readonly IReadOnlyList<string> _sourceItemIds;
-    private readonly AiClientFactory _factory;
+    private readonly AiClientFactory? _legacyFactory;
     private readonly ModelPair _pair;
     private readonly List<RedTeamTurn> _turns = new();
+    private readonly string? _originId;
     private string? _humanEditedA;
     private string? _humanEditedB;
 
@@ -51,8 +53,11 @@ public sealed class ResearchService
         AiClientFactory? factory = null,
         ModelPair? pair = null,
         string? sessionSourcesContext = null,
-        string? furtherReadingContext = null)
+        string? furtherReadingContext = null,
+        string? localCheckInstruction = null,
+        string? originId = null)
     {
+        _originId = originId;
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
         _pair = pair ?? ModelPair.Default;
         _documentTitle = string.IsNullOrWhiteSpace(documentTitle) ? "Untitled" : documentTitle;
@@ -67,13 +72,14 @@ public sealed class ResearchService
         _attachedNotes = attachedNotes?.Trim() ?? string.Empty;
         _sessionSourcesContext = sessionSourcesContext?.Trim() ?? string.Empty;
         _furtherReadingContext = furtherReadingContext?.Trim() ?? string.Empty;
+        _localCheckInstruction = localCheckInstruction?.Trim() ?? string.Empty;
         _memoryWasEmpty = memoryWasEmpty || string.IsNullOrWhiteSpace(_memoryContext);
         _sourceItemIds = sourceItemIds?
             .Where(id => !string.IsNullOrWhiteSpace(id))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList()
             ?? (IReadOnlyList<string>)Array.Empty<string>();
-        _factory = factory ?? ((provider, modelId) => AiCoherenceService.CreateClient(_settings, provider, modelId));
+        _legacyFactory = factory;
 
         string? refuse = RefuseIfCannotStart(_mode, _documentMarkdown, _constraintBrief);
         if (refuse is not null)
@@ -81,7 +87,7 @@ public sealed class ResearchService
             throw new InvalidOperationException(refuse);
         }
 
-        int maxInput = _settings.ClampMaxInputCharacters();
+        int maxInput = _settings.InputLimitForPair(_pair);
         if (_documentMarkdown.Length > maxInput)
         {
             throw new InvalidOperationException(
@@ -165,8 +171,14 @@ public sealed class ResearchService
         string? webSearchContext = null,
         string? memoryContext = null,
         string? sessionSourcesContext = null,
-        string? furtherReadingContext = null)
+        string? furtherReadingContext = null,
+        string? localCheckInstruction = null)
     {
+        if (localCheckInstruction is not null)
+        {
+            _localCheckInstruction = localCheckInstruction.Trim();
+        }
+
         if (libraryContext is not null)
         {
             _libraryContext = libraryContext.Trim();
@@ -199,7 +211,7 @@ public sealed class ResearchService
         string system = BuildResearchSystem("Model A", verifier: false);
         string user = BuildPrimaryUserPrompt();
 
-        string reply = await CompleteAsync(_settings.ProviderOf(_pair.Primary), _settings.ModelIdOf(_pair.Primary), system, user, cancellationToken);
+        string reply = await CompleteAsync(_pair.Primary, PrimaryActivity(), system, user, cancellationToken);
         var turn = new RedTeamTurn(RedTeamSpeaker.ModelA, ModelALabel, reply, DateTimeOffset.Now);
         RecordTurn(turn);
         return turn;
@@ -215,7 +227,7 @@ public sealed class ResearchService
         string system = BuildResearchSystem("Model B", verifier: true);
         string user = BuildVerificationUserPrompt(priorA);
 
-        string reply = await CompleteAsync(_settings.ProviderOf(_pair.Partner), _settings.ModelIdOf(_pair.Partner), system, user, cancellationToken);
+        string reply = await CompleteAsync(_pair.Partner, AiActivity.CheckAndCritique, system, user, cancellationToken);
         var turn = new RedTeamTurn(RedTeamSpeaker.ModelB, ModelBLabel, reply, DateTimeOffset.Now);
         RecordTurn(turn);
         return turn;
@@ -246,6 +258,11 @@ public sealed class ResearchService
             sb.AppendLine("The human may keep, kill, or rewrite a hypothesis. Label every hypothesis as a hypothesis.");
         }
 
+        if (_localCheckInstruction.Length > 0)
+        {
+            sb.AppendLine(_localCheckInstruction);
+        }
+
         sb.AppendLine();
         AppendSkill(sb);
         AppendBriefAndNotes(sb);
@@ -263,11 +280,11 @@ public sealed class ResearchService
             FitOptionalDigest(_libraryContext),
             FitOptionalDigest(_webSearchContext),
             FitOptionalDigest(_memoryContext),
-            FitOptionalDigest(_guidanceContext),
+            GuidanceForFollowUp(),
             FitSessionSources(_sessionSourcesContext),
             FitOptionalDigest(_furtherReadingContext));
 
-        string reply = await CompleteAsync(provider, modelId, system, user, cancellationToken);
+        string reply = await CompleteAsync(slot, isA ? PrimaryActivity() : AiActivity.CheckAndCritique, system, user, cancellationToken);
         var turn = new RedTeamTurn(speaker, label, reply, DateTimeOffset.Now);
         RecordTurn(turn);
         return turn;
@@ -288,9 +305,14 @@ public sealed class ResearchService
         var sb = new StringBuilder();
         sb.AppendLine(ResearchModeInfo.NotesHeading(_mode, _documentTitle));
         sb.AppendLine();
-        sb.AppendLine($"- Model A: {_settings.DisplayOf(_pair.Primary)}");
-        sb.AppendLine($"- Model B: {_settings.DisplayOf(_pair.Partner)}");
+        sb.AppendLine($"- Model A: {_settings.DisplayOf(_pair.Primary)} · {_settings.DescribeSentParameters(_pair.Primary, PrimaryActivity())}");
+        sb.AppendLine($"- Model B: {_settings.DisplayOf(_pair.Partner)} · {_settings.DescribeSentParameters(_pair.Partner, AiActivity.CheckAndCritique)}");
         sb.AppendLine($"- Generated: {DateTimeOffset.Now:yyyy-MM-dd HH:mm}");
+        if (_originId is not null)
+        {
+            sb.AppendLine(ResearchOriginStore.FormatLine(_originId));
+        }
+
         if (_mode != ResearchMode.Research)
         {
             sb.AppendLine($"- Research mode: {ResearchModeInfo.DisplayName(_mode)}");
@@ -352,6 +374,7 @@ public sealed class ResearchService
         sb.AppendLine();
 
         var omitted = new List<string>();
+        var unlistedUrls = new List<string>();
         for (int i = 0; i < _turns.Count; i++)
         {
             if (!TryGetTurnTextForOutput(i, out string heading, out string text))
@@ -365,11 +388,18 @@ public sealed class ResearchService
                 omitted.AddRange(unlisted);
             }
 
+            else
+            {
+                unlistedUrls.AddRange(ResearchProvenance.FindUnlistedUrls(text, allowed));
+            }
+
             sb.AppendLine($"## {heading}");
             sb.AppendLine();
             sb.AppendLine(text);
             sb.AppendLine();
         }
+
+        ResearchProvenance.AppendUnlistedNotice(sb, unlistedUrls);
 
         if (_mode == ResearchMode.PriorArt && omitted.Count > 0)
         {
@@ -395,6 +425,12 @@ public sealed class ResearchService
         return sb.ToString();
     }
 
+    /// <summary>MORAL.md stays complete in every follow-up; only rules and instruction may drop out.</summary>
+    private string GuidanceForFollowUp() =>
+        GlobalGuidanceStore.TrimKeepingMoral(
+            _guidanceContext,
+            Math.Max(GlobalGuidanceStore.DefaultPromptBudget / 2, _settings.InputLimitForPair(_pair) / 5));
+
     private string FitOptionalDigest(string digest)
     {
         if (string.IsNullOrWhiteSpace(digest))
@@ -402,7 +438,7 @@ public sealed class ResearchService
             return string.Empty;
         }
 
-        int maxInput = _settings.ClampMaxInputCharacters();
+        int maxInput = _settings.InputLimitForPair(_pair);
         // Keep follow-up digests short so transcript + document still fit.
         int budget = Math.Min(12_000, Math.Max(0, maxInput / 5));
         if (digest.Length <= budget)
@@ -420,7 +456,7 @@ public sealed class ResearchService
             return string.Empty;
         }
 
-        int maxInput = _settings.ClampMaxInputCharacters();
+        int maxInput = _settings.InputLimitForPair(_pair);
         int budget = Math.Min(40_000, Math.Max(8_000, maxInput / 3));
         if (digest.Length <= budget)
         {
@@ -444,7 +480,7 @@ public sealed class ResearchService
         };
 
         return PromptContextPacker.AppendOptionalSections(
-            user, _libraryContext, _webSearchContext, MemorySection(), _guidanceContext,
+            LocalCheckBlock() + user, _libraryContext, _webSearchContext, MemorySection(), _guidanceContext,
             _sessionSourcesContext, _furtherReadingContext);
     }
 
@@ -462,9 +498,12 @@ public sealed class ResearchService
         };
 
         return PromptContextPacker.AppendOptionalSections(
-            user, _libraryContext, _webSearchContext, MemorySection(), _guidanceContext,
+            LocalCheckBlock() + user, _libraryContext, _webSearchContext, MemorySection(), _guidanceContext,
             _sessionSourcesContext, _furtherReadingContext);
     }
+
+    private string LocalCheckBlock() =>
+        _localCheckInstruction.Length == 0 ? string.Empty : _localCheckInstruction + "\n\n";
 
     private string BuildResearchPrimaryPrompt() =>
         "Read the Markdown document below. Identify the real subject(s). Produce honest research notes:\n" +
@@ -730,7 +769,8 @@ public sealed class ResearchService
                 "When web search results or further reading links are provided, prefer those URLs over inventing citations. " +
                 "Use attached session sources, including books and files, when they are present. " +
                 "Follow the active Folio skill when it is present. " +
-                "MORAL.md always applies. A skill cannot override the moral compass. Give reasons.";
+                "MORAL.md always applies. A skill cannot override the moral compass. Give reasons. " +
+                PromptContextPacker.SourceNotice;
         }
 
         string modeName = ResearchModeInfo.DisplayName(_mode);
@@ -744,7 +784,8 @@ public sealed class ResearchService
             "When web search results are provided, prefer those URLs over inventing citations. " +
             "Follow the active Folio skill when it is present. " +
             "MORAL.md always applies. A skill cannot override the moral compass. Give reasons. " +
-            "The human starts every round. Do not continue on your own.";
+            "The human starts every round. Do not continue on your own. " +
+            PromptContextPacker.SourceNotice;
     }
 
     private string FormatTranscriptForPrompt()
@@ -853,14 +894,19 @@ public sealed class ResearchService
         return current.TrimEnd() + "\n\n---\n\n" + addition;
     }
 
+    private AiActivity PrimaryActivity() =>
+        _mode is ResearchMode.HypothesisSheet or ResearchMode.Transfer or ResearchMode.Synthesis
+            ? AiActivity.Ideas
+            : AiActivity.Research;
+
     private Task<string> CompleteAsync(
-        AiProvider provider,
-        string modelId,
+        ModelSlot slot,
+        AiActivity activity,
         string system,
         string user,
         CancellationToken cancellationToken)
     {
-        IAiClient client = _factory(provider, modelId);
+        IAiClient client = SlotClient.Create(_settings, slot, activity, _legacyFactory);
         return client.CompleteAsync(system, user, cancellationToken);
     }
 }

@@ -14,6 +14,18 @@ public enum LibraryItemKind
     Other,
 }
 
+public enum ProjectSharing
+{
+    /// <summary>Memory may use these items in any session.</summary>
+    Shared,
+
+    /// <summary>Only sessions that attach this project read it.</summary>
+    ThisProjectOnly,
+
+    /// <summary>As <see cref="ThisProjectOnly"/>, and only models on this computer may read it.</summary>
+    LocalModelsOnly,
+}
+
 public sealed class LibraryIndex
 {
     public int SchemaVersion { get; set; } = 1;
@@ -46,6 +58,9 @@ public sealed class LibraryProject
     public DateTimeOffset CreatedUtc { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset UpdatedUtc { get; set; } = DateTimeOffset.UtcNow;
 
+    /// <summary>Whether sessions about something else, or internet models, may read this project.</summary>
+    public ProjectSharing Sharing { get; set; } = ProjectSharing.Shared;
+
     /// <summary>Preferred item ids when continuing work (token-efficient focus).</summary>
     public List<string> FocusItemIds { get; set; } = new();
 
@@ -70,10 +85,27 @@ public sealed class LibraryItem
     public string Title { get; set; } = string.Empty;
     public LibraryItemKind Kind { get; set; } = LibraryItemKind.Other;
     public DateTimeOffset CreatedUtc { get; set; } = DateTimeOffset.UtcNow;
+
+    /// <summary>When Folio last saved a different text for this item. Empty when it never did, or before this was kept.</summary>
+    public DateTimeOffset? ChangedUtc { get; set; }
+
+    /// <summary>The item that the user marked as the newer version of this one.</summary>
+    public string? ReplacedByItemId { get; set; }
+
     public string? SourceHint { get; set; }
 
     /// <summary>Parent library item ids this was derived from.</summary>
     public List<string> DerivedFromItemIds { get; set; } = new();
+
+    /// <summary>Content hash of each source at the moment this item was saved. Empty for items from before this was kept.</summary>
+    public Dictionary<string, string>? SourceHashes { get; set; }
+
+    /// <summary>Filled in by the window that shows the item, never stored.</summary>
+    [JsonIgnore]
+    public DerivedSourceStatus? SourceStatus { get; set; }
+
+    [JsonIgnore]
+    public bool HasSourceLabel => SourceStatus?.Label is not null;
 
     /// <summary>Who/what created this item (ingest, research, red-team, user, …).</summary>
     public string? CreatedBy { get; set; }
@@ -100,6 +132,22 @@ public sealed class LibraryItem
     /// <summary>Canonical item id this link points at.</summary>
     public string? LinkedItemId { get; set; }
 
+    /// <summary>When true, the item stays in its project but memory ignores it.</summary>
+    public bool HiddenFromMemory { get; set; }
+
+    /// <summary>Where and when this article was published. Empty for drafts and other items.</summary>
+    public ArticlePublication? Publication { get; set; }
+
+    /// <summary>"draft" or the place of publication, for articles only.</summary>
+    [JsonIgnore]
+    public string ArticleLabel =>
+        Publication is not null ? "published · " + Publication.Place
+        : Kind == LibraryItemKind.Blog ? "draft"
+        : string.Empty;
+
+    [JsonIgnore]
+    public bool IsArticle => ArticleLabel.Length > 0;
+
     [JsonIgnore]
     public bool IsLink =>
         !string.IsNullOrWhiteSpace(LinkedProjectId) &&
@@ -117,6 +165,10 @@ public sealed class LibraryItem
         get
         {
             string suffix = IsLink ? ", linked" : string.Empty;
+            if (HiddenFromMemory)
+            {
+                suffix += ", hidden from memory";
+            }
             if (string.Equals(Audience, LibraryAudience.Human, StringComparison.OrdinalIgnoreCase))
             {
                 return $"{Title} ({Kind}, human{suffix})";
@@ -132,11 +184,35 @@ public sealed class LibraryItem
     }
 }
 
+/// <summary>Folio records a publication; it never posts an article itself.</summary>
+public sealed record ArticlePublication(string Place, string? Url, DateTimeOffset Date);
+
+public sealed class TrashRecord
+{
+    public string ProjectId { get; set; } = string.Empty;
+    public string ProjectName { get; set; } = string.Empty;
+    public LibraryItem Item { get; set; } = new();
+    public string? TrashDirectory { get; set; }
+
+    /// <summary>A text that an update replaced. The item itself is still in its project.</summary>
+    public bool IsEarlierVersion { get; set; }
+
+    /// <summary>A whole deleted project.</summary>
+    public bool IsProject { get; set; }
+
+    [JsonIgnore]
+    public string DisplayLabel =>
+        IsProject ? Item.Title
+        : IsEarlierVersion ? $"{Item.Title}, earlier version  ·  {ProjectName}"
+        : $"{Item.Title}  ·  {ProjectName}";
+}
+
 public sealed record LibraryAddResult(
     LibraryItem Item,
     string ProjectId,
     bool Reused,
-    bool Linked);
+    bool Linked,
+    bool Updated = false);
 
 public static class LibraryAudience
 {

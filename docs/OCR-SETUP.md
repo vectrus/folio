@@ -2,7 +2,9 @@
 
 Folio does not bundle OCR. If **OCRmyPDF** is installed, Folio uses it automatically when you import a PDF that has no text layer. Without it, scanned PDFs are refused with a clear message. OCR only runs when you import a file; Folio never OCRs in the background and never changes your original PDF.
 
-OCRmyPDF needs three other programs. All of them must be reachable from PATH:
+**Easiest way:** open **Help → Setup check** in Folio. It shows what is installed, gives the command for what is missing, and runs it in a PowerShell window after you confirm. The steps below do the same by hand.
+
+OCRmyPDF needs three other programs. Folio also finds Tesseract and Ghostscript in their usual folders when they are not on PATH, and passes those folders to OCRmyPDF. To run `ocrmypdf` yourself, all of them must be on PATH:
 
 | Program | What it does | PATH entry it needs |
 |---|---|---|
@@ -46,7 +48,7 @@ Open **PowerShell** (not as administrator) and run:
    - makes a backup of `%AppData%\Folio\settings.json` and sets `OcrTessdataPath` and `OcrLanguages` in it.
 
    Use `-Languages nld,eng,deu` to add more languages.
-6. **Close Folio completely and open it again.** Programs read PATH when they start, so a running Folio does not see the change.
+6. In a running Folio, open **Help → Setup check** and choose **Check again**. That also reads the new PATH. Or close Folio completely and open it again.
 7. In Folio: **File → Import → Import document…** and pick a scanned PDF. It can take a minute or more per ten pages; Folio stays usable while it runs.
 8. The imported text starts with an HTML comment saying it came from OCR. Check names, numbers, and tables against the original.
 

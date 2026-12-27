@@ -15,6 +15,7 @@ public partial class LinkSearchDialog : Window
     public LinkSearchDialog(string? initialQuery, bool saveToMemory)
     {
         InitializeComponent();
+        Folio.App.Theme.FolioDialogTheme.Apply(this);
         _saveToMemory = saveToMemory;
         QueryBox.Text = initialQuery ?? string.Empty;
         InitProviderCombo();
@@ -39,6 +40,7 @@ public partial class LinkSearchDialog : Window
             ProviderCombo.Items.Add(WebSearchProviderKind.Brave);
         }
 
+        ProviderCombo.Items.Add(WebSearchProviderKind.Articles);
         ProviderCombo.Items.Add(WebSearchProviderKind.Both);
         ProviderCombo.SelectedIndex = ProviderCombo.Items.Count - 1;
     }
@@ -147,7 +149,10 @@ public partial class LinkSearchDialog : Window
 
         try
         {
-            Process.Start(new ProcessStartInfo(choice.Hit.Url) { UseShellExecute = true });
+            if (!ExternalLinks.TryOpen(choice.Hit.Url))
+            {
+                throw new InvalidOperationException("Folio opens web addresses only: " + choice.Hit.Url);
+            }
         }
         catch (Exception ex)
         {

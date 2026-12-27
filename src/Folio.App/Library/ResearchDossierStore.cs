@@ -101,7 +101,10 @@ public static class ResearchDossierStore
 
         foreach (var source in sources)
         {
-            string id = EnsureSourceItem(store, project.Id, source);
+            // Text that only local models may read stays in its own project.
+            string id = source is { LocalOnly: true, LibraryItemId: { } own }
+                ? own
+                : EnsureSourceItem(store, project.Id, source);
             if (!sourceIds.Contains(id, StringComparer.OrdinalIgnoreCase))
             {
                 sourceIds.Add(id);
@@ -225,7 +228,7 @@ public static class ResearchDossierStore
                 continue;
             }
 
-            sources.Add(LibraryMentionFinder.ToSource(project.Id, item, SafeRead(store, project.Id, item.Id)));
+            sources.Add(LibraryMentionFinder.ToSource(project.Id, item, SafeRead(store, project.Id, item.Id), project.Sharing == ProjectSharing.LocalModelsOnly));
         }
 
         foreach (var item in project.Items)
@@ -240,12 +243,12 @@ public static class ResearchDossierStore
                 continue;
             }
 
-            sources.Add(LibraryMentionFinder.ToSource(project.Id, item, SafeRead(store, project.Id, item.Id)));
+            sources.Add(LibraryMentionFinder.ToSource(project.Id, item, SafeRead(store, project.Id, item.Id), project.Sharing == ProjectSharing.LocalModelsOnly));
         }
 
         string corpus = documentMarkdown + "\n" + priorNotes + "\n" +
                         string.Join("\n", sources.Select(s => s.Title + "\n" + s.Markdown));
-        foreach (var related in LibraryMentionFinder.FindRelatedSources(store, corpus, included))
+        foreach (var related in LibraryMentionFinder.FindRelatedSources(store, corpus, included, project.Id))
         {
             sources.Add(related);
             if (!string.IsNullOrWhiteSpace(related.LibraryItemId))
@@ -279,7 +282,14 @@ public static class ResearchDossierStore
         };
     }
 
-    public static ResearchDossierLoad? TryLoadForOpenDocument(LibraryStore store, string documentTitle)
+    /// <summary>
+    /// Finds saved research for the open tab. The text in the tab stays the subject: when the library
+    /// holds another version under the same title, only its notes and sources come along.
+    /// </summary>
+    public static ResearchDossierLoad? TryLoadForOpenDocument(
+        LibraryStore store,
+        string documentTitle,
+        string? openMarkdown = null)
     {
         var match = LibraryMentionFinder.FindProjectItemByTitle(store, documentTitle);
         if (match is null)
@@ -287,7 +297,21 @@ public static class ResearchDossierStore
             return null;
         }
 
-        return LoadForContinue(store, match.Value.Project.Id, match.Value.Item.Id);
+        var load = LoadForContinue(store, match.Value.Project.Id, match.Value.Item.Id);
+        if (openMarkdown is null ||
+            LibraryContentIdentity.SameContent(SafeRead(store, match.Value.Project.Id, match.Value.Item.Id), openMarkdown))
+        {
+            return load;
+        }
+
+        bool openedNotes = string.Equals(load.Dossier.NotesItemId, match.Value.Item.Id, StringComparison.OrdinalIgnoreCase);
+        return load with
+        {
+            DocumentTitle = openedNotes ? load.DocumentTitle : documentTitle,
+            DocumentMarkdown = openedNotes ? load.DocumentMarkdown : openMarkdown,
+            PriorNotes = openedNotes ? openMarkdown : load.PriorNotes,
+            DiffersFromLibrary = true,
+        };
     }
 
     private static void ApplyPreferredItem(
