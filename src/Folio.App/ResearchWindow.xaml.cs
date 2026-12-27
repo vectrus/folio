@@ -1652,7 +1652,8 @@ public partial class ResearchWindow : Window
                     _sources.Sources,
                     _sources.FurtherReading,
                     ResearchModeInfo.DisplayName(_mode),
-                    notesItemId: _continueNotesItemId);
+                    notesItemId: _continueNotesItemId,
+                    continuedFromItemId: _continuedDocument?.ItemId);
                 _continueNotesItemId = dossier.NotesItemId;
                 PersistSourcesToAttachedProject();
                 KeepOriginForItem(store);

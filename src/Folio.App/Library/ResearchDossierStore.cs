@@ -82,6 +82,10 @@ public static class ResearchDossierStore
             .ToList();
     }
 
+    /// <summary>
+    /// Saves a session. <paramref name="notesItemId"/> names the notes to update, and
+    /// <paramref name="continuedFromItemId"/> the document that a continued session started from.
+    /// </summary>
     public static ResearchDossier Save(
         LibraryStore store,
         string projectId,
@@ -91,12 +95,24 @@ public static class ResearchDossierStore
         IReadOnlyList<SessionSource> sources,
         IReadOnlyList<WebSearchHit> furtherReading,
         string mode,
-        string? notesItemId = null)
+        string? notesItemId = null,
+        string? continuedFromItemId = null)
     {
         var project = store.GetProject(projectId)
             ?? throw new InvalidOperationException("Project not found.");
 
-        string originalId = EnsureOriginalDocument(store, project, documentTitle, documentMarkdown);
+        var previous = TryLoad(store, project.Id);
+        string? ownOriginalId = previous?.OriginalFor(notesItemId);
+        if (string.Equals(ownOriginalId, notesItemId, StringComparison.OrdinalIgnoreCase) ||
+            (!string.IsNullOrWhiteSpace(continuedFromItemId) &&
+             !string.Equals(ownOriginalId, continuedFromItemId, StringComparison.OrdinalIgnoreCase)))
+        {
+            // The session continued these notes with another document, so their own document stays as it is.
+            // Notes that were researched themselves are not a document to overwrite either.
+            ownOriginalId = null;
+        }
+
+        string originalId = EnsureOriginalDocument(store, project, documentTitle, documentMarkdown, ownOriginalId);
         var sourceIds = new List<string> { originalId };
 
         foreach (var source in sources)
@@ -136,6 +152,15 @@ public static class ResearchDossierStore
             notesId = notes.Id;
         }
 
+        var originals = new Dictionary<string, string>(previous?.OriginalByNotes ?? [], StringComparer.OrdinalIgnoreCase);
+        if (previous is { NotesItemId: { Length: > 0 } lastNotes, OriginalItemId: { Length: > 0 } lastOriginal })
+        {
+            // A dossier from before the documents of earlier notes were kept.
+            originals.TryAdd(lastNotes, lastOriginal);
+        }
+
+        originals[notesId] = originalId;
+
         var dossier = new ResearchDossier
         {
             ProjectId = project.Id,
@@ -143,6 +168,7 @@ public static class ResearchDossierStore
             Mode = string.IsNullOrWhiteSpace(mode) ? "Research" : mode.Trim(),
             OriginalItemId = originalId,
             NotesItemId = notesId,
+            OriginalByNotes = originals,
             SourceItemIds = sourceIds,
             FurtherReading = furtherReading.Select(ResearchDossierLink.FromHit).ToList(),
             UpdatedUtc = DateTimeOffset.UtcNow,
@@ -291,7 +317,7 @@ public static class ResearchDossierStore
         string documentTitle,
         string? openMarkdown = null)
     {
-        var match = LibraryMentionFinder.FindProjectItemByTitle(store, documentTitle);
+        var match = LibraryMentionFinder.FindProjectItemByTitle(store, documentTitle, openMarkdown);
         if (match is null)
         {
             return null;
@@ -339,8 +365,9 @@ public static class ResearchDossierStore
             markdown.StartsWith("# Research notes", StringComparison.OrdinalIgnoreCase);
         if (openedResearchNotes)
         {
+            string? recorded = dossier.OriginalFor(preferred.Id);
             dossier.NotesItemId = preferred.Id;
-            var original = PickOriginalItem(store, project, preferred.Id);
+            var original = FindItem(project, recorded) ?? PickOriginalItem(store, project, preferred.Id);
             if (original is not null)
             {
                 dossier.OriginalItemId = original.Id;
@@ -350,9 +377,13 @@ public static class ResearchDossierStore
             return;
         }
 
+        // The notes made with this document go first; the newest notes in the project may be about another one.
+        var notes = project.Items
+            .Where(i => string.Equals(dossier.OriginalFor(i.Id), preferred.Id, StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(i => i.CreatedUtc)
+            .FirstOrDefault() ?? PickNotesItem(store, project, preferred.Id);
         dossier.OriginalItemId = preferred.Id;
         dossier.Title = preferred.Title;
-        var notes = PickNotesItem(store, project, preferred.Id);
         if (notes is not null)
         {
             dossier.NotesItemId = notes.Id;
@@ -415,21 +446,36 @@ public static class ResearchDossierStore
                ?? sources.FirstOrDefault();
     }
 
+    private static LibraryItem? FindItem(LibraryProject project, string? itemId) =>
+        string.IsNullOrWhiteSpace(itemId)
+            ? null
+            : project.Items.FirstOrDefault(i => string.Equals(i.Id, itemId, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// The library item for the researched document. Only the document recorded with these notes gets new
+    /// text. A title says nothing about which document it is: many are called "Untitled".
+    /// </summary>
     private static string EnsureOriginalDocument(
         LibraryStore store,
         LibraryProject project,
         string title,
-        string markdown)
+        string markdown,
+        string? ownOriginalId)
     {
-        var existing = project.Items.FirstOrDefault(i =>
-            string.IsNullOrWhiteSpace(i.Audience) &&
-            string.Equals(i.Title, title, StringComparison.OrdinalIgnoreCase) &&
-            (i.Kind == LibraryItemKind.Source ||
-             string.Equals(i.SourceHint, "research-original", StringComparison.OrdinalIgnoreCase)));
-        if (existing is not null)
+        var own = FindItem(project, ownOriginalId);
+        var sameText = project.Items
+            .Where(i => string.IsNullOrWhiteSpace(i.Audience))
+            .OrderByDescending(i => ReferenceEquals(i, own))
+            .FirstOrDefault(i => LibraryContentIdentity.SameContent(SafeRead(store, project.Id, i.Id), markdown));
+        if (sameText is not null)
         {
-            store.UpdateMarkdownItem(project.Id, existing.Id, title, markdown ?? string.Empty);
-            return existing.Id;
+            return sameText.Id;
+        }
+
+        if (own is not null)
+        {
+            store.UpdateMarkdownItem(project.Id, own.Id, title, markdown ?? string.Empty);
+            return own.Id;
         }
 
         return store.AddMarkdownItem(

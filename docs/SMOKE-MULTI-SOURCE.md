@@ -56,6 +56,7 @@ Mark each row Pass / Fail. Stop on unexpected crash.
 | 20b2 | Research → Add text… and paste Markdown from another agent | Session sources lists the pasted text; a later round can use it |
 | 20c | Research → Search memory… / Search links… | Memory hits can be added; searched links appear as further reading and can be opened. Provider list includes Articles |
 | 20d | After a research round, Save to library, then Research → Continue previous research… | Original document, used files, notes, and links reopen together. Ask a follow-up or expand with a new round. Save updates the existing notes in that same project |
+| 20d2 | Research two different tabs that are both called "Untitled" and save both to the same project | The project holds both documents with their own text. Saving either session again updates its own document and adds no copies |
 | 20e | Open a library research document, then Research document | The original source, mentioned books, earlier files, and links are attached. The library list shows the original documents, not generated human/AI copies. Paste Markdown in the empty research area before Start |
 | 21 | Research a philosophy text, then a warehouse/logistics text | Philosophy reuses the seed skill. Unknown subject asks the Primary slot to generate a skill; review it, then Start again. Moral stays visible | |
 | 22 | Research a marketing text, a programming text, and a physics text | Each reuses its seed skill (`marketing-research`, `programming-technology`, `physics`) | |
