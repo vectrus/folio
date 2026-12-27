@@ -89,7 +89,7 @@ internal static class GeometricMemoryTimeEvalSet
     /// <summary>Folio offers no way to change a date, so the test writes it in the project file.</summary>
     public static void SetAdded(LibraryStore store, string projectId, string itemId, string date)
     {
-        string path = Path.Combine(store.Root, "projects", projectId, "project.json");
+        string path = Path.Combine(store.GetProjectDirectory(projectId), "project.json");
         var json = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path))!;
         json["Items"]!.AsArray().First(i => (string?)i!["Id"] == itemId)!["CreatedUtc"] = date + "T12:00:00+00:00";
         File.WriteAllText(path, json.ToJsonString());

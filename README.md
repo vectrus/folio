@@ -6,25 +6,11 @@ Made by [Julius Keijzer](https://juliuskeijzer.nl). Notes on software, AI, and h
 
 You write in Markdown, keep the sources with the text, and ask for a second look only when you want one. Two models can research a question, check a draft, or argue with it. A third model is optional. Nothing starts until you press Start. You stay the author.
 
-![Folio start screen: write it, question it, and keep the sources with it](docs/design/folio-fluent-start.png)
-
 Open a Markdown file, a Word document, a PDF, a web page, or a YouTube transcript. The editor sits beside a live preview. Import rebuilds PDF text from the page itself, including files that have no space characters. Scanned PDFs can be read with optional OCR.
-
-![Markdown editor with a live preview](docs/design/folio-fluent-editor.png)
 
 When the document is ready, Research, Red-team, Discuss, Summarize, and Blog post wait for you. One model investigates or writes. The other checks. You can keep editing while you talk about a passage, rewrite a selection as a draft you accept, or check a number on this computer with no model and no web search.
 
-![Research after a round: one model investigates, the other checks](docs/design/folio-fluent-research.png)
-
-![Discuss a quoted passage without leaving the document](docs/design/folio-fluent-discuss.png)
-
 Work stays in library projects. Geometric memory finds related passages by shared words, on your computer, and shows them on a map. Guidance, rules, and a moral compass travel with every session. The next person, or an agent, can continue from a short `agent.json` instead of rereading everything.
-
-![Library project with linked sources, notes, and research](docs/design/folio-fluent-library.png)
-
-![Memory map across library projects](docs/design/folio-fluent-memory.png)
-
-The pictures use sample documents. Product limits are listed in [`docs/LIMITATIONS.md`](docs/LIMITATIONS.md).
 
 Folio keeps a moral compass in every session, and a person still starts the round. That stance is written up on [juliuskeijzer.nl](https://juliuskeijzer.nl): [Een zekering, geen geweten](https://juliuskeijzer.nl/een-zekering-geen-geweten/), and the notes on [retrieval and memory](https://juliuskeijzer.nl/ai-assistent-rag-bedrijfsgegevens-integratie/).
 
@@ -35,7 +21,7 @@ Folio keeps a moral compass in every session, and a person still starts the roun
 | Capability | Description |
 |---|---|
 | **Edit & preview** | Side-by-side Markdown editor and WebView2 preview |
-| **Import** | Local `.md`, `.docx`, `.pdf` (scanned PDFs through optional OCR, see [docs/OCR-SETUP.md](docs/OCR-SETUP.md)); public HTML URLs; YouTube when captions/transcripts are available. Text-layer PDFs rebuild words, paragraphs, headings, lists, and contents entries from letter positions, so PDFs without space characters (LaTeX, InDesign) read normally. Page numbers and repeated running heads are left out |
+| **Import** | Local `.md`, `.docx`, `.pdf` (scanned PDFs through optional OCR); public HTML URLs; YouTube when captions/transcripts are available. Text-layer PDFs rebuild words, paragraphs, headings, lists, and contents entries from letter positions, so PDFs without space characters (LaTeX, InDesign) read normally. Page numbers and repeated running heads are left out |
 | **Combine** | Merge multiple documents into one Markdown tab. Optional AI coherence can use Model A, B, or C |
 | **Research** | After **Start research round**, the Primary slot investigates the subject; the Partner slot verifies and extends. Defaults are A then B. The Research window keeps the chat on the left and Model A / Model B results on the right. You can edit those results, select a passage, and add it to the chat. Notes keep facts, method limits, competing interpretations, and open questions, including your edits. Add library documents, files, URLs, pasted text or Markdown, memory hits, and links in the Research window so the agents can read them. **Save to library** keeps the original document, used sources, notes, and further-reading links in one project. **Continue previous research** reopens that dossier so you can continue or expand, including library research saved as ordinary source files. It brings back the opened document, the original source, mentioned books and articles, earlier files, and links. The library list keeps those original documents. Saving after continue updates the existing notes in that same project. Before Start, paste Markdown in the research area; that paste becomes a session source |
 | **Red-team** | Dual-model critique of a document or research dossier, using the active Folio skill’s red-team angle. Pick Primary and Partner slots before Start |
@@ -49,7 +35,7 @@ Folio keeps a moral compass in every session, and a person still starts the roun
 | **Discuss** | Chat with Model A, Model B, optional Model C, or both A and B about the current tab, another open tab, research notes, an ingested document, or a library item. Quote a passage, keep editing, insert a reply, and save discussion notes. Opening Discuss starts nothing |
 | **Quick note** | Jot a short thought without opening a document. Folio stores it in the **Article ideas** library project. Later, **Use as article idea** or **Blog post → Saved note…** fills the unpublished blog brief. Saving a note starts no model |
 | **Blog post** | Human-started unpublished draft in the author's voice: readable for a philosopher, a physicist, and a reader with no prior knowledge. Named people are introduced. Sources stay linked. Opened on research notes, it already has the document, sources, and links that the research used; you can remove them or add more. If a personal example is missing, the draft asks the author. One model is enough; a second one is optional. You then edit the article, discuss it, and accept or reject each proposed change. Four separate checks run as often as you want: facts, style, `MORAL.md`, and how you think. Nothing is published |
-| **Library projects** | Catalog of Markdown copies, optional linked workspace under Documents, provenance + `agent.json`. The same file or text is stored once; other projects link to that copy |
+| **Library projects** | The library is a folder on your disk: every folder is a project, every file an item, and a change on one side shows on the other. Provenance and `agent.json` per project |
 | **Geometric memory** | Local term matching across projects, not understanding. The Memory window shows a rotatable 3D map; the lines carry the similarity, and the positions are an overview. Research receives the matching passage. Hide keeps the library item; Delete moves it to trash until you empty the trash. **Analyze memory…** reports themes, bridges, orphans, near-duplicates, and gaps without a model call. **Dream now** tests its own clean-up ideas and leaves a morning report; nothing is hidden until you accept it, and you can undo it. Every passage a session receives shows its dates, and you can mark an item as replaced by a newer one. Summaries, discussions, and articles get a label when a source changed or was removed after they were saved. Search memory and add notes, books, and links. Re-adding the same information reuses the stored copy. See [how it works](#how-geometric-memory-works) |
 | **Edit selection with AI** | Select text, then right-click (or Edit menu, Ctrl+Shift+E) to rewrite it with Model A, Model B, or optional Model C from your instructions and context. You get an editable draft beside the original and must accept it; Ctrl+Z undoes it. The same dialog can **Research** (Ctrl+Shift+R) or **Red-team** (Ctrl+Shift+T) the selection or your draft, with web search, and feed those notes into the next rewrite. Opening it starts nothing |
 | **Check science** | Select a sentence, then right-click (or Edit menu, Ctrl+Shift+K). Folio checks numbers, units, named constants, and known formulas on your computer. No model, no web search, no tokens. You see what agrees, what disagrees, and what was not checked. Copy the report, open it as a notes tab, or insert it below the paragraph after a confirmation; Ctrl+Z undoes that. The same button sits in the Research results, in Discuss, and in a blog draft. In Research and Blog post, **Add → Check science…** shows the report first, and **Add as session source** lets the models read it instead of redoing the arithmetic. **Research the unchecked claims…** opens Research selection with the remaining claims filled in; it waits for your click |
@@ -64,8 +50,6 @@ Folio keeps a moral compass in every session, and a person still starts the roun
 | **Convert / export** | Pandoc / Edge-based export when available |
 | **Help and setup check** | **Help** menu or **F1**. Offline pages on importing, OCR, local Ollama, models, and shortcuts. **Setup check** shows which optional programs are installed, with an install command and download page for the rest. The installer shows the same overview in short |
 
-Explicit product limits (OCR only via an installed OCRmyPDF, see [docs/OCR-SETUP.md](docs/OCR-SETUP.md); YouTube without captions blocked, etc.) are documented in [`docs/LIMITATIONS.md`](docs/LIMITATIONS.md).
-
 ---
 
 ## Requirements
@@ -73,9 +57,9 @@ Explicit product limits (OCR only via an installed OCRmyPDF, see [docs/OCR-SETUP
 - **Windows** 10/11 (x64)
 - **[.NET 9 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/9.0)** (for framework-dependent builds)
 - Optional: [Pandoc](https://pandoc.org/) for richer DOCX/export paths
-- Optional: Anthropic, OpenAI, Gemini, Hugging Face, Guidance AI (company), another OpenAI-compatible server, or local Ollama for AI features (Model A, Model B, and optional Model C). See [docs/MODEL-SETTINGS.md](docs/MODEL-SETTINGS.md)
+- Optional: Anthropic, OpenAI, Gemini, Hugging Face, Guidance AI (company), another OpenAI-compatible server, or local Ollama for AI features (Model A, Model B, and optional Model C)
 - Optional: Tavily and/or Brave Search keys (web search also works without keys through DuckDuckGo, Wikipedia, and scholarly article indexes such as DOAJ)
-- Optional: [OCRmyPDF](https://ocrmypdf.readthedocs.io/), Tesseract, and Ghostscript for scanned PDFs — see **Help → Setup check** in Folio or [docs/OCR-SETUP.md](docs/OCR-SETUP.md)
+- Optional: [OCRmyPDF](https://ocrmypdf.readthedocs.io/), Tesseract, and Ghostscript for scanned PDFs — see **Help → Setup check** in Folio
 
 ---
 
@@ -119,13 +103,13 @@ The setup file is written to `dist/Folio-Setup-1.3.1.exe`.
    To change just one passage: select it, **right-click → Edit selection with AI…**, choose Model A, B, or C, say what should change, and press **Rewrite**. Review the draft, optionally **Research** or **Red-team** it, rewrite again, then **Accept and replace selection**. Nothing changes until you accept.
    To check a calculation, a unit, a named constant, or a known formula: select it, **right-click → Check science…** (or **Ctrl+Shift+K**). Folio writes a local report. Copy it, open it as a notes tab, or insert it below the paragraph after you confirm. In Research and Blog post, **Add → Check science…** shows the report first; **Add as session source** lets the models read it. Press **F1** in any window for the matching help page.
 4. In Research, Red-team, or an innovation mode, pick the **Primary** and **Partner** model slots, check the **Folio skill** line, then press **Start**. Summarize uses **Summarize** and **Fact-check** slots; Blog post needs only a **Writer**, and the second model is optional. Research can use one pair and Red-team another. Open **Folio skill…** to view or edit the method. If no stored skill fits, the session Primary slot first writes one for you to review; press Start again for the round. Follow-up buttons need a typed question.
-5. Open **Library → Library…** to create a project, **Link folder…** to a Documents path, and save notes back into the project.
+5. Open **Library → Library…** to see your library folder, create a folder for a project, and save notes into it. Files that you put there with Explorer appear as well.
 6. Open **Library → Guidance, rules, and moral…** to edit the shared compass and Folio skills. **Library → Geometric memory…** shows the cross-project 3D map. Drag to rotate, scroll to zoom, and open **Analyze memory…** for a local report. Research and Blog can open the same map and add selected nodes to the session.
-7. **Save** / **Save As** can register the file into a library project and write into its linked workspace.
+7. **Save** / **Save As** can put the file in a library project, which is a folder on disk.
 
 ### Check science
 
-**Check science** runs on the selected text. Opening the window starts nothing else. The bundled pack holds physical constants, SI units, common formulas, and mathematical identities, each with a source. Statuses are `agrees`, `rounded agreement`, `disagrees`, `unit mismatch`, `unknown constant or formula`, and `not checked locally`. A numerical check is not a proof. Claims that are not numbers stay `not checked locally`. **Research the unchecked claims…** opens Research selection with those claims filled in, and waits for your click. Details: [`docs/SCIENCE-CHECK-CONTRACT.md`](docs/SCIENCE-CHECK-CONTRACT.md).
+**Check science** runs on the selected text. Opening the window starts nothing else. The bundled pack holds physical constants, SI units, common formulas, and mathematical identities, each with a source. Statuses are `agrees`, `rounded agreement`, `disagrees`, `unit mismatch`, `unknown constant or formula`, and `not checked locally`. A numerical check is not a proof. Claims that are not numbers stay `not checked locally`. **Research the unchecked claims…** opens Research selection with those claims filled in, and waits for your click.
 
 ### Research, red-team, innovation modes, and Folio skills
 
@@ -189,8 +173,6 @@ In Research and Blog post, a model can get your material in two ways:
 ### How geometric memory works
 
 Geometric memory finds passages in your library that belong with what you are working on. It runs on your computer and uses no model, no embedding service, and no network. It compares **words, not meaning**: a Dutch and an English text about the same subject only meet through words they share.
-
-![Search memory and open a matching passage](docs/design/folio-fluent-memory.png)
 
 "Geometric" means that every text is treated as an arrow in a space with one direction per word. Two texts that use the same telling words point the same way. The angle between them is their similarity, from 0 (no words in common) to 1 (the same words in the same proportions).
 
@@ -259,16 +241,12 @@ A summary, discussion, or article also says so when a source changed or was remo
 
 The Memory window draws the same data in 3D. Positions are an overview, because many word directions have to fit into three. **The lines carry the similarity.** An item has at most 6 similarity lines, each for a similarity of 0.08 or more. Other lines show that an item was made from another one, or that two items are linked. Groups of connected items form a theme, named after their three most telling words.
 
-![The memory map. Drag to turn, scroll to zoom](docs/design/folio-fluent-memory.png)
-
 #### 5. Keeping it tidy
 
 - **Hide from memory** takes an item out of memory and keeps it in the library. **Delete** moves it to the trash.
 - **Replaced by a newer item…** (right-click an item) puts the newer one first in sessions.
 - **Analyze memory…** reports themes, bridges between projects, items without connections, near-duplicates, and gaps.
 - **Dream now** looks for near-duplicates, replaced items, empty items, and web-shop text. It then asks memory questions made from your own sentences, with and without those items, and drops suggestions that would cost an answer. Nothing is hidden until you accept it.
-
-![Analyze memory reports what the map contains, and changes nothing until you choose](docs/design/folio-fluent-analyze.png)
 
 #### Privacy
 
@@ -281,7 +259,7 @@ The Memory window draws the same data in 3D. Positions are an overview, because 
 - Nearby is not proven. A high similarity means shared words, not agreement or truth.
 - Synonyms and translations are missed, unless other words match.
 - A long text nearly always shares three words with something, so weak hits remain possible there.
-- In a test set of 29 questions, a right document was always on top, and 96% of the right documents were in the first five. Such a small set says little about your own library. See [`docs/MEMORY-BENCHMARKS.md`](docs/MEMORY-BENCHMARKS.md) for the measurements and why these limits were chosen, and [`docs/LIMITATIONS.md`](docs/LIMITATIONS.md) for the rest.
+- In a test set of 29 questions, a right document was always on top, and 96% of the right documents were in the first five. Such a small set says little about your own library.
 
 #### In the code
 
@@ -302,7 +280,7 @@ All files are in [`src/Folio.App/Library`](src/Folio.App/Library).
 
 ### Library & agents
 
-Each project keeps a catalog under `%AppData%\Folio\Library` (or a custom library root in Settings). When a working folder is linked, Folio syncs:
+The library is a folder: `%AppData%\Folio\Library`, or a custom library root in Settings. Every folder in it is a project and keeps the same name in Folio. Folio's own records are in the hidden folder `.folio`. In each project folder it keeps these hidden files:
 
 - `agent.json` — compact index (read this first)
 - `provenance.jsonl` — append-only creation history
@@ -337,14 +315,6 @@ Solution: [`Folio.sln`](Folio.sln)
 App: [`src/Folio.App`](src/Folio.App)  
 Tests: [`src/Folio.Tests`](src/Folio.Tests)
 
-Manual smoke checklist: [`docs/SMOKE-MULTI-SOURCE.md`](docs/SMOKE-MULTI-SOURCE.md).  
-Product limits: [`docs/LIMITATIONS.md`](docs/LIMITATIONS.md).  
-Model connections and answer settings: [`docs/MODEL-SETTINGS.md`](docs/MODEL-SETTINGS.md).  
-OCR setup: [`docs/OCR-SETUP.md`](docs/OCR-SETUP.md).  
-Science check contract: [`docs/SCIENCE-CHECK-CONTRACT.md`](docs/SCIENCE-CHECK-CONTRACT.md).  
-Research-for-innovation orchestrator: [`docs/ORCHESTRATOR-RESEARCH-INNOVATION.md`](docs/ORCHESTRATOR-RESEARCH-INNOVATION.md).  
-Local science orchestrator: [`docs/ORCHESTRATOR-LOCAL-SCIENCE.md`](docs/ORCHESTRATOR-LOCAL-SCIENCE.md).
-
 ---
 
 ## Settings overview
@@ -355,7 +325,7 @@ Local science orchestrator: [`docs/ORCHESTRATOR-LOCAL-SCIENCE.md`](docs/ORCHESTR
 - **Max input characters** — budget for Research / Red-team / Combine AI (and Summarize chunking). Local slots may use a smaller budget so the model receives the whole text
 - **Library root** — default `%AppData%\Folio\Library`, or a custom folder
 - **Web search** — on by default. Tavily / Brave when keyed; falls back to the other key, then keyless DuckDuckGo and Wikipedia when a provider fails or has no key. **Both** also searches scholarly articles (DOAJ, OpenAlex, Crossref, PubMed, Europe PMC, arXiv). Choose **Articles** in the provider list to search those indexes only. Used by Research, Red-team, the innovation modes, Discuss, Blog post, Edit selection, and Search links. Untick it per session if you do not want it
-- **OCR** — optional keys in `settings.json`: `OcrLanguages` (default `nld+eng`), `OcrEngine` (`auto`, `ocrmypdf`, `marker`, `ollama`), `OllamaUrl`, `OllamaVisionModel` (default `qwen2.5vl:7b`), `OcrmypdfPath`, `MarkerPath`, `OcrTessdataPath`. Folio profiles each scanned PDF and picks the engine and settings itself. See [docs/OCR-SETUP.md](docs/OCR-SETUP.md)
+- **OCR** — optional keys in `settings.json`: `OcrLanguages` (default `nld+eng`), `OcrEngine` (`auto`, `ocrmypdf`, `marker`, `ollama`), `OllamaUrl`, `OllamaVisionModel` (default `qwen2.5vl:7b`), `OcrmypdfPath`, `MarkerPath`, `OcrTessdataPath`. Folio profiles each scanned PDF and picks the engine and settings itself. See **Help → Setup check** in Folio
 
 Keys can be stored via Windows DPAPI in Settings, or supplied as environment variables (`TAVILY_API_KEY`, `BRAVE_API_KEY`, and your provider keys as configured in-app).
 

@@ -1596,13 +1596,13 @@ public sealed class GeometricMemoryStore
                 CopyDirectory(MemoryDirectory, Path.Combine(backupRoot, "memory"));
             }
 
-            string libraryJson = Path.Combine(_libraryRoot, "library.json");
+            string libraryJson = Path.Combine(_libraryRoot, LibraryStore.RecordsFolderName, "library.json");
             if (File.Exists(libraryJson))
             {
                 File.Copy(libraryJson, Path.Combine(backupRoot, "library.json"), overwrite: true);
             }
 
-            string projects = Path.Combine(_libraryRoot, "projects");
+            string projects = Path.Combine(_libraryRoot, LibraryStore.RecordsFolderName, "projects");
             if (Directory.Exists(projects))
             {
                 foreach (string projectDir in Directory.GetDirectories(projects))
@@ -1777,12 +1777,7 @@ public sealed class GeometricMemoryStore
         length = 0;
         try
         {
-            string path = Path.Combine(
-                _libraryRoot,
-                "projects",
-                projectId,
-                "files",
-                itemId + ".md");
+            string path = new LibraryStore(_libraryRoot).GetItemTextPath(projectId, itemId);
             var info = new FileInfo(path);
             if (info.Exists)
             {

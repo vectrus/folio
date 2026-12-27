@@ -171,6 +171,12 @@ public partial class SummarizeWindow : Window
         Close();
     }
 
+    /// <summary>The library item that the summarized text comes from.</summary>
+    public LibraryItemRef? DocumentItem { get; init; }
+
+    /// <summary>The file that the tab was opened from.</summary>
+    public string? DocumentFile { get; init; }
+
     private void SaveLibrary_Click(object sender, RoutedEventArgs e)
     {
         if (_result is null || string.IsNullOrWhiteSpace(_result.Markdown))
@@ -178,10 +184,13 @@ public partial class SummarizeWindow : Window
             return;
         }
 
+        var origin = SummaryOrigin.FindOrUnknown(DocumentItem, DocumentFile, _documentMarkdown);
         var dialog = new SaveToLibraryDialog(
             $"Summary: {_documentTitle}",
             _result.Markdown,
             LibraryItemKind.Summarize,
+            preferredProjectId: origin.Source?.ProjectId,
+            derivedFromItemIds: origin.Source is { } source ? [source.ItemId] : null,
             createdBy: LibraryCreatedBy.Summarize)
         {
             Owner = this,
@@ -189,6 +198,11 @@ public partial class SummarizeWindow : Window
 
         if (dialog.ShowDialog() == true)
         {
+            if (dialog.SavedItem is { } saved)
+            {
+                LibraryStore.FromSettings().RecordSummary(saved.Id, origin);
+            }
+
             StatusText.Text = $"Saved to library project \"{dialog.SavedProjectName}\".";
         }
     }

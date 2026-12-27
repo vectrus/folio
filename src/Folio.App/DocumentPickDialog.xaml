@@ -27,7 +27,7 @@
             <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
                 <Button x:Name="SelectAllButton" DockPanel.Dock="Right" Content="Select all" MinWidth="90" Margin="8,0,0,0" Click="SelectAll_Click"
                         ToolTip="Select every document in the list below" />
-                <ComboBox x:Name="ProjectCombo" MinHeight="28" DisplayMemberPath="Name" SelectionChanged="ProjectCombo_SelectionChanged"
+                <ComboBox x:Name="ProjectCombo" MinHeight="28" DisplayMemberPath="DisplayLabel" SelectionChanged="ProjectCombo_SelectionChanged"
                           AutomationProperties.Name="Library project" />
             </DockPanel>
             <TextBlock x:Name="StatusText" DockPanel.Dock="Bottom" TextWrapping="Wrap" Foreground="#5C6675" Margin="0,8,0,0" />

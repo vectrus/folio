@@ -127,7 +127,7 @@ public class LibraryDedupTests
             WriteLegacyItem(store, memory.Id, "mem-b", "combined", "Same book body.", @"C:\books\combined.md", DateTimeOffset.UtcNow);
             WriteLegacyItem(store, blog.Id, "blog-a", "combined", "Same book body.", @"C:\books\combined.md", DateTimeOffset.UtcNow.AddMinutes(1));
 
-            string indexPath = Path.Combine(root, "library.json");
+            string indexPath = Path.Combine(root, LibraryStore.RecordsFolderName, "library.json");
             var index = JsonSerializer.Deserialize<LibraryIndex>(File.ReadAllText(indexPath))!;
             index.DedupVersion = 0;
             File.WriteAllText(indexPath, JsonSerializer.Serialize(index, new JsonSerializerOptions { WriteIndented = true }));

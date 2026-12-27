@@ -9,7 +9,7 @@ namespace Folio.App.Ingest;
 /// OCR through Marker (marker-pdf, built on the Surya models): scanned PDF in, Markdown out, with
 /// layout, columns, headings, and tables. Local and strong, but slow on CPU and the first run downloads
 /// large models. Marker has commercial-use licence conditions; check them if you use it for work.
-/// See docs/OCR-SETUP.md.
+/// See Help → Setup check.
 /// </summary>
 public sealed class MarkerEngine : IPdfOcrEngine, IOcrProgressSource
 {

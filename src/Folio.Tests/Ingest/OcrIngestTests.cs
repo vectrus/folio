@@ -97,7 +97,7 @@ public class OcrIngestTests
 
             Assert.False(result.Success);
             Assert.Contains("OCR is not available", result.ErrorMessage, StringComparison.Ordinal);
-            Assert.Contains("OCR-SETUP.md", result.ErrorMessage, StringComparison.Ordinal);
+            Assert.Contains("Setup check", result.ErrorMessage, StringComparison.Ordinal);
         }
         finally
         {

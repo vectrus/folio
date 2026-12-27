@@ -25,7 +25,7 @@
             <TextBlock Text="Library project" Margin="0,0,0,4" />
             <DockPanel Margin="0,0,0,12">
                 <Button DockPanel.Dock="Right" Content="New…" MinWidth="70" Margin="8,0,0,0" Click="NewProject_Click" />
-                <ComboBox x:Name="ProjectCombo" MinHeight="28" DisplayMemberPath="Name"
+                <ComboBox x:Name="ProjectCombo" MinHeight="28" DisplayMemberPath="DisplayLabel"
                           SelectionChanged="ProjectCombo_SelectionChanged" />
             </DockPanel>
             <TextBlock Text="Save folder" Margin="0,0,0,4" />

@@ -26,6 +26,10 @@ public static class LibraryContentIdentity
     public static bool SameContent(string? left, string? right) =>
         string.Equals(Hash(left), Hash(right), StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>True when the text has this hash, or when no hash is known.</summary>
+    public static bool HasHash(string? markdown, string? hash) =>
+        string.IsNullOrWhiteSpace(hash) || string.Equals(Hash(markdown), hash, StringComparison.OrdinalIgnoreCase);
+
     public static string? NormalizeHint(string? hint)
     {
         if (string.IsNullOrWhiteSpace(hint))

@@ -62,7 +62,7 @@ public class MemoryDreamTests
         {
             Add(store, project, "Canal notes", Canal);
             Add(store, project, "Canal copy", Canal + " Saved copy.");
-            string file = Path.Combine(store.Root, "projects", project.Id, "files", store.GetProject(project.Id)!.Items[0].Id + ".md");
+            string file = store.GetItemTextPath(project.Id, store.GetProject(project.Id)!.Items[0].Id);
             File.WriteAllText(file, Canal + " Edited outside Folio.");
 
             var before = Snapshot(store.Root);

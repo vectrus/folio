@@ -27,6 +27,8 @@ Under **Research** in the menu you also find Gap map, Prior art, Contradiction h
 
 Saving also keeps the document you researched in the project. Save the same session again, or continue it, and Folio updates that document; the earlier text goes to the trash. Another document gets its own item, also when it has the same title, such as "Untitled".
 
+Sources from a private library project stay there. The research remembers which ones it used, and **Continue previous research** reads them in their own project. The notes themselves can repeat what a source says, so save them in a private project too if that matters.
+
 ## Discuss a document
 
 **Discuss** shows the document beside the conversation. It starts with the tab you have open. **Choose document…** loads another tab, any library item, or a file on disk.

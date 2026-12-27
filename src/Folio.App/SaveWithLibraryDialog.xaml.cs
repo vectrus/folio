@@ -118,25 +118,7 @@ public partial class SaveWithLibraryDialog : Window
             return;
         }
 
-        string? folder = null;
-        var askFolder = MessageBox.Show(
-            this,
-            "Link a working folder for this project now? (e.g. a folder under Documents)",
-            "Folio",
-            MessageBoxButton.YesNo,
-            MessageBoxImage.Question);
-        if (askFolder == MessageBoxResult.Yes)
-        {
-            folder = BrowseForFolder(
-                Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-                "Choose project working folder");
-            if (folder is null)
-            {
-                return;
-            }
-        }
-
-        var project = _store.CreateProject(name, workspaceRootPath: folder);
+        var project = _store.CreateProject(name);
         ReloadProjects(project.Id);
     }
 
@@ -168,13 +150,8 @@ public partial class SaveWithLibraryDialog : Window
             return;
         }
 
-        bool linked = !string.IsNullOrWhiteSpace(project!.WorkspaceRootPath);
-        string linkNote = linked
-            ? $"Linked workspace: {project.WorkspaceRootPath}"
-            : "Project has no linked folder yet — you can still save here and add to the library.";
-
         StatusText.Text = AddToLibraryCheck.IsChecked == true
-            ? $"Will save under:\n{folder}\nand add to library project \"{project.Name}\".\n{linkNote}"
+            ? $"Will save under:\n{folder}\nand add to library project \"{project!.Name}\"."
             : $"Will save under:\n{folder}\n(library registration off)";
     }
 
@@ -260,20 +237,19 @@ public partial class SaveWithLibraryDialog : Window
         {
             try
             {
-                // If the project had no workspace yet, link the folder we just used.
-                if (string.IsNullOrWhiteSpace(project!.WorkspaceRootPath))
-                {
-                    _store.SetProjectWorkspaceRoot(project.Id, folder);
-                }
-
+                // In the project folder the file itself is the item. Saved elsewhere, the library keeps its own copy.
+                bool inProject = string.Equals(
+                    Path.TrimEndingDirectorySeparator(Path.GetDirectoryName(fullPath)!),
+                    Path.TrimEndingDirectorySeparator(project!.WorkspaceRootPath ?? string.Empty),
+                    StringComparison.OrdinalIgnoreCase);
                 SavedLibraryItem = _store.AddMarkdownItem(
                     project.Id,
                     Path.GetFileNameWithoutExtension(fullPath),
-                    _markdown,
+                    inProject ? SavedMarkdown! : _markdown,
                     _kind,
                     sourceHint: fullPath,
                     createdBy: LibraryCreatedBy.User,
-                    assets: _assets);
+                    assets: inProject ? null : _assets);
                 SavedProjectName = project.Name;
             }
             catch (Exception ex)

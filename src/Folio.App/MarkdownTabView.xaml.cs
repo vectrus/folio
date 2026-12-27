@@ -275,6 +275,9 @@ public partial class MarkdownTabView : UserControl
         _forgetOriginOnClose = !notes.SavedInLibrary;
     }
 
+    /// <summary>Set when this text is a summary: what it was made from.</summary>
+    public SummaryOrigin? SummaryOf { get; set; }
+
     /// <summary>The notes are stored somewhere, so the record of their sources stays as well.</summary>
     public void KeepResearchOrigin(string? libraryItemId = null)
     {
@@ -282,6 +285,11 @@ public partial class MarkdownTabView : UserControl
         if (libraryItemId is not null && ResearchOriginId is not null)
         {
             new ResearchOriginStore(LibraryStore.FromSettings()).KeepForItem(ResearchOriginId, libraryItemId);
+        }
+
+        if (libraryItemId is not null && SummaryOf is not null)
+        {
+            LibraryStore.FromSettings().RecordSummary(libraryItemId, SummaryOf);
         }
     }
 
@@ -305,8 +313,23 @@ public partial class MarkdownTabView : UserControl
                 return SaveAs();
             }
 
+            if (_storedText is { } opened &&
+                LibraryItemSaver.ChangedSince(store, target, opened) &&
+                MessageBox.Show(
+                    Window.GetWindow(this),
+                    $"\"{DisplayName}\" was changed outside this tab after you opened it.\n\n" +
+                    "Save your text over it? The other text goes to the trash, so you can still restore it.",
+                    "Folio",
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Warning,
+                    MessageBoxResult.No) != MessageBoxResult.Yes)
+            {
+                return false;
+            }
+
             string? file = LibraryItemSaver.FindOwnFile(store, target, out bool changedOutside);
-            if (file is not null && changedOutside)
+            if (file is not null && changedOutside &&
+                !LibraryContentIdentity.HintsMatch(file, store.GetItemTextPath(target.ProjectId, target.ItemId)))
             {
                 MessageBoxResult answer = MessageBox.Show(
                     Window.GetWindow(this),
@@ -524,8 +547,16 @@ public partial class MarkdownTabView : UserControl
         RaiseTitleChanged();
     }
 
+    /// <summary>The text as it was last opened or saved, to see whether the document changed in the meantime.</summary>
+    private string? _storedText;
+
     private void SetDirty(bool dirty)
     {
+        if (!dirty)
+        {
+            _storedText = Editor.Text ?? string.Empty;
+        }
+
         if (IsDirty == dirty)
         {
             return;

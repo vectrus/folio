@@ -126,7 +126,7 @@ public sealed class ArticleStore(LibraryStore store)
     private LibraryItemRef? FindByFile(string path) =>
         store.ListProjects()
             .Where(p => p.Role is DraftRole or PublishedRole)
-            .SelectMany(p => p.Items.Where(i => LibraryContentIdentity.HintsMatch(i.SourceHint, path))
+            .SelectMany(p => p.Items.Where(i => store.IsSourceOf(p, i, path))
                 .Select(i => new LibraryItemRef(p.Id, i.Id)))
             .FirstOrDefault();
 

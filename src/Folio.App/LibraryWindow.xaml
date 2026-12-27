@@ -56,7 +56,7 @@
         </Border>
 
         <TextBlock DockPanel.Dock="Bottom" Margin="20,8,20,10" Foreground="#5C6675" FontSize="12" TextWrapping="Wrap"
-                   Text="Removed items go to the trash. You can restore them from Memory." />
+                   Text="This is the library folder on disk. What you change here changes there, and the other way around. Removed documents go to the trash; restore them from Memory." />
 
         <Grid Margin="16,0">
             <Grid.ColumnDefinitions>
@@ -70,20 +70,36 @@
                     <Button DockPanel.Dock="Top" Click="NewProject_Click" Margin="0,0,0,8" HorizontalAlignment="Stretch">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Style="{DynamicResource FolioIcon}" Text="&#xE710;" FontSize="14" Margin="0,0,8,0" />
-                            <TextBlock Text="New project" />
+                            <TextBlock Text="New folder" />
                         </StackPanel>
                     </Button>
-                    <ListBox x:Name="ProjectList" Style="{DynamicResource FolioPlainList}" SelectionChanged="ProjectList_SelectionChanged">
-                        <ListBox.ItemTemplate>
-                            <DataTemplate>
-                                <StackPanel Margin="2,3">
-                                    <TextBlock Text="{Binding Name}" TextWrapping="Wrap" />
-                                    <TextBlock Foreground="#5C6675" FontSize="12" FontWeight="Normal"
-                                               Text="{Binding Items.Count, Mode=OneWay, StringFormat={}{0} items}" />
+                    <TreeView x:Name="ProjectTree" SelectedItemChanged="ProjectTree_SelectedItemChanged"
+                              Background="Transparent" BorderThickness="0" Padding="0" AutomationProperties.Name="Library folders"
+                              ScrollViewer.HorizontalScrollBarVisibility="Auto">
+                        <TreeView.ItemContainerStyle>
+                            <Style TargetType="TreeViewItem">
+                                <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
+                                <Setter Property="IsSelected" Value="{Binding IsSelected, Mode=TwoWay}" />
+                                <Setter Property="AutomationProperties.Name" Value="{Binding Name}" />
+                                <Setter Property="Padding" Value="4,5" />
+                                <Style.Resources>
+                                    <SolidColorBrush x:Key="{x:Static SystemColors.HighlightBrushKey}" Color="#DDEEEB" />
+                                    <SolidColorBrush x:Key="{x:Static SystemColors.HighlightTextBrushKey}" Color="#1A2332" />
+                                    <SolidColorBrush x:Key="{x:Static SystemColors.InactiveSelectionHighlightBrushKey}" Color="#E8F1EF" />
+                                    <SolidColorBrush x:Key="{x:Static SystemColors.InactiveSelectionHighlightTextBrushKey}" Color="#1A2332" />
+                                </Style.Resources>
+                            </Style>
+                        </TreeView.ItemContainerStyle>
+                        <TreeView.ItemTemplate>
+                            <HierarchicalDataTemplate ItemsSource="{Binding Children}">
+                                <StackPanel Orientation="Horizontal" ToolTip="{Binding Folder}">
+                                    <TextBlock Style="{DynamicResource FolioIcon}" Text="&#xE8B7;" FontSize="14" Foreground="#5C6675" Margin="0,0,8,0" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding CountLabel, Mode=OneWay}" Foreground="#5C6675" FontSize="12" Margin="8,0,4,0" VerticalAlignment="Center" />
                                 </StackPanel>
-                            </DataTemplate>
-                        </ListBox.ItemTemplate>
-                    </ListBox>
+                            </HierarchicalDataTemplate>
+                        </TreeView.ItemTemplate>
+                    </TreeView>
                 </DockPanel>
             </Border>
 
@@ -113,19 +129,18 @@
                                     </StackPanel>
                                 </Button>
                                 <Button x:Name="ProjectMoreButton" Click="ProjectMore_Click" Style="{DynamicResource FolioQuietButton}" Padding="8,5"
-                                        ToolTip="Rename, link, open, share, or delete this project" AutomationProperties.Name="More project actions">
+                                        ToolTip="Rename, open, share, or delete this folder" AutomationProperties.Name="More folder actions">
                                     <Button.ContextMenu>
                                         <ContextMenu>
                                             <MenuItem Header="Rename" Click="RenameProject_Click" />
-                                            <MenuItem Header="Link folder…" Click="LinkFolder_Click" />
                                             <MenuItem Header="Open folder" Click="OpenFolder_Click" />
-                                            <MenuItem x:Name="SharingMenu" Header="Who may read this project">
+                                            <MenuItem x:Name="SharingMenu" Header="Who may read this folder">
                                                 <MenuItem Header="Every session, through memory" Tag="Shared" IsCheckable="True" Click="Sharing_Click" />
                                                 <MenuItem Header="Only sessions that attach it" Tag="ThisProjectOnly" IsCheckable="True" Click="Sharing_Click" />
                                                 <MenuItem Header="Only models on this computer" Tag="LocalModelsOnly" IsCheckable="True" Click="Sharing_Click" />
                                             </MenuItem>
                                             <Separator />
-                                            <MenuItem Header="Delete project…" Click="DeleteProject_Click" Foreground="#9B1C1C" />
+                                            <MenuItem Header="Delete folder…" Click="DeleteProject_Click" Foreground="#9B1C1C" />
                                         </ContextMenu>
                                     </Button.ContextMenu>
                                     <TextBlock Style="{DynamicResource FolioIcon}" Text="&#xE712;" />
@@ -145,7 +160,7 @@
                                 <TextBlock x:Name="EmptyProjectText" Text="This project has no items yet" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,8" TextWrapping="Wrap" />
                                 <TextBlock Text="Add a file to start. Research and red-team can use these items." TextWrapping="Wrap" Foreground="#5C6675" Margin="0,0,0,16" />
                                 <Button x:Name="EmptyAddButton" Content="Add file…" Click="AddFile_Click" Style="{DynamicResource FolioPrimaryButton}" HorizontalAlignment="Left" />
-                                <Button x:Name="EmptyNewButton" Content="New project" Click="NewProject_Click" Style="{DynamicResource FolioPrimaryButton}" HorizontalAlignment="Left" Visibility="Collapsed" />
+                                <Button x:Name="EmptyNewButton" Content="New folder" Click="NewProject_Click" Style="{DynamicResource FolioPrimaryButton}" HorizontalAlignment="Left" Visibility="Collapsed" />
                             </StackPanel>
                         </Border>
 
@@ -153,7 +168,7 @@
                                  MouseDoubleClick="ItemList_MouseDoubleClick" KeyDown="ItemList_KeyDown">
                             <ListBox.ItemTemplate>
                                 <DataTemplate>
-                                    <Grid MinHeight="32" ToolTip="{Binding Title}">
+                                    <Grid MinHeight="32" ToolTip="{Binding FileLabel}">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="32" />
                                             <ColumnDefinition Width="*" />
@@ -169,6 +184,11 @@
                                                 <TextBlock Text="hidden from memory" FontSize="12" FontWeight="Normal" TextWrapping="NoWrap" />
                                             </Border>
                                             <Border DockPanel.Dock="Right" Style="{DynamicResource FolioTag}" Margin="8,0,0,0"
+                                                    ToolTip="Folio has no text of this file yet. Open it to read it in."
+                                                    Visibility="{Binding IsUnread, Mode=OneWay, Converter={StaticResource BoolToVis}}">
+                                                <TextBlock Text="not read yet" FontSize="12" FontWeight="Normal" TextWrapping="NoWrap" />
+                                            </Border>
+                                            <Border DockPanel.Dock="Right" Style="{DynamicResource FolioTag}" Margin="8,0,0,0"
                                                     Visibility="{Binding IsLink, Mode=OneWay, Converter={StaticResource BoolToVis}}">
                                                 <TextBlock Text="linked" FontSize="12" FontWeight="Normal" TextWrapping="NoWrap" />
                                             </Border>
@@ -181,7 +201,7 @@
                                                     Visibility="{Binding HasSourceLabel, Mode=OneWay, Converter={StaticResource BoolToVis}}">
                                                 <TextBlock Text="{Binding SourceStatus.Label, Mode=OneWay}" FontSize="12" FontWeight="Normal" TextWrapping="NoWrap" />
                                             </Border>
-                                            <TextBlock Text="{Binding Title}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                            <TextBlock Text="{Binding FileLabel}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                                         </DockPanel>
                                         <TextBlock Grid.Column="2" Width="96" Text="{Binding Kind, Converter={StaticResource KindLabel}}"
                                                    Style="{StaticResource WhenNotSelected}" />
@@ -217,8 +237,11 @@
                                 </DataTemplate>
                             </ListBox.ItemTemplate>
                             <ListBox.ContextMenu>
-                                <ContextMenu>
-                                    <MenuItem Header="Open item" Click="OpenItem_Click" />
+                                <ContextMenu Opened="ItemMenu_Opened">
+                                    <MenuItem Header="Open" Click="OpenItem_Click" />
+                                    <MenuItem Header="Rename…" Click="RenameItem_Click" />
+                                    <MenuItem x:Name="MoveMenu" Header="Move to" />
+                                    <Separator />
                                     <MenuItem Header="Discuss" Click="Discuss_Click" />
                                     <MenuItem Header="Write an article from this…" Click="WriteArticle_Click" />
                                     <Separator />
@@ -226,7 +249,7 @@
                                     <MenuItem Header="Open published page" Click="OpenPublished_Click" />
                                     <MenuItem Header="Back to draft" Click="BackToDraft_Click" />
                                     <Separator />
-                                    <MenuItem Header="Remove item" Click="RemoveItem_Click" />
+                                    <MenuItem Header="Remove…" Click="RemoveItem_Click" />
                                 </ContextMenu>
                             </ListBox.ContextMenu>
                         </ListBox>

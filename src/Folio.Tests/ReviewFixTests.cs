@@ -94,7 +94,7 @@ public class ReviewFixTests : IDisposable
         File.WriteAllText(json, "{ broken");
         File.Delete(json + ".bak");
         store.ListProjects();
-        Assert.Contains(project.Id, File.ReadAllText(Path.Combine(_root, "library.json")));
+        Assert.Contains(project.Id, File.ReadAllText(Path.Combine(_root, LibraryStore.RecordsFolderName, "library.json")));
     }
 
     [Fact]
@@ -103,7 +103,7 @@ public class ReviewFixTests : IDisposable
         var store = new LibraryStore(_root);
         var first = store.CreateProject("One");
         var second = store.CreateProject("Two");
-        string index = Path.Combine(_root, "library.json");
+        string index = Path.Combine(_root, LibraryStore.RecordsFolderName, "library.json");
 
         File.WriteAllText(index, "not json");
         Assert.Equal([first.Id, second.Id], new LibraryStore(_root).ListProjects().Select(p => p.Id));
@@ -118,7 +118,7 @@ public class ReviewFixTests : IDisposable
     {
         var store = new LibraryStore(_root);
         var project = store.CreateProject("Lost");
-        File.WriteAllText(Path.Combine(_root, "library.json"), "{\"ProjectIds\":[],\"DedupVersion\":1}");
+        File.WriteAllText(Path.Combine(_root, LibraryStore.RecordsFolderName, "library.json"), "{\"ProjectIds\":[],\"DedupVersion\":1}");
         Assert.Empty(store.ListProjects());
         Assert.Equal(1, store.RecoverLostProjects());
         Assert.Equal(project.Id, Assert.Single(store.ListProjects()).Id);
@@ -269,7 +269,7 @@ public class ReviewFixTests : IDisposable
         var linking = store.CreateProject("Linking");
         var item = store.AddMarkdownItem(one.Id, "Text", "Shared words.", LibraryItemKind.Note);
         var link = store.AddMarkdownItem(linking.Id, "Text", "Shared words.", LibraryItemKind.Note);
-        string images = Path.Combine(store.GetProjectDirectory(one.Id), "files", item.Id + "_images");
+        string images = Path.Combine(one.WorkspaceRootPath!, item.Id + "_images");
         Directory.CreateDirectory(images);
         File.WriteAllText(Path.Combine(images, "a.png"), "x");
 
@@ -277,7 +277,7 @@ public class ReviewFixTests : IDisposable
 
         Assert.Equal("Shared words.", store.ReadItemMarkdown(two.Id, item.Id));
         Assert.Equal("Shared words.", store.ReadItemMarkdown(linking.Id, link.Id));
-        Assert.True(File.Exists(Path.Combine(store.GetProjectDirectory(two.Id), "files", item.Id + "_images", "a.png")));
+        Assert.True(File.Exists(Path.Combine(two.WorkspaceRootPath!, item.Id + "_images", "a.png")));
         Assert.False(Directory.Exists(images));
         Assert.Contains(GeometricMemoryStore.ForLibrary(store).Load().Nodes, n => n.ProjectId == two.Id && n.ItemId == item.Id);
         Assert.DoesNotContain(GeometricMemoryStore.ForLibrary(store).Load().Nodes, n => n.ProjectId == one.Id);

@@ -1,6 +1,7 @@
 using System.IO;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Folio.App.Ai;
 using Folio.App.Search;
 
 namespace Folio.App.Library;
@@ -115,11 +116,12 @@ public static class ResearchDossierStore
         string originalId = EnsureOriginalDocument(store, project, documentTitle, documentMarkdown, ownOriginalId);
         var sourceIds = new List<string> { originalId };
 
+        var keptOut = sources.Where(s => StaysInOwnProject(store, s, project.Id)).ToList();
         foreach (var source in sources)
         {
-            // Text that only local models may read stays in its own project.
-            string id = source is { LocalOnly: true, LibraryItemId: { } own }
-                ? own
+            // Of a private source this project gets only the id. Continue reads it in its own project.
+            string id = keptOut.Contains(source)
+                ? source.LibraryItemId!
                 : EnsureSourceItem(store, project.Id, source);
             if (!sourceIds.Contains(id, StringComparer.OrdinalIgnoreCase))
             {
@@ -161,6 +163,11 @@ public static class ResearchDossierStore
 
         originals[notesId] = originalId;
 
+        // Continue finds these links again in the source itself.
+        var privateLinks = keptOut
+            .SelectMany(s => ResearchProvenance.ExtractUrls(s.Markdown).Append(s.Url))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
         var dossier = new ResearchDossier
         {
             ProjectId = project.Id,
@@ -170,7 +177,7 @@ public static class ResearchDossierStore
             NotesItemId = notesId,
             OriginalByNotes = originals,
             SourceItemIds = sourceIds,
-            FurtherReading = furtherReading.Select(ResearchDossierLink.FromHit).ToList(),
+            FurtherReading = furtherReading.Where(h => !privateLinks.Contains(h.Url)).Select(ResearchDossierLink.FromHit).ToList(),
             UpdatedUtc = DateTimeOffset.UtcNow,
         };
 
@@ -251,6 +258,11 @@ public static class ResearchDossierStore
                 string.Equals(i.Id, id, StringComparison.OrdinalIgnoreCase));
             if (item is null)
             {
+                if (ReadElsewhere(store, project.Id, id) is { } elsewhere)
+                {
+                    sources.Add(elsewhere);
+                }
+
                 continue;
             }
 
@@ -446,10 +458,10 @@ public static class ResearchDossierStore
                ?? sources.FirstOrDefault();
     }
 
-    private static LibraryItem? FindItem(LibraryProject project, string? itemId) =>
+    private static LibraryItem? FindItem(LibraryProject? project, string? itemId) =>
         string.IsNullOrWhiteSpace(itemId)
             ? null
-            : project.Items.FirstOrDefault(i => string.Equals(i.Id, itemId, StringComparison.OrdinalIgnoreCase));
+            : project?.Items.FirstOrDefault(i => string.Equals(i.Id, itemId, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>
     /// The library item for the researched document. Only the document recorded with these notes gets new
@@ -485,6 +497,35 @@ public static class ResearchDossierStore
             LibraryItemKind.Source,
             sourceHint: "research-original",
             createdBy: LibraryCreatedBy.Research).Id;
+    }
+
+    /// <summary>
+    /// True for a library source that must not get a copy or a link in the target project, because its own
+    /// project is private. The setting may have changed since the source was attached. A project that cannot
+    /// be read counts as private.
+    /// </summary>
+    public static bool StaysInOwnProject(LibraryStore store, SessionSource source, string targetProjectId)
+    {
+        if (string.IsNullOrWhiteSpace(source.LibraryItemId))
+        {
+            return false;
+        }
+
+        var place = LibraryItemSaver.Resolve(store, new LibraryItemRef(source.LibraryProjectId ?? targetProjectId, source.LibraryItemId));
+        string? projectId = place?.ProjectId ?? source.LibraryProjectId;
+        return !string.Equals(projectId, targetProjectId, StringComparison.OrdinalIgnoreCase) &&
+               (source.LocalOnly || projectId is null || !store.IsShared(projectId));
+    }
+
+    /// <summary>A source that the research names by id, read in the project where it is kept.</summary>
+    private static SessionSource? ReadElsewhere(LibraryStore store, string projectId, string itemId)
+    {
+        var place = LibraryItemSaver.Resolve(store, new LibraryItemRef(projectId, itemId));
+        var project = place is null ? null : store.GetProject(place.ProjectId);
+        return FindItem(project, itemId) is { } item
+            ? LibraryMentionFinder.ToSource(
+                project!.Id, item, SafeRead(store, project.Id, item.Id), project.Sharing == ProjectSharing.LocalModelsOnly)
+            : null;
     }
 
     private static string EnsureSourceItem(LibraryStore store, string projectId, SessionSource source)

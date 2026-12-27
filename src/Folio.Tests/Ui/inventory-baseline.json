@@ -287,7 +287,7 @@
                         "file":  "LibraryWindow.xaml",
                         "names":  [
                                       "ItemList",
-                                      "ProjectList",
+                                      "ProjectTree",
                                       "RootText",
                                       "WorkspaceText"
                                   ],
@@ -299,12 +299,10 @@
                                          "Discuss_Click",
                                          "Guidance_Click",
                                          "ItemList_MouseDoubleClick",
-                                         "LinkFolder_Click",
                                          "Memory_Click",
                                          "NewProject_Click",
                                          "OpenFolder_Click",
                                          "OpenItem_Click",
-                                         "ProjectList_SelectionChanged",
                                          "RedTeam_Click",
                                          "RemoveItem_Click",
                                          "RenameProject_Click"

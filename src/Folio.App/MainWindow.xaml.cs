@@ -633,7 +633,9 @@ public partial class MainWindow : Window
         var dialog = new SaveToLibraryDialog(
             view.DisplayName,
             view.MarkdownText,
-            LibraryItemKind.Source)
+            view.SummaryOf is null ? LibraryItemKind.Source : LibraryItemKind.Summarize,
+            derivedFromItemIds: view.SummaryOf?.Source is { } source ? [source.ItemId] : null,
+            createdBy: view.SummaryOf is null ? null : LibraryCreatedBy.Summarize)
         {
             Owner = this,
         };
@@ -1289,9 +1291,19 @@ public partial class MainWindow : Window
         var dialog = new SummarizeWindow(
             view.DisplayName,
             view.MarkdownText,
-            notesMarkdown => OpenUntitledWithText(notesMarkdown, $"{view.DisplayName} summary"))
+            notesMarkdown =>
+            {
+                var origin = SummaryOrigin.FindOrUnknown(view.LibraryTarget, view.FilePath, view.MarkdownText);
+                OpenUntitledWithText(notesMarkdown, $"{view.DisplayName} summary");
+                if (GetSelectedView() is { } summary)
+                {
+                    summary.SummaryOf = origin;
+                }
+            })
         {
             Owner = this,
+            DocumentItem = view.LibraryTarget,
+            DocumentFile = view.FilePath,
         };
         dialog.ShowDialog();
     }

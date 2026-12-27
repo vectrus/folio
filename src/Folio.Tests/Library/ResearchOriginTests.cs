@@ -93,6 +93,17 @@ public sealed class ResearchOriginTests : IDisposable
     }
 
     [Fact]
+    public void OlderNotes_OutsideTheLibrary_FindTheSourcesTheyNameById()
+    {
+        var project = _store.CreateProject("Reading");
+        var item = _store.AddMarkdownItem(project.Id, "Letter 18", "Set aside some days.", LibraryItemKind.Source);
+        RecoveredSources found = ResearchSourceFinder.Find(
+            _store, Notes(null, $"- Source item ids: `{item.Id}`, `0123456789abcdef`\n"));
+        Assert.Equal("Letter 18", Assert.Single(found.Sources).Title);
+        Assert.Contains("1 source can no longer be found", found.Message);
+    }
+
+    [Fact]
     public void OlderNotes_AfterOtherResearchInTheProject_UseTheirOwnRecordedSources()
     {
         var project = _store.CreateProject("Busy");

@@ -452,10 +452,10 @@ public partial class ResearchWindow : Window
                 }
 
                 if (!string.IsNullOrWhiteSpace(source.LibraryItemId) &&
-                    (source.LocalOnly ||
-                     string.Equals(source.LibraryProjectId, _attachProjectId, StringComparison.OrdinalIgnoreCase)))
+                    (string.Equals(source.LibraryProjectId, _attachProjectId, StringComparison.OrdinalIgnoreCase) ||
+                     ResearchDossierStore.StaysInOwnProject(store, source, _attachProjectId)))
                 {
-                    // Text that only local models may read never moves to another project.
+                    // Text from a private project never moves to another project.
                     continue;
                 }
 

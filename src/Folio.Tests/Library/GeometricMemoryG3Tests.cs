@@ -90,7 +90,7 @@ public class GeometricMemoryG3Tests
                 "Illustrated",
                 "Canal notes with a figure.",
                 LibraryItemKind.Source);
-            string imageDir = Path.Combine(root, "projects", project.Id, "files", item.Id + "_images");
+            string imageDir = Path.Combine(project.WorkspaceRootPath!, item.Id + "_images");
             Directory.CreateDirectory(imageDir);
             File.WriteAllText(Path.Combine(imageDir, "fig.txt"), "figure-bytes");
 
