@@ -4,15 +4,17 @@ using System.Text.Json;
 namespace Folio.App.Search;
 
 /// <summary>
-/// Keyless scholarly work search against OpenAlex.
+/// Scholarly work search against OpenAlex. It works without a key; a free key gives more daily use.
 /// </summary>
 public sealed class OpenAlexSearchClient : IWebSearchProvider, IDisposable
 {
     private readonly HttpClient _http;
     private readonly bool _ownsClient;
+    private readonly string _apiKey;
 
-    public OpenAlexSearchClient(HttpClient? httpClient = null)
+    public OpenAlexSearchClient(string apiKey = "", HttpClient? httpClient = null)
     {
+        _apiKey = apiKey;
         _http = httpClient ?? ScholarlySearch.SharedClient;
         _ownsClient = false;
     }
@@ -35,9 +37,20 @@ public sealed class OpenAlexSearchClient : IWebSearchProvider, IDisposable
             "https://api.openalex.org/works?search=" + Uri.EscapeDataString(cleaned) +
             "&per_page=" + count +
             "&select=id,doi,title,display_name,publication_year,primary_location";
+        if (_apiKey.Length > 0)
+        {
+            url += "&api_key=" + Uri.EscapeDataString(_apiKey);
+        }
 
-        string body = await ScholarlySearch.GetAsync(_http, url, Name, cancellationToken);
-        return ParseJson(body);
+        try
+        {
+            return ParseJson(await ScholarlySearch.GetAsync(_http, url, Name, cancellationToken));
+        }
+        catch (InvalidOperationException ex) when (_apiKey.Length > 0 && (ex.Message.Contains("(401)") || ex.Message.Contains("(403)")))
+        {
+            throw new InvalidOperationException(
+                "OpenAlex did not accept your key. Check it under Settings, Library and search, or remove it to search without a key.");
+        }
     }
 
     public static IReadOnlyList<WebSearchHit> ParseJson(string json)

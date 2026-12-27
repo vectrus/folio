@@ -10,7 +10,7 @@ public partial class LinkSearchDialog : Window
 {
     private readonly bool _saveToMemory;
     private List<LinkHitChoice> _hits = new();
-    private bool _busy;
+    private CancellationTokenSource? _search;
 
     public LinkSearchDialog(string? initialQuery, bool saveToMemory)
     {
@@ -18,7 +18,8 @@ public partial class LinkSearchDialog : Window
         Folio.App.Theme.FolioDialogTheme.Apply(this);
         _saveToMemory = saveToMemory;
         QueryBox.Text = initialQuery ?? string.Empty;
-        InitProviderCombo();
+        SessionWindowSupport.FillSearchProviders(ProviderCombo, AppSettings.Load());
+        Closed += (_, _) => _search?.Cancel();
         Loaded += (_, _) => QueryBox.Focus();
     }
 
@@ -26,29 +27,11 @@ public partial class LinkSearchDialog : Window
     public IReadOnlyList<WebSearchHit> FurtherReading { get; private set; } = Array.Empty<WebSearchHit>();
     public string SearchMarkdown { get; private set; } = string.Empty;
 
-    private void InitProviderCombo()
-    {
-        var settings = AppSettings.Load();
-        ProviderCombo.Items.Clear();
-        if (settings.HasTavilyKey())
-        {
-            ProviderCombo.Items.Add(WebSearchProviderKind.Tavily);
-        }
-
-        if (settings.HasBraveKey())
-        {
-            ProviderCombo.Items.Add(WebSearchProviderKind.Brave);
-        }
-
-        ProviderCombo.Items.Add(WebSearchProviderKind.Articles);
-        ProviderCombo.Items.Add(WebSearchProviderKind.Both);
-        ProviderCombo.SelectedIndex = ProviderCombo.Items.Count - 1;
-    }
-
     private async void Search_Click(object sender, RoutedEventArgs e)
     {
-        if (_busy)
+        if (_search is not null)
         {
+            _search.Cancel();
             return;
         }
 
@@ -59,8 +42,10 @@ public partial class LinkSearchDialog : Window
             return;
         }
 
-        _busy = true;
-        SearchButton.IsEnabled = false;
+        // Books can take a while. Enter must not stop the search by accident.
+        using var search = _search = new CancellationTokenSource();
+        SearchButton.Content = "Stop";
+        SearchButton.IsDefault = false;
         StatusText.Text = "Searching…";
         try
         {
@@ -68,16 +53,22 @@ public partial class LinkSearchDialog : Window
             var kind = ProviderCombo.SelectedItem is WebSearchProviderKind selected
                 ? selected
                 : WebSearchProviderKind.Both;
-            var result = await new WebSearchService(settings).SearchAsync(
+            var result = await new WebSearchService(settings).SearchWebOrBooksAsync(
                 kind,
                 new[] { query },
-                maxResultsPerQuery: 8);
+                maxResultsPerQuery: 8,
+                status => StatusText.Text = status,
+                search.Token);
             SearchMarkdown = result.Markdown;
             _hits = result.Hits.Select(h => new LinkHitChoice(h)).ToList();
             HitList.ItemsSource = _hits;
             StatusText.Text = _hits.Count == 0
                 ? result.StatusSummary
-                : $"{result.StatusSummary} Select links to add.";
+                : $"{result.StatusSummary} Select what you want to add.";
+        }
+        catch (OperationCanceledException) when (search.IsCancellationRequested)
+        {
+            StatusText.Text = "Stopped. Search again, with other words or another provider if you like.";
         }
         catch (Exception ex)
         {
@@ -85,8 +76,9 @@ public partial class LinkSearchDialog : Window
         }
         finally
         {
-            _busy = false;
-            SearchButton.IsEnabled = true;
+            _search = null;
+            SearchButton.Content = "Search";
+            SearchButton.IsDefault = true;
         }
     }
 
@@ -116,7 +108,7 @@ public partial class LinkSearchDialog : Window
         var added = new List<SessionSource>();
         foreach (var hit in selected)
         {
-            var source = await SessionSourceIngest.IngestUrlAsync(this, hit.Url, hit.Title, _saveToMemory);
+            var source = await SessionSourceIngest.FromHitAsync(this, hit, _saveToMemory);
             if (source is not null)
             {
                 added.Add(source);
@@ -189,6 +181,8 @@ public partial class LinkSearchDialog : Window
         public string DisplayLabel =>
             string.IsNullOrWhiteSpace(Hit.Title)
                 ? Hit.Url
-                : $"{Hit.Title}  ·  {Hit.Url}";
+                : Hit.BookText.Length > 0
+                    ? $"{Hit.Title}  ·  {Hit.Snippet}  ·  {Hit.Url}"
+                    : $"{Hit.Title}  ·  {Hit.Url}";
     }
 }

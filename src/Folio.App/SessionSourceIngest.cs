@@ -4,6 +4,7 @@ using System.Text;
 using System.Windows;
 using Folio.App.Ingest;
 using Folio.App.Library;
+using Folio.App.Search;
 using Microsoft.Win32;
 
 namespace Folio.App;
@@ -100,6 +101,22 @@ public static class SessionSourceIngest
 
         return Task.FromResult<SessionSource?>(
             new SessionSource(title, SessionSourceKind.Url, dialog.ResultMarkdown!, url: url, hint: url));
+    }
+
+    /// <summary>A book comes with the passages that Folio read. Any other result is read from its page.</summary>
+    public static async Task<SessionSource?> FromHitAsync(Window owner, WebSearchHit hit, bool saveToMemory)
+    {
+        if (hit.BookText.Length == 0)
+        {
+            return await IngestUrlAsync(owner, hit.Url, hit.Title, saveToMemory);
+        }
+
+        if (saveToMemory)
+        {
+            TrySaveToMemory(hit.Title, hit.BookText, hit.Url);
+        }
+
+        return new SessionSource(hit.Title, SessionSourceKind.Url, hit.BookText, url: hit.Url, hint: hit.Snippet);
     }
 
     public static async Task<SessionSource?> IngestUrlAsync(
@@ -212,9 +229,11 @@ public static class SessionSourceIngest
             hit.Node.Title,
             SessionSourceKind.Memory,
             markdown,
+            url: hit.Publication?.Url,
             hint: hit.Node.Id,
             libraryProjectId: hit.Node.ProjectId,
-            libraryItemId: hit.Node.ItemId);
+            libraryItemId: hit.Node.ItemId,
+            publication: hit.Publication);
     }
 
     public static bool TrySaveToMemory(

@@ -16,7 +16,11 @@ public sealed record PackedPromptContext(
     string FurtherReadingMarkdown = "",
     bool SessionSourcesTruncated = false,
     bool FurtherReadingTruncated = false,
-    IReadOnlyList<Folio.App.Search.WebSearchHit>? WebHits = null);
+    IReadOnlyList<Folio.App.Search.WebSearchHit>? WebHits = null)
+{
+    /// <summary>What each place with books gave, for the status after the round. Empty when no books were asked for.</summary>
+    public string BookNote { get; init; } = string.Empty;
+}
 
 /// <summary>
 /// Packs optional guidance + session sources + library + memory + further reading + web-search digests

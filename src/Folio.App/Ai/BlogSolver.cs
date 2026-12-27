@@ -6,7 +6,7 @@ using Folio.App.Search;
 namespace Folio.App.Ai;
 
 /// <summary>A text that may solve a remark. The model reads <paramref name="Text"/>; the source holds the whole document.</summary>
-public sealed record BlogSupport(string Id, string Title, string Text, string Where, SessionSource? Source)
+public sealed record BlogSupport(string Id, string Title, string Text, string Where, SessionSource? Source, string Rights = "")
 {
     public string? Url => Source?.Url;
 }
@@ -19,8 +19,12 @@ public sealed record BlogHelp(string Answer, IReadOnlyList<BlogSolution> Solutio
 /// <summary>Looks for material about one remark: first in the library, then on the web. It asks no model.</summary>
 public sealed class BlogSupportFinder(
     RoundContextBuilder.WebSearchRunner search,
-    Func<string, CancellationToken, Task<string?>> readPage)
+    Func<string, CancellationToken, Task<string?>> readPage,
+    IReadOnlyList<IBookSource>? books = null)
 {
+    private const int BookTextLength = 6_000;
+    private const int AllBooksLength = 24_000;
+    private const string OwnPost = "your own published post";
     private const int TextLength = 2_500;
     private const int PagesToRead = 4;
     private const int ShortestPage = 400;
@@ -31,14 +35,15 @@ public sealed class BlogSupportFinder(
         {
             DocumentIngestResult page = await UrlIngestService.IngestAsync(url, cancellationToken: cancellation);
             return page.Success ? page.Markdown : null;
-        });
+        },
+        BookSources.Create());
 
     /// <summary>Passages from the library. Texts that a model wrote stay out: they are what the remark is about.</summary>
     public static IReadOnlyList<BlogSupport> FromLibrary(LibraryStore store, string subject, IReadOnlyCollection<string> skipItemIds)
     {
         var modelOnly = store.ListProjects().SelectMany(p => p.Items)
             .Where(i => i.CreatedBy is LibraryCreatedBy.Research or LibraryCreatedBy.RedTeam or LibraryCreatedBy.Summarize or LibraryCreatedBy.Discuss &&
-                        i.Kind != LibraryItemKind.Source)
+                        i.Kind != LibraryItemKind.Source && i.Publication is null)
             .Select(i => i.Id);
         GeometricMemoryQueryResult found = GeometricMemoryStore.ForLibrary(store).Query(
             store,
@@ -69,7 +74,7 @@ public sealed class BlogSupportFinder(
                 continue;
             }
 
-            if (ResearchSourceFinder.IsResearchNotes(whole) || whole.TrimStart().StartsWith("# Blog draft:", StringComparison.Ordinal))
+            if (item.Publication is null && (ResearchSourceFinder.IsResearchNotes(whole) || whole.TrimStart().StartsWith("# Blog draft:", StringComparison.Ordinal)))
             {
                 continue;
             }
@@ -78,7 +83,7 @@ public sealed class BlogSupportFinder(
                 $"L{texts.Count + 1}",
                 hit.Node.Title,
                 Relevant(whole, subject),
-                "your library, " + hit.Node.ProjectName,
+                item.Publication is null ? "your library, " + hit.Node.ProjectName : OwnPost,
                 LibraryMentionFinder.ToSource(hit.Node.ProjectId, item, whole)));
         }
 
@@ -91,6 +96,11 @@ public sealed class BlogSupportFinder(
     {
         WebSearchResult result = await search(provider, queries, cancellation);
         List<WebSearchHit> hits = result.Hits.Take(8).ToList();
+        if (hits.Count == 0 && result.Warnings.Count > 0)
+        {
+            throw new InvalidOperationException(string.Join(" ", result.Warnings));
+        }
+
         string?[] pages = await Task.WhenAll(hits.Select((hit, i) => i < PagesToRead ? ReadAsync(hit.Url, cancellation) : Task.FromResult<string?>(null)));
         return hits.Select((hit, i) =>
         {
@@ -105,6 +115,34 @@ public sealed class BlogSupportFinder(
                     read ? pages[i]! : hit.Snippet, url: hit.Url, hint: hit.Url));
         }).Where(s => !string.IsNullOrWhiteSpace(s.Text)).ToList();
     }
+
+    /// <summary>Passages from books that Folio downloads and reads, with what each place gave.</summary>
+    public async Task<(IReadOnlyList<BlogSupport> Supports, IReadOnlyList<BookSourceResult> Places)> FromBooksAsync(
+        BookSearch search, Action<string> onStatus, CancellationToken cancellation)
+    {
+        IReadOnlyList<BookSourceResult> places = await BookSources.FindAsync(
+            books ?? [], search, (body, words) => Relevant(body, words, BookTextLength), onStatus, cancellation);
+        List<BookPassages> found = places.SelectMany(p => p.Books).ToList();
+        int room = Math.Min(BookTextLength, AllBooksLength / Math.Max(1, found.Count));
+        List<BlogSupport> supports = found.Select((book, i) => new BlogSupport(
+            $"G{i + 1}",
+            book.Title,
+            Relevant(book.Passages, search.Words, room),
+            "book, " + book.Edition,
+            new SessionSource(book.Title, SessionSourceKind.Url, book.Markdown, url: book.Text.Book.Url, hint: book.Edition),
+            book.Source.RightsNote)).ToList();
+        return (supports, places);
+    }
+
+    /// <summary>A search can find the author's own post. It must not look like somebody else's proof.</summary>
+    public static IReadOnlyList<BlogSupport> MarkOwnPosts(LibraryStore store, IReadOnlyList<BlogSupport> pages) =>
+        pages.Select(page => PublishedPosts.AtAddress(store, page.Url) is { } publication
+            ? page with
+            {
+                Where = OwnPost,
+                Source = new SessionSource(page.Title, SessionSourceKind.Url, page.Source!.Markdown, page.Url, page.Url, publication: publication),
+            }
+            : page).ToList();
 
     private async Task<string?> ReadAsync(string url, CancellationToken cancellation)
     {
@@ -122,16 +160,16 @@ public sealed class BlogSupportFinder(
     }
 
     /// <summary>The paragraphs that share the most words with the subject, in their own order.</summary>
-    internal static string Relevant(string text, string subject)
+    internal static string Relevant(string text, string subject, int room = TextLength)
     {
-        if (text.Length <= TextLength)
+        if (text.Length <= room)
         {
             return text.Trim();
         }
 
         HashSet<string> words = Words(subject);
         var parts = Regex.Split(text.Replace("\r\n", "\n"), @"\n\s*\n")
-            .Select((part, place) => (Text: part.Length > TextLength ? part[..TextLength] : part, place))
+            .Select((part, place) => (Text: part.Length > room ? part[..room] : part, place))
             .Where(p => !string.IsNullOrWhiteSpace(p.Text))
             .OrderByDescending(p => Words(p.Text).Count(words.Contains))
             .ThenBy(p => p.place);
@@ -139,7 +177,7 @@ public sealed class BlogSupportFinder(
         int length = 0;
         foreach (var part in parts)
         {
-            if (length + part.Text.Length > TextLength && chosen.Count > 0)
+            if (length + part.Text.Length > room && chosen.Count > 0)
             {
                 break;
             }

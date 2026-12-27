@@ -45,23 +45,54 @@ Sources from a private library project stay there. The research remembers which 
    Library documents that your text or a question names appear under **Sources** by themselves, also from another project. Remove what you do not want to use. **Use my library and memory** switches this off for new documents.
 3. Edit the article on the left. Under **Discuss** you ask about the article or a selected passage. A proposed change enters your text only when you press **Accept**. **5 other versions** gives other wordings of that one change; **Use this** puts one in the article.
    Select a passage and right-click it to discuss only that part, or to have it rewritten in five versions. Ctrl+Z undoes a change.
+   If a passage occurs more than once, Folio asks above the article: **Change all**, or **One by one** with yes or no for each place. If the passage has changed since, Folio selects the closest one. Use that place, select another piece, or ask for a new proposal.
 4. Under **Checks**, run the checks you want, and run them again after editing:
-   - **Facts**: against the attached sources.
-   - **Style**: against your voice profile and your own texts.
-   - **Moral**: against MORAL.md.
-   - **How I think**: against your own notes, articles, and discussions. Private projects are left out.
+   - **Facts**: against the attached sources and your published posts. A post of your own does not prove a fact, and the remark says so.
+   - **Style**: against your voice profile, your own texts, and your published posts.
+   - **Moral**: against MORAL.md, with your published posts as context.
+   - **How I think**: against your published posts, notes, articles, and discussions. Private projects are left out.
 
-   Under a remark, **Find a source or solution** looks in your library, and on the web when Web search is on, and proposes ways to solve it. Folio checks that the quoted words are really in the source. Accept a solution, and its source goes to **Sources** too. Other remarks have **Help me solve this**.
+   Under a remark, **Find a source or solution** looks in your library and, when Web search is on, on the web and in books, and proposes ways to solve it. Folio checks that the quoted words are really in the source. Accept a solution, and its source goes to **Sources** too. Other remarks have **Help me solve this**.
 
    Each remark shows the passage and the text it rests on. If there is nothing to compare with, the check says so. "No remarks" is not proof: a model can miss things.
-5. **Save article draft** puts only the article in the library project **Article drafts** and opens it as a tab. Save in that tab writes to the same article.
-6. When it is out, choose **Library → Mark current article as published…**. Fill in where, the web address, and the date. The article moves to **Published articles**.
+5. **Open points** holds everything that the article still needs: remarks from the checks, questions that the draft asks you, and your own points. Choose **Add a point**, or right-click a selected passage and choose **Add an open point…**.
+   You handle them one at a time; the tab shows how many are left, and the article shows the passage.
+   - **Find a source or solution** searches as under Checks. If nothing fits, search with other words, or give your own answer.
+   - **Work my answer into the text** proposes where your answer goes. **Only save my answer** keeps it for the next new version.
+   - **I solved this**, **Set aside**, and **Remove the passage** end a point too. **Open again** brings it back.
 
-Folio does not post anything to a website. It records where the article went. **Back to draft**, in the menu of a library item, undoes it.
+   The points are saved with the article in your library. They are not saved when the article uses material for models on this computer only; **Save session…** then keeps them in the notes.
+
+   For books, see **Search in books** below.
+6. **Rewrite the article…** makes a complete new version of your current text. The writer gets your edits, the open points, your answers and solutions with their sources, what you accepted, rejected, and set aside, the discussion, and your sources. Under **New version** you see what goes along, and you can answer the questions that the draft still asks. The result stands beside your text with the changes marked. Folio also names the points that are still open, and quotes and numbers that it cannot find in your material. **Use this version** puts it in the article; Ctrl+Z brings your text back.
+7. **Save article draft** puts only the article in the library project **Article drafts** and opens it as a tab. Save in that tab writes to the same article.
+8. When it is out, choose **Library → Mark current article as published…**. Fill in where, the web address, and the date. The article moves to **Published articles**.
+
+Folio does not post anything to a website. It records where the article went. Did you publish posts before? **Library → Import published posts from my website…** adds them. **Back to draft**, in the menu of a library item, undoes it.
 
 ## Change one passage
 
 Select text, right-click, and choose **Edit selection with AI…**. You get a draft beside the original. Nothing changes until you accept it, and Ctrl+Z undoes it.
+
+## Search in books
+
+1. Turn on **Web search** in the window and choose **Books** as the provider. In **Search and add links** you find it next to the search box.
+2. Type a title, or an author with a word from the title, one search on each line. The name of an author alone often finds nothing.
+3. Start the round, or press **Search**. The status line says where Folio looks and what it downloads. The first time takes longer, because Folio downloads the catalogues.
+
+| Place | What it has |
+|---|---|
+| Project Gutenberg | Older books in many languages. Free of copyright in the USA |
+| DBNL | About 3,500 Dutch books and magazines, mostly from before 1886. Free of copyright in the Netherlands, according to DBNL |
+| Wikisource | Original texts in your language and in English, collected by volunteers |
+| OAPEN | Scholarly books that are free to read. The licence differs per book |
+
+- Folio uses only your search words. Without them it uses the title, or the brief of a blog post. Wikisource receives those words. The other places are searched in a catalogue on your computer, and see only which book Folio reads.
+- DBNL does not allow programs on its website. Folio reads a copy of its public domain collection from 2024 on huggingface.co, made by a private person. The link goes to the page at DBNL.
+- OAPEN is slow and asks programs to wait. A new book can take a minute or longer; after that, its text is on your computer.
+- The models get passages that fit, not the whole book. Check a quote in the book, and check the law of your own country before you quote a long piece.
+- Folio names each place that found nothing or did not work. Use other words, choose another provider, or search again later.
+- The help with a remark in Blog post also looks in books when Web search is on, whatever provider you choose.
 
 ## Where your text goes
 

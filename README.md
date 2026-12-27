@@ -106,7 +106,7 @@ dotnet run --project src/Folio.App -c Release
 - **[.NET 9 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/9.0)** (for framework-dependent builds)
 - Optional: [Pandoc](https://pandoc.org/) for richer DOCX/export paths
 - Optional: Anthropic, OpenAI, Gemini, Hugging Face, Guidance AI (company), another OpenAI-compatible server, or local Ollama for AI features (Model A, Model B, and optional Model C)
-- Optional: Tavily and/or Brave Search keys (web search also works without keys through DuckDuckGo, Wikipedia, and scholarly article indexes such as DOAJ)
+- Optional: Tavily and/or Brave Search keys (web search also works without keys through DuckDuckGo, Wikipedia, and scholarly article indexes such as DOAJ), and a free OpenAlex key for more article searches a day
 - Optional: [OCRmyPDF](https://ocrmypdf.readthedocs.io/), Tesseract, and Ghostscript for scanned PDFs — see **Help → Setup check** in Folio
 
 </details>
@@ -132,7 +132,7 @@ dotnet publish src/Folio.App/Folio.App.csproj -c Release -r win-x64 --self-conta
 ISCC installer/Folio.iss
 ```
 
-The setup file is written to `dist/Folio-Setup-1.3.1.exe`.
+The setup file is written to `dist/Folio-Setup-1.4.0.exe`.
 
 </details>
 
@@ -192,7 +192,8 @@ Click a line with a ▸ to open it.
 | **Summarize** | Pick the Summarize and Fact-check slots (A then B by default). Map-reduce summarization for long inputs; the Fact-check slot verifies the summary. A summary saved to the library records which library document it came from. `MORAL.md` is attached |
 | **Discuss** | Chat with Model A, Model B, optional Model C, or both A and B about the current tab, another open tab, research notes, an ingested document, or a library item. Quote a passage, keep editing, insert a reply, and save discussion notes. Opening Discuss starts nothing |
 | **Check science** | Select a sentence, then right-click (or Edit menu, Ctrl+Shift+K). Folio checks numbers, units, named constants, and known formulas on your computer. No model, no web search, no tokens. You see what agrees, what disagrees, and what was not checked. Copy the report, open it as a notes tab, or insert it below the paragraph after a confirmation; Ctrl+Z undoes that. The same button sits in the Research results, in Discuss, and in a blog draft. In Research and Blog post, **Add → Check science…** shows the report first, and **Add as session source** lets the models read it instead of redoing the arithmetic. **Research the unchecked claims…** opens Research selection with the remaining claims filled in; it waits for your click |
-| **Web search** | On by default in Research, Red-team, the innovation modes, Discuss, Blog post, and Edit selection. Tavily and Brave when keyed; if a provider fails, returns nothing, or has no key, Folio falls back to the other key, then keyless DuckDuckGo and Wikipedia. **Both** also searches scholarly articles in DOAJ, OpenAlex, Crossref, PubMed, Europe PMC, and arXiv. Choose **Articles** to search those indexes only. Models may cite only URLs that were provided |
+| **Web search** | On by default in Research, Red-team, the innovation modes, Discuss, Blog post, and Edit selection. Tavily and Brave when keyed; if a provider fails, returns nothing, or has no key, Folio falls back to the other key, then keyless DuckDuckGo, Wikipedia (English and Dutch), and Wikiquote. **Both** also searches scholarly articles in DOAJ, OpenAlex, Crossref, PubMed, Europe PMC, and arXiv, and Wikiquote when you look for a quote. Choose **Articles** to search those indexes only, or **Books** to read books. Models may cite only URLs that were provided |
+| **Books** | Choose **Books** as the search provider, or use **Find a source or solution** in Blog post. Folio reads the books that fit and gives the passages with title, author, translator, edition, and link. **Project Gutenberg**: older books in many languages. **DBNL**: about 3,500 Dutch books and magazines, mostly from before 1886, in old or new spelling. **Wikisource**: original texts in your language and in English. **OAPEN**: scholarly books that are free to read. All but Wikisource are searched in a catalogue on your computer, so only the names of the books that Folio reads go out. Rights differ, and Folio shows them with each book |
 | **Folio skills** | Subject method chosen or generated before a research round. Facts, open discussion, and a red-team angle. Skills cannot override `MORAL.md` |
 
 </details>
@@ -217,8 +218,8 @@ Click a line with a ▸ to open it.
 | Feature | What it does |
 |---|---|
 | **Quick note** | Jot a short thought without opening a document. Folio stores it in the **Article ideas** library project. Later, **Use as article idea** or **Blog post → Saved note…** fills the unpublished blog brief. Saving a note starts no model |
-| **Blog post** | Human-started unpublished draft in the author's voice: readable for a philosopher, a physicist, and a reader with no prior knowledge. Named people are introduced. Sources stay linked. Opened on research notes, it already has the document, sources, and links that the research used; you can remove them or add more. If a personal example is missing, the draft asks the author. One model is enough; a second one is optional. You then edit the article, discuss it, and accept or reject each proposed change. Four separate checks run as often as you want: facts, style, `MORAL.md`, and how you think. Nothing is published |
-| **Articles** | Research, a discussion, or any other document can be the input for an article: **Write article…** in Research, Discuss, and the Library, or **Choose documents…** in Blog post. Drafts live in **Article drafts**. **Mark as published** records where and when, and moves the article to **Published articles**. Folio does not post it |
+| **Blog post** | Human-started unpublished draft in the author's voice: readable for a philosopher, a physicist, and a reader with no prior knowledge. Named people are introduced. Sources stay linked. Opened on research notes, it already has the document, sources, and links that the research used; you can remove them or add more. If a personal example is missing, the draft asks the author. One model is enough; a second one is optional. You then edit the article, discuss it, and accept or reject each proposed change, or let the writer make a complete new version that you compare first. Four separate checks run as often as you want: facts, style, `MORAL.md`, and how you think. Nothing is published |
+| **Articles** | Research, a discussion, or any other document can be the input for an article: **Write article…** in Research, Discuss, and the Library, or **Choose documents…** in Blog post. Drafts live in **Article drafts**. **Mark as published** records where and when, and moves the article to **Published articles**. **Library → Import published posts from my website…** adds the posts of your own site. Folio does not post it |
 | **Style and voice** | Edit and save a voice profile per language, add your own texts as examples, and let a model suggest a profile from them. Record your own blogs passage by passage under **Settings → My voice**, with a check on the sound, and choose the best recording per language. Choose the microphone there, see the live level, adjust it, and make a test recording that is not kept. **Read aloud** speaks a text or selection in that voice through a [Chatterbox TTS Server](https://github.com/devnen/Chatterbox-TTS-Server) on the same computer, or with a Windows voice without one. Recordings are never sent to another computer, and the audio is marked as AI-made |
 
 </details>
@@ -301,22 +302,31 @@ Each skill is Markdown with **When to use**, **Evidence standard**, **Method**, 
 
 **Your library comes along.** When your research, your brief, or a question names a document in your library, Blog post adds it to **Sources**, also from another project. You see it in the list before you press Start, and a document that you remove stays away. Related passages come from memory. Clear **Use my library and memory** to switch both off for later questions. Private projects are left out.
 
+**Your published posts count.** **Library → Import published posts from my website…** reads the sitemap and the feed of your site, shows the posts it found, and adds the ones you choose to **Published articles**, with their address, date, and language. Import again later to add only the new ones; what is in your library stays as it is. Research, Discuss, Red-team, Blog post, and memory search then find them like any other source, also when a post names no sources itself. The models are told that these are your own words, that they can link to them, and that they are not independent proof of a fact. A post and its translation take one place. Uncheck memory in a session to leave them out.
+
 **After the draft** the article is on the left and yours to edit. On the right:
 
 - **Discuss**: ask about the article or a selected passage. A model can propose changes. Each one shows the old and the new text, and your article changes only when you press **Accept**. Not quite right? **5 other versions** rewrites only that change, and **Use this** puts the version you choose in the article. Ctrl+Z undoes it.
+- **A passage that occurs more than once**: Folio says how many times and asks above the article. **Change all** changes every one, and one Ctrl+Z undoes that. **One by one** selects each place and asks yes or no. If a passage has changed since the proposal, Folio selects the closest one; use it, select another piece, or ask for a new proposal.
 - **Right-click a selected passage** in the article to discuss only that part, or to get five versions of it to choose from.
 - **Checks**: each check reads the article as it is now, and you can run it again after every edit.
 
 | Check | Compares your article with |
 |---|---|
-| Facts | The attached sources and the document you started from |
-| Style | Your voice profile and your own texts |
-| Moral | `MORAL.md` |
-| How I think | Your notes, articles, and discussions in memory and the library. Private projects and texts that a model made are left out |
+| Facts | The attached sources, the document you started from, and your published posts, which do not prove a fact |
+| Style | Your voice profile, your own texts, and your published posts |
+| Moral | `MORAL.md`, with your published posts as context |
+| How I think | Your published posts, notes, articles, and discussions in memory and the library. Private projects and texts that a model made are left out |
 
 Each remark names the passage in your article and quotes the text it rests on. Folio looks both quotes up and says so when one does not exist. A check that has nothing to compare with says that, and asks no model. The writer does the checks, or the second model if you chose one.
 
-**A remark comes with help.** **Find a source or solution** under a remark about facts looks in your library, and on the web when Web search is on. The search words go to the search services. The writer then proposes up to three solutions, with the source and the quote it rests on, and Folio checks that the quote is really there. A solution that you accept also adds its source to **Sources**. Other remarks have **Help me solve this**.
+**A remark comes with help.** **Find a source or solution** under a remark about facts looks in your library and, when Web search is on, on the web and in books from Project Gutenberg, DBNL, Wikisource, and OAPEN. The search words go to the web search services and to Wikisource, without e-mail addresses and phone numbers. For the other books, Folio downloads the catalogues (6, 3, and up to 20 MB), searches them on this computer, and downloads the books that fit. DBNL does not allow programs on its website, so Folio reads [a copy of its public domain collection from 2024](https://huggingface.co/datasets/jvdgoltz/dbnl.org-dutch-public-domain), made by a private person. OAPEN is slow: a new book can take a minute or longer. The writer then proposes up to three solutions, with the source and the quote it rests on, and Folio checks that the quote is really there. A solution that you accept also adds its source to **Sources**. Other remarks have **Help me solve this**.
+
+**Open points** brings together what the article still needs: remarks from the checks, questions that the draft asks you, and points that you add, also about a selected passage. You handle them one at a time, with the passage selected in the article, and see how many are left. Solve a point with a source, work your own answer into the text, save the answer for the next version, remove the passage, or set the point aside. If a search finds nothing, try other words. You can open every point again, and a point opens by itself when you undo its change. The points are saved with the article in your library, except when it uses material for models on this computer only.
+
+**Rewrite the article…** makes a complete new version of the text as it is now, with your own edits in it. The writer also gets the open points, your answers and solutions with their sources, what you set aside, the changes you accepted and rejected, the discussion, your sources, library, and memory, your voice profile, and `MORAL.md`. The **New version** tab first shows what goes along, and offers to run checks that are missing or out of date; you can also go on without them. Type your answers to the questions that the draft asks: they go into the text, and the question disappears. What only you can answer stays a question.
+
+The new version stands beside your text with the changes marked. Folio names the points that are still open, quotes and numbers that it cannot find in your material, and links that disappeared. Your text changes only when you press **Use this version**, and Ctrl+Z brings it back. **Keep my text** changes nothing.
 
 </details>
 
@@ -522,7 +532,7 @@ Do **not** dump every Markdown file into an agent prompt. Prefer `agent.json`, t
 
 The library root also keeps a common memory and a shared compass:
 
-- `research-origins/` — which sources each research session used, so Blog post can attach them
+- `research-origins/` — which sources each research session used, so Blog post can attach them. An article also keeps its open points here
 - `memory/memory.json` and `memory/brief.md` — geometric memory across projects, including passage ranges used for retrieval
 - `memory/dream.json` — suggestions you never want to see again, as ids only. It exists once you use that button
 - `guidance/FOLIO.md` — global instruction
@@ -549,7 +559,7 @@ Legacy **MDReader** AppData is copied into Folio on first launch (the old folder
 - **Answers** — temperature per activity. The preview shows what the chosen model will actually receive
 - **Max input characters** — budget for Research / Red-team / Combine AI (and Summarize chunking). Local slots may use a smaller budget so the model receives the whole text
 - **Library root** — default `%AppData%\Folio\Library`, or a custom folder
-- **Web search** — on by default. Tavily / Brave when keyed; falls back to the other key, then keyless DuckDuckGo and Wikipedia when a provider fails or has no key. **Both** also searches scholarly articles (DOAJ, OpenAlex, Crossref, PubMed, Europe PMC, arXiv). Choose **Articles** in the provider list to search those indexes only. Used by Research, Red-team, the innovation modes, Discuss, Blog post, Edit selection, and Search links. Untick it per session if you do not want it
+- **Web search** — on by default. Tavily / Brave when keyed; falls back to the other key, then keyless DuckDuckGo, Wikipedia, and Wikiquote when a provider fails or has no key. **Both** also searches scholarly articles (DOAJ, OpenAlex, Crossref, PubMed, Europe PMC, arXiv). Choose **Articles** in the provider list to search those indexes only, or **Books** to read books; **Both** does not search books, because reading them takes longer. OpenAlex takes an optional free key (Settings, or `OPENALEX_API_KEY`). Used by Research, Red-team, the innovation modes, Discuss, Blog post, Edit selection, and Search links. Untick it per session if you do not want it
 - **OCR** — optional keys in `settings.json`: `OcrLanguages` (default `nld+eng`), `OcrEngine` (`auto`, `ocrmypdf`, `marker`, `ollama`), `OllamaUrl`, `OllamaVisionModel` (default `qwen2.5vl:7b`), `OcrmypdfPath`, `MarkerPath`, `OcrTessdataPath`. Folio profiles each scanned PDF and picks the engine and settings itself. See **Help → Setup check** in Folio
 
 Keys can be stored via Windows DPAPI in Settings, or supplied as environment variables (`TAVILY_API_KEY`, `BRAVE_API_KEY`, and your provider keys as configured in-app).

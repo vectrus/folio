@@ -97,7 +97,8 @@ public sealed record GeometricMemoryHit(
     string? RelatedTo = null,
     IReadOnlyList<GeometricMemoryNode>? AlsoStoredAs = null,
     IReadOnlyList<string>? TimeNotes = null,
-    DerivedSourceStatus? Sources = null);
+    DerivedSourceStatus? Sources = null,
+    ArticlePublication? Publication = null);
 
 public sealed record GeometricMemoryQueryResult(
     IReadOnlyList<GeometricMemoryHit> Hits,

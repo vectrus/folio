@@ -289,6 +289,8 @@ public partial class BlogWindow : Window
                 _editsDocument ? _documentFile : null);
             _savedArticle = article;
             KeepArticleSources(articles.Library, _article);
+            _pointsItemId = _article.ItemId;
+            KeepPoints();
             RecoveryStore.Forget(_articleRecoveryId);
             OpenLibraryItem?.Invoke(article, title, _article);
             StatusText.Text = articles.Library.GetProject(_article.ProjectId)?.Role == ArticleStore.PublishedRole
@@ -392,27 +394,8 @@ public partial class BlogWindow : Window
 
     private void InitWebProviderCombo()
     {
-        var settings = AppSettings.Load();
-        WebProviderCombo.Items.Clear();
-        if (settings.HasTavilyKey())
-        {
-            WebProviderCombo.Items.Add(WebSearchProviderKind.Tavily);
-        }
-
-        if (settings.HasBraveKey())
-        {
-            WebProviderCombo.Items.Add(WebSearchProviderKind.Brave);
-        }
-
-        // Articles = keyless scholarly indexes (DOAJ, OpenAlex, Crossref, PubMed, Europe PMC, arXiv).
-        WebProviderCombo.Items.Add(WebSearchProviderKind.Articles);
-        // Both = keyed providers first, then DuckDuckGo/Wikipedia, plus scholarly articles; always available.
-        WebProviderCombo.Items.Add(WebSearchProviderKind.Both);
-
-        if (WebProviderCombo.Items.Count > 0)
-        {
-            WebProviderCombo.SelectedIndex = WebProviderCombo.Items.Count - 1;
-        }
+        SessionWindowSupport.FillSearchProviders(WebProviderCombo, AppSettings.Load());
+        WebProviderCombo.ToolTip += " This is for the draft. The help with a remark or point always looks in books too.";
     }
 
     private void LanguageCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -1013,7 +996,8 @@ public partial class BlogWindow : Window
             StatusText.Text = "The draft is in the editor. Edit it, discuss it, and run the checks when you want. Nothing is published." +
                               (session.OmittedUrls.Count == 0
                                   ? string.Empty
-                                  : $" Folio left out {session.OmittedUrls.Count} web address(es) that no source contains.");
+                                  : $" Folio left out {session.OmittedUrls.Count} web address(es) that no source contains.") +
+                              (_bookNote.Length == 0 ? string.Empty : " " + _bookNote);
         });
     }
 
@@ -1043,6 +1027,9 @@ public partial class BlogWindow : Window
             StatusText.Text = "Your text is in the editor. Edit it, discuss it, and run the checks when you want.";
         });
     }
+
+    /// <summary>What the books gave for the latest draft.</summary>
+    private string _bookNote = string.Empty;
 
     private async Task<BlogPostService> CreateSessionAsync(
         AppSettings settings, ModelPair pair, bool webSearch, CancellationToken cancellation)
@@ -1083,6 +1070,7 @@ public partial class BlogWindow : Window
 
         RefreshSourceUi();
         StatusText.Text = (fromLibrary + " " + packed.StatusSummary).Trim();
+        _bookNote = packed.BookNote;
         return new BlogPostService(
             settings,
             _documentTitle,
@@ -1112,11 +1100,10 @@ public partial class BlogWindow : Window
         _editsDocument = editsDocument;
         TranscriptPanel.Children.Clear();
         BuildCheckCards();
-        // Through the selection, so Ctrl+Z also undoes a replaced article.
-        DraftBox.SelectAll();
-        DraftBox.SelectedText = text;
-        DraftBox.Select(0, 0);
-        DraftBox.ScrollToHome();
+        ResetPoints(editsDocument);
+        ResetNewVersion();
+        ReplaceArticle(text);
+        RefreshPoints();
         if (SetupPanel.Visibility == Visibility.Visible)
         {
             // The article and the discussion need the room. The button at the top left shows the panel again.
@@ -1176,14 +1163,15 @@ public partial class BlogWindow : Window
         }
     }
 
-    internal async Task AskAsync(bool askA, bool askB)
+    /// <param name="question">A question from a button. The text that the person is typing then stays where it is.</param>
+    internal async Task AskAsync(bool askA, bool askB, string? question = null)
     {
         if (_busy || _session is null)
         {
             return;
         }
 
-        string message = (UserInput.Text ?? string.Empty).Trim();
+        string message = (question ?? UserInput.Text ?? string.Empty).Trim();
         if (ResearchModeInfo.IsFollowUpEmpty(message))
         {
             StatusText.Text = ResearchModeInfo.EmptyFollowUpRefusal;
@@ -1191,6 +1179,7 @@ public partial class BlogWindow : Window
         }
 
         string selection = DraftBox.SelectedText;
+        int selectionStart = DraftBox.SelectionStart;
         BlogPostService session = _session;
         await RunBusyAsync(async cancellation =>
         {
@@ -1219,19 +1208,22 @@ public partial class BlogWindow : Window
                 ? message
                 : $"{message}\n\n(About: \"{Shorten(selection, 200)}\")");
             AppendTurn(session.Turns[^1]);
-            UserInput.Clear();
+            if (question is null)
+            {
+                UserInput.Clear();
+            }
 
             int changes = 0;
             if (askA)
             {
                 StatusText.Text = $"{session.ModelALabel} is answering…";
-                changes += ShowReply(await session.DiscussAsync(RedTeamSpeaker.ModelA, message, selection, cancellation));
+                changes += ShowReply(await session.DiscussAsync(RedTeamSpeaker.ModelA, message, selection, cancellation), selection, selectionStart);
             }
 
             if (askB && session.HasSecondModel)
             {
                 StatusText.Text = $"{session.ModelBLabel} is answering…";
-                changes += ShowReply(await session.DiscussAsync(RedTeamSpeaker.ModelB, message, selection, cancellation));
+                changes += ShowReply(await session.DiscussAsync(RedTeamSpeaker.ModelB, message, selection, cancellation), selection, selectionStart);
             }
 
             StatusText.Text = changes == 0
@@ -1330,6 +1322,12 @@ public partial class BlogWindow : Window
         if (e.Key == System.Windows.Input.Key.Escape)
         {
             e.Handled = true;
+            if (PassageBar.Visibility == Visibility.Visible)
+            {
+                CloseQuestion();
+                return;
+            }
+
             TryCloseWindow();
         }
     }
@@ -1421,6 +1419,9 @@ public partial class BlogWindow : Window
         UserInput.IsEnabled = !busy && _session is not null;
         CheckAllButton.IsEnabled = !busy && working && modelsReady;
         RefreshCheckCards();
+        NewVersionButton.IsEnabled = !busy && working;
+        RefreshVersionPlan();
+        RefreshPoints();
         StopButton.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
         RoundProgress.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
         RefreshPasteUi();

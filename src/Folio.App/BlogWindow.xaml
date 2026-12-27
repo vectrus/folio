@@ -16,6 +16,28 @@
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="/Folio;component/Theme/FolioFluent.xaml" />
             </ResourceDictionary.MergedDictionaries>
+            <!-- The theme gives a tab a fixed width, and three of those wrap to a second row. -->
+            <Style x:Key="WorkTab" TargetType="TabItem">
+                <Setter Property="Foreground" Value="{StaticResource InkBrush}" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="TabItem">
+                            <Border x:Name="Tab" Background="Transparent" BorderBrush="Transparent" BorderThickness="0,0,0,2" Padding="12,8" Margin="0,0,4,0">
+                                <ContentPresenter ContentSource="Header" RecognizesAccessKey="True" />
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Tab" Property="Background" Value="{StaticResource NavHoverBrush}" />
+                                </Trigger>
+                                <Trigger Property="IsSelected" Value="True">
+                                    <Setter TargetName="Tab" Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+                                    <Setter TargetName="Tab" Property="TextElement.FontWeight" Value="SemiBold" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
         </ResourceDictionary>
     </Window.Resources>
     <DockPanel>
@@ -205,8 +227,18 @@
                             <Button x:Name="CheckDraftScienceButton" DockPanel.Dock="Right" Content="Check science" Click="CheckDraftScience_Click"
                                     Style="{StaticResource FolioSmallButton}"
                                     ToolTip="Checks numbers, units, and formulas in the selection, or in the whole article. On this computer, without a model." />
+                            <Button x:Name="NewVersionButton" DockPanel.Dock="Right" Content="Rewrite the article…" Click="NewVersion_Click"
+                                    Style="{StaticResource FolioSmallButton}" Margin="0,0,8,0"
+                                    ToolTip="The writer makes a complete new version from this text, the checks, your decisions, and your answers. You compare it first; your text stays until you use the new one." />
                             <TextBlock Text="Article" Style="{StaticResource FolioHeading}" />
                         </DockPanel>
+                        <Border x:Name="PassageBar" DockPanel.Dock="Top" Visibility="Collapsed" Margin="0,0,0,8" Padding="12,8" CornerRadius="4"
+                                Background="{StaticResource AccentSoftBrush}" BorderBrush="{StaticResource AccentBrush}" BorderThickness="1">
+                            <StackPanel>
+                                <TextBlock x:Name="PassageBarText" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+                                <WrapPanel x:Name="PassageBarButtons" Margin="0,8,0,0" />
+                            </StackPanel>
+                        </Border>
                         <TextBox x:Name="DraftBox" AcceptsReturn="True" AcceptsTab="True" TextWrapping="Wrap" SpellCheck.IsEnabled="False"
                                  VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top" IsUndoEnabled="True"
                                  IsInactiveSelectionHighlightEnabled="True" AutomationProperties.Name="Article text"
@@ -215,6 +247,7 @@
                                 <ContextMenu Opened="DraftMenu_Opened">
                                     <MenuItem x:Name="DiscussPassageItem" Header="Discuss this passage" Click="DiscussPassage_Click" ToolTipService.ShowOnDisabled="True" />
                                     <MenuItem x:Name="RewritePassageItem" Header="Rewrite this passage (5 versions)" Click="RewritePassage_Click" ToolTipService.ShowOnDisabled="True" />
+                                    <MenuItem Header="Add an open point…" Click="AddPoint_Click" />
                                     <MenuItem x:Name="CheckPassageItem" Header="Check science…" Click="CheckDraftScience_Click" />
                                     <Separator />
                                     <MenuItem Command="Undo" />
@@ -229,7 +262,7 @@
                 </Border>
                 <GridSplitter Grid.Column="1" Width="8" HorizontalAlignment="Stretch" Background="Transparent" />
                 <TabControl x:Name="WorkTabs" Grid.Column="2">
-                    <TabItem Header="Discuss">
+                    <TabItem Header="Discuss" Style="{StaticResource WorkTab}">
                         <DockPanel x:Name="TranscriptHost" Margin="0,8,0,0">
                             <StackPanel DockPanel.Dock="Bottom">
                                 <TextBlock x:Name="SelectionNote" Style="{StaticResource FolioSecondaryText}" TextWrapping="Wrap" Margin="0,8,0,0" />
@@ -250,7 +283,7 @@
                             </ScrollViewer>
                         </DockPanel>
                     </TabItem>
-                    <TabItem x:Name="ChecksTab" Header="Checks">
+                    <TabItem x:Name="ChecksTab" Header="Checks" Style="{StaticResource WorkTab}">
                         <DockPanel Margin="0,8,0,0">
                             <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
                                 <Button x:Name="CheckAllButton" DockPanel.Dock="Right" Content="Run all four" Click="CheckAll_Click" VerticalAlignment="Top" Margin="8,0,0,0"
@@ -262,6 +295,43 @@
                                 <StackPanel x:Name="ChecksPanel" />
                             </ScrollViewer>
                         </DockPanel>
+                    </TabItem>
+                    <TabItem x:Name="PointsTab" Header="Open points" Style="{StaticResource WorkTab}">
+                        <DockPanel Margin="0,8,0,0">
+                            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                                <Button x:Name="AddPointButton" DockPanel.Dock="Right" Content="Add a point" Click="AddPoint_Click" Style="{StaticResource FolioSmallButton}"
+                                        ToolTip="Something that the article still needs. Select a passage first when it is about that passage." />
+                                <TextBlock x:Name="PointsCount" Style="{StaticResource FolioHeading}" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+                            </DockPanel>
+                            <ScrollViewer x:Name="PointsScroll" VerticalScrollBarVisibility="Auto">
+                                <StackPanel x:Name="PointsPanel">
+                                    <TextBlock x:Name="PointsNote" Visibility="Collapsed" Style="{StaticResource FolioSecondaryText}" TextWrapping="Wrap" Margin="0,0,0,8"
+                                               Text="These points are not kept with the article, because it uses material for models on this computer only. Save session… keeps them in the notes." />
+                                    <Border x:Name="AddPointPanel" Visibility="Collapsed" Style="{StaticResource FolioPanel}" Margin="0,0,0,12">
+                                        <StackPanel>
+                                            <TextBlock Text="What does the article still need?" TextWrapping="Wrap" FontWeight="SemiBold" />
+                                            <TextBox x:Name="NewPointBox" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="48" MaxHeight="140" Margin="0,8,0,0"
+                                                     VerticalScrollBarVisibility="Auto" AutomationProperties.Name="New point" />
+                                            <CheckBox x:Name="NewPointPassage" Margin="0,8,0,0" Visibility="Collapsed">
+                                                <TextBlock x:Name="NewPointPassageText" TextWrapping="Wrap" />
+                                            </CheckBox>
+                                            <WrapPanel Margin="0,8,0,0">
+                                                <Button Content="Add" Click="SaveNewPoint_Click" Style="{StaticResource FolioPrimaryButton}" Margin="0,0,8,0" />
+                                                <Button Content="Cancel" Click="CancelNewPoint_Click" Style="{StaticResource FolioSmallButton}" />
+                                            </WrapPanel>
+                                        </StackPanel>
+                                    </Border>
+                                    <StackPanel x:Name="PointsEnd" Margin="0,0,0,12" />
+                                    <StackPanel x:Name="PointCard" />
+                                    <StackPanel x:Name="PointList" />
+                                </StackPanel>
+                            </ScrollViewer>
+                        </DockPanel>
+                    </TabItem>
+                    <TabItem x:Name="NewVersionTab" Header="New version" Style="{StaticResource WorkTab}">
+                        <ScrollViewer x:Name="NewVersionScroll" VerticalScrollBarVisibility="Auto" Margin="0,8,0,0">
+                            <StackPanel x:Name="NewVersionPanel" />
+                        </ScrollViewer>
                     </TabItem>
                 </TabControl>
             </Grid>

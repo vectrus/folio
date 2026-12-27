@@ -1138,6 +1138,9 @@ public partial class MainWindow : Window
         Inform($"Saved \"{title}\" in the library under {ArticleStore.DraftProjectName}.");
     });
 
+    private void ImportPostsMenuItem_Click(object sender, RoutedEventArgs e) =>
+        new ImportPostsDialog(ArticleStore.FromSettings()) { Owner = this }.ShowDialog();
+
     private void PublishMenuItem_Click(object sender, RoutedEventArgs e) => WithArticle(view =>
     {
         if (SaveTabAsArticle(view) is not var (article, title))

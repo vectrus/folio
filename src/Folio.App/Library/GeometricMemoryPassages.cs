@@ -146,8 +146,13 @@ internal static class GeometricMemoryPassages
             .ToList();
     }
 
-    public static string OriginLabel(GeometricMemoryNode node)
+    public static string OriginLabel(GeometricMemoryNode node, ArticlePublication? publication = null)
     {
+        if (publication is not null)
+        {
+            return "the author's own published post, not independent proof";
+        }
+
         string created = string.IsNullOrWhiteSpace(node.CreatedBy) ? LibraryCreatedBy.User : node.CreatedBy.Trim();
         bool modelMade = node.Kind is LibraryItemKind.Research
             or LibraryItemKind.RedTeam
@@ -163,8 +168,9 @@ internal static class GeometricMemoryPassages
         return modelMade ? "model-made (" + node.Kind + ", " + created + ")" : "source (" + node.Kind + ", " + created + ")";
     }
 
-    public static bool IsOriginalSource(GeometricMemoryNode node) =>
-        OriginLabel(node).StartsWith("source", StringComparison.Ordinal);
+    /// <summary>A published post is the author's own word, so it never stands behind a source because of what it is.</summary>
+    public static bool IsOriginalSource(GeometricMemoryNode node, ArticlePublication? publication = null) =>
+        publication is not null || OriginLabel(node).StartsWith("source", StringComparison.Ordinal);
 
     private static double Distinctiveness(
         IReadOnlyDictionary<string, double> tf,

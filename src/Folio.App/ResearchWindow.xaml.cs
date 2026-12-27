@@ -230,27 +230,8 @@ public partial class ResearchWindow : Window
 
     private void InitWebProviderCombo()
     {
-        var settings = AppSettings.Load();
-        WebProviderCombo.Items.Clear();
-        if (settings.HasTavilyKey())
-        {
-            WebProviderCombo.Items.Add(WebSearchProviderKind.Tavily);
-        }
-
-        if (settings.HasBraveKey())
-        {
-            WebProviderCombo.Items.Add(WebSearchProviderKind.Brave);
-        }
-
-        // Articles = keyless scholarly indexes (DOAJ, OpenAlex, Crossref, PubMed, Europe PMC, arXiv).
-        WebProviderCombo.Items.Add(WebSearchProviderKind.Articles);
-        // Both = keyed providers first, then DuckDuckGo/Wikipedia, plus scholarly articles; always available.
-        WebProviderCombo.Items.Add(WebSearchProviderKind.Both);
-
-        if (WebProviderCombo.Items.Count > 0)
-        {
-            WebProviderCombo.SelectedIndex = WebProviderCombo.Items.Count - 1;
-        }
+        SessionWindowSupport.FillSearchProviders(WebProviderCombo, AppSettings.Load());
+        WebProviderCombo.SelectionChanged += (_, _) => UpdateContextStatus();
     }
 
     private void InitModelPairCombos()
@@ -1314,7 +1295,7 @@ public partial class ResearchWindow : Window
             StatusText.Text = "Model B verifying…";
             AppendTurn(await _session.RunVerificationPassAsync(_cts.Token));
 
-            StatusText.Text = $"{ResearchModeInfo.DisplayName(_mode)} round done. Edit Model A or Model B on the right, or ask a follow-up below.";
+            StatusText.Text = $"{ResearchModeInfo.DisplayName(_mode)} round done. Edit Model A or Model B on the right, or ask a follow-up below. {packed.BookNote}".TrimEnd();
             RefreshPasteUi();
             RefreshResultPanes();
             UserInput.IsEnabled = true;

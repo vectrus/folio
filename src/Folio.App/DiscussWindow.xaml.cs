@@ -158,27 +158,8 @@ public partial class DiscussWindow : Window
 
     private void InitWebProviderCombo()
     {
-        var settings = AppSettings.Load();
-        WebProviderCombo.Items.Clear();
-        if (settings.HasTavilyKey())
-        {
-            WebProviderCombo.Items.Add(WebSearchProviderKind.Tavily);
-        }
-
-        if (settings.HasBraveKey())
-        {
-            WebProviderCombo.Items.Add(WebSearchProviderKind.Brave);
-        }
-
-        // Articles = keyless scholarly indexes (DOAJ, OpenAlex, Crossref, PubMed, Europe PMC, arXiv).
-        WebProviderCombo.Items.Add(WebSearchProviderKind.Articles);
-        // Both = keyed providers first, then DuckDuckGo/Wikipedia, plus scholarly articles; always available.
-        WebProviderCombo.Items.Add(WebSearchProviderKind.Both);
-
-        if (WebProviderCombo.Items.Count > 0)
-        {
-            WebProviderCombo.SelectedIndex = WebProviderCombo.Items.Count - 1;
-        }
+        SessionWindowSupport.FillSearchProviders(WebProviderCombo, AppSettings.Load());
+        WebProviderCombo.SelectionChanged += (_, _) => UpdateContextStatus();
     }
 
     private void ReloadSources(bool selectLibraryPin)

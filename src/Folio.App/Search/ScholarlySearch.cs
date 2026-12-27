@@ -11,7 +11,8 @@ namespace Folio.App.Search;
 /// </summary>
 internal static class ScholarlySearch
 {
-    public const string UserAgent = "Folio/1.0 (local research tool)";
+    /// <summary>Wikimedia and other services ask programs for a contact address. This page is public and names no person.</summary>
+    public const string UserAgent = "Folio/1.0 (+https://github.com/vectrus/folio)";
 
     private static readonly Regex TagRegex = new("<[^>]+>", RegexOptions.Compiled);
     private static readonly Regex WhitespaceRegex = new(@"\s+", RegexOptions.Compiled);

@@ -124,6 +124,9 @@ public sealed class AppSettings
     /// <summary>DPAPI-protected Brave Search API key (base64), or empty.</summary>
     public string BraveApiKeyProtected { get; set; } = string.Empty;
 
+    /// <summary>DPAPI-protected OpenAlex API key (base64), or empty. OpenAlex also works without one.</summary>
+    public string OpenAlexApiKeyProtected { get; set; } = string.Empty;
+
     /// <summary>Optional full path to ocrmypdf(.exe). Empty = look on PATH and in Python Scripts folders.</summary>
     public string OcrmypdfPath { get; set; } = string.Empty;
 
@@ -882,11 +885,20 @@ public sealed class AppSettings
         return SecretStore.Unprotect(BraveApiKeyProtected);
     }
 
+    public string GetOpenAlexApiKey()
+    {
+        string? fromEnv = Environment.GetEnvironmentVariable("OPENALEX_API_KEY");
+        return string.IsNullOrWhiteSpace(fromEnv) ? SecretStore.Unprotect(OpenAlexApiKeyProtected) : fromEnv.Trim();
+    }
+
     public void SetTavilyApiKey(string plaintext) =>
         TavilyApiKeyProtected = SecretStore.Protect(plaintext?.Trim() ?? string.Empty);
 
     public void SetBraveApiKey(string plaintext) =>
         BraveApiKeyProtected = SecretStore.Protect(plaintext?.Trim() ?? string.Empty);
+
+    public void SetOpenAlexApiKey(string plaintext) =>
+        OpenAlexApiKeyProtected = SecretStore.Protect(plaintext?.Trim() ?? string.Empty);
 
     public bool HasTavilyKey() => !string.IsNullOrWhiteSpace(GetTavilyApiKey());
 
@@ -917,6 +929,16 @@ public sealed class AppSettings
         }
 
         return HasBraveKey() ? "Settings (saved key)" : "none";
+    }
+
+    public string DescribeOpenAlexKeySource()
+    {
+        if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("OPENALEX_API_KEY")))
+        {
+            return "OPENALEX_API_KEY (environment)";
+        }
+
+        return string.IsNullOrWhiteSpace(GetOpenAlexApiKey()) ? "none" : "Settings (saved key)";
     }
 
     private static readonly object IoGate = new();

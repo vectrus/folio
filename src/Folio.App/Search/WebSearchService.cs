@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace Folio.App.Search;
 
@@ -26,12 +27,26 @@ public sealed class WebSearchService
             .ToList();
     }
 
+    /// <summary>Searches the web, or reads books when the person chose those.</summary>
+    /// <param name="onStatus">Hears which place Folio searches and what it downloads.</param>
+    public Task<WebSearchResult> SearchWebOrBooksAsync(
+        WebSearchProviderKind provider,
+        IReadOnlyList<string> queries,
+        int maxResultsPerQuery,
+        Action<string>? onStatus,
+        CancellationToken cancellationToken) =>
+        provider == WebSearchProviderKind.Books
+            ? BookWebSearch.SearchAsync(queries, _settings.ClampMaxInputCharacters() / 4, onStatus, cancellationToken)
+            : SearchAsync(provider, queries, maxResultsPerQuery, cancellationToken);
+
     /// <summary>
     /// Searches with the chosen keyed provider(s). When a query gets no hits (key missing,
     /// rate limit, outage, empty result), falls back to the other keyed provider and then
     /// to keyless providers (DuckDuckGo, Wikipedia) so a search still happens.
     /// <see cref="WebSearchProviderKind.Both"/> also queries scholarly article indexes.
     /// <see cref="WebSearchProviderKind.Articles"/> searches those indexes only.
+    /// <see cref="WebSearchProviderKind.Books"/> gives no web results: the help in Blog post searches books itself
+    /// after this, and other windows use <see cref="SearchWebOrBooksAsync"/>.
     /// </summary>
     public async Task<WebSearchResult> SearchAsync(
         WebSearchProviderKind provider,
@@ -40,6 +55,11 @@ public sealed class WebSearchService
         CancellationToken cancellationToken = default,
         bool allowFallback = true)
     {
+        if (provider == WebSearchProviderKind.Books)
+        {
+            return new WebSearchResult([], string.Empty, string.Empty, []);
+        }
+
         var warnings = new List<string>();
         bool articlesOnly = provider == WebSearchProviderKind.Articles;
         bool includeArticles = articlesOnly || provider == WebSearchProviderKind.Both;
@@ -66,10 +86,12 @@ public sealed class WebSearchService
 
             fallbacks.Add(new DuckDuckGoSearchClient());
             fallbacks.Add(new WikipediaSearchClient());
+            fallbacks.Add(new WikiquoteSearchClient());
         }
 
         IReadOnlyList<IWebSearchProvider> scholarly = includeArticles
-            ? ArticleSearch.CreateProviders()
+            ? [.. ArticleSearch.CreateProviders(_settings.GetOpenAlexApiKey()),
+                .. !articlesOnly && queries.Any(AsksForQuote) ? new IWebSearchProvider[] { new WikiquoteSearchClient() } : []]
             : Array.Empty<IWebSearchProvider>();
 
         try
@@ -128,6 +150,11 @@ public sealed class WebSearchService
             }
         }
     }
+
+    /// <summary>Wikiquote only helps when somebody looks for the origin of a quote.</summary>
+    internal static bool AsksForQuote(string query) =>
+        query.IndexOfAny(['"', '“', '”', '„', '«']) >= 0 ||
+        Regex.IsMatch(query, @"\b(quotes?|quotation|citaat|citaten|uitspraak|who said|wie zei)\b", RegexOptions.IgnoreCase);
 
     private static async Task<IReadOnlyList<WebSearchHit>> SearchScholarlyAsync(
         IReadOnlyList<IWebSearchProvider> scholarly,

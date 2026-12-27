@@ -31,7 +31,7 @@
                 <Button x:Name="SearchButton" Grid.Column="2" Content="Search" Click="Search_Click" IsDefault="True" />
             </Grid>
             <TextBlock x:Name="StatusText" DockPanel.Dock="Top" Foreground="#5C6675" TextWrapping="Wrap" Margin="0,0,0,8"
-                       Text="Search the web or scholarly articles, then add pages as sources or keep the links as further reading." />
+                       Text="Search the web, scholarly articles, or books, then add what you want as sources or keep the links as further reading." />
             <ListBox x:Name="HitList" SelectionMode="Extended" DisplayMemberPath="DisplayLabel"
                      MouseDoubleClick="HitList_MouseDoubleClick" />
         </DockPanel>

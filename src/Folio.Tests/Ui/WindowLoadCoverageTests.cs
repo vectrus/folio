@@ -66,6 +66,7 @@ public class WindowLoadCoverageTests
                 Close(new ReadAloudWindow("Invented notes", "# Notes\n\nA short invented text to read aloud."));
                 Close(new ConvertDialog("# Notes", "notes.md"));
                 Close(new ImportUrlDialog());
+                Close(new ImportPostsDialog(articles));
                 Close(new CombineDialog());
                 Close(new AddTextSourceDialog());
                 Close(new SaveToLibraryDialog("Notes", "# Notes", LibraryItemKind.Source));

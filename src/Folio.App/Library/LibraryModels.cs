@@ -215,7 +215,16 @@ public sealed class LibraryItem
 }
 
 /// <summary>Folio records a publication; it never posts an article itself.</summary>
-public sealed record ArticlePublication(string Place, string? Url, DateTimeOffset Date);
+public sealed record ArticlePublication(string Place, string? Url, DateTimeOffset Date)
+{
+    /// <summary>Two letters, such as "nl". Empty when Folio does not know it.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Language { get; init; }
+
+    /// <summary>The address of the main version, when this post is a translation of it.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? TranslationOf { get; init; }
+}
 
 public sealed class TrashRecord
 {

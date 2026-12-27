@@ -26,11 +26,22 @@ The library is in `%AppData%\Folio\Library`, unless you chose another folder. Yo
 
 A session gets only the passages that match well enough, and sometimes none. Copies of the same text count once. Searching here yourself shows weaker matches too.
 
-Is a note out of date? Right-click it and choose **Replaced by a newer item…**. Sessions then get the newer one first, with a remark at the old one. Nothing is hidden or deleted, and **No longer replaced** undoes it. Folio also shows the dates to the models. They say when you added or changed an item, not when the text was written.
+Is a note out of date? Right-click it and choose **Replaced by a newer item…**. Sessions then get the newer one first, with a remark at the old one. Nothing is hidden or deleted, and **No longer replaced** undoes it. Folio also shows the dates to the models. They say when you added or changed an item, not when the text was written. For a published post they give the date of publication.
 
 A summary, discussion, or article can get a label: **source changed** or **source removed**. The text it was made from is then no longer the same. Point at the label in the Library window to see which source it is. **Source changes unknown** means that it was saved before Folio kept track of this. Folio does not hide or rewrite the item.
 
 It compares words, not meaning. A Dutch and an English text about the same subject connect only through words they share.
+
+## Your published posts
+
+Articles in **Published articles** count as your own words in every session: in Research, Discuss, Red-team, Blog post, and memory search. That is also so when a post names no sources.
+
+- The models get the address and the date, so they can link to a post.
+- The models are told that a post shows what you think and wrote before, and that it is not independent proof of a fact. To support a fact, add a source from somebody else.
+- A post and its translation take one place.
+- To leave a post out, right-click it in memory and choose **Hide from memory**. To leave all of them out of one session, switch memory off there.
+
+Add them with **Import published posts from my website…** in the Library menu. See [Import and export](help:importing).
 
 ## Guidance
 

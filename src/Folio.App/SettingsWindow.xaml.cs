@@ -15,6 +15,7 @@ public partial class SettingsWindow : Window
     private bool _removeConnectionKey;
     private bool _removeTavilyKey;
     private bool _removeBraveKey;
+    private bool _removeOpenAlexKey;
     private int _refreshA;
     private int _refreshB;
     private int _refreshC;
@@ -213,6 +214,7 @@ public partial class SettingsWindow : Window
         LibraryRootBox.Text = _settings.LibraryRootPath ?? string.Empty;
         TavilyKeyStatus.Text = "Tavily: " + _settings.DescribeTavilyKeySource();
         BraveKeyStatus.Text = "Brave: " + _settings.DescribeBraveKeySource();
+        OpenAlexKeyStatus.Text = "OpenAlex: " + _settings.DescribeOpenAlexKeySource();
         UpdateModelCEnabledUi();
     }
 
@@ -490,6 +492,15 @@ public partial class SettingsWindow : Window
         _removeBraveKey = true;
         BraveKeyBox.Password = string.Empty;
         BraveKeyStatus.Text = "The Brave key will be removed when you save.";
+    }
+
+    private void ReplaceOpenAlexKey_Click(object sender, RoutedEventArgs e) => OpenAlexKeyBox.Focus();
+
+    private void RemoveOpenAlexKey_Click(object sender, RoutedEventArgs e)
+    {
+        _removeOpenAlexKey = true;
+        OpenAlexKeyBox.Password = string.Empty;
+        OpenAlexKeyStatus.Text = "The OpenAlex key will be removed when you save.";
     }
 
     private static string ComboText(ComboBox combo)
@@ -998,6 +1009,16 @@ public partial class SettingsWindow : Window
         {
             _settings.SetBraveApiKey(string.Empty);
             _removeBraveKey = false;
+        }
+
+        if (!string.IsNullOrWhiteSpace(OpenAlexKeyBox.Password))
+        {
+            _settings.SetOpenAlexApiKey(OpenAlexKeyBox.Password);
+        }
+        else if (_removeOpenAlexKey)
+        {
+            _settings.SetOpenAlexApiKey(string.Empty);
+            _removeOpenAlexKey = false;
         }
 
         AiConnection? ollama = _settings.Connections.FirstOrDefault(c =>

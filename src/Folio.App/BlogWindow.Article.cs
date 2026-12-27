@@ -55,6 +55,7 @@ public partial class BlogWindow
             RedrawArticle();
         }
 
+        MovePlaces(e.Changes);
         if (_session is null)
         {
             return;
@@ -66,6 +67,7 @@ public partial class BlogWindow
             card.RefreshAge(_session.Draft);
         }
 
+        RefreshVersionAge();
         _recoveryTimer.Stop();
         _recoveryTimer.Start();
     }
@@ -76,7 +78,9 @@ public partial class BlogWindow
         SelectionNote.Text = string.IsNullOrWhiteSpace(selected)
             ? string.Empty
             : $"Your question goes with the selected passage: \u201C{Shorten(selected, 90)}\u201D";
+        RefreshNewPointPassage(chosen: !_selecting);
         SelectionNote.Visibility = SelectionNote.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        PlaceSelected();
     }
 
     private void CheckDraftScience_Click(object sender, RoutedEventArgs e) =>
@@ -90,32 +94,20 @@ public partial class BlogWindow
         return line.Length <= length ? line : line[..(length - 1)].TrimEnd() + "…";
     }
 
-    private bool ShowInArticle(string passage)
-    {
-        if (PassageFinder.Find(DraftBox.Text, passage, out int start, out int length) == PassageMatch.Missing)
-        {
-            StatusText.Text = "This passage is no longer in the article.";
-            return false;
-        }
-
-        DraftBox.Focus();
-        DraftBox.Select(start, length);
-        int line = DraftBox.GetLineIndexFromCharacterIndex(start);
-        if (line >= 0)
-        {
-            DraftBox.ScrollToLine(line);
-        }
-
-        return true;
-    }
-
     // ---- Proposed changes ----
 
-    private int ShowReply(BlogReply reply)
+    /// <param name="selection">The passage that the question was about, with its place at that moment.</param>
+    private int ShowReply(BlogReply reply, string selection = "", int selectionStart = 0)
     {
         AppendTurn(reply.Turn);
         foreach (BlogChange change in reply.Changes)
         {
+            if (selection.IndexOf(change.Old, StringComparison.Ordinal) is >= 0 and var within &&
+                StandsAt(change.Old, selectionStart + within))
+            {
+                RememberPlace(change, selectionStart + within);
+            }
+
             TranscriptPanel.Children.Add(ChangeCard(change));
         }
 
@@ -124,43 +116,30 @@ public partial class BlogWindow
     }
 
     /// <summary>
-    /// Puts one accepted change in the article. Null when done, otherwise the reason why not. It goes through
-    /// the text box, so Ctrl+Z undoes it.
+    /// Puts one accepted change in the article. Null when done. Otherwise Folio asks something above the
+    /// article, and this is what the card says meanwhile. It goes through the text box, so Ctrl+Z undoes it.
     /// </summary>
-    internal string? Accept(BlogChange change)
+    /// <param name="done">Gets the number of places that changed; 0 when the person changed nothing.</param>
+    internal string? Accept(BlogChange change, Action<int>? done = null) =>
+        Place(change, change.Old, change.New, places =>
+        {
+            if (places > 0)
+            {
+                change.State = BlogChangeState.Accepted;
+                SettlePoint(change);
+                KeepForRecovery();
+            }
+
+            done?.Invoke(places);
+        });
+
+    private void SettlePoint(BlogChange change)
     {
-        if (Replace(change.Old, change.New, change.Near) is { } problem)
+        if (change.Point is not null && _session is { } session)
         {
-            return problem;
+            session.Settle(change);
+            PointsChanged();
         }
-
-        change.State = BlogChangeState.Accepted;
-        KeepForRecovery();
-        return null;
-    }
-
-    /// <param name="near">Where the person selected the passage, for text that occurs more than once.</param>
-    private string? Replace(string old, string text, int? near)
-    {
-        PassageMatch match = PassageFinder.Find(DraftBox.Text, old, out int start, out int length);
-        if (match == PassageMatch.Several && near is { } place &&
-            string.CompareOrdinal(DraftBox.Text, place, old, 0, old.Length) == 0)
-        {
-            (match, start, length) = (PassageMatch.Once, place, old.Length);
-        }
-
-        switch (match)
-        {
-            case PassageMatch.Missing:
-                return "The article no longer has this exact passage, so nothing changed.";
-            case PassageMatch.Several:
-                return "This passage occurs more than once, so Folio cannot tell which one is meant. Nothing changed. Edit it yourself.";
-        }
-
-        DraftBox.Select(start, length);
-        DraftBox.SelectedText = text;
-        DraftBox.Select(start, text.Length);
-        return null;
     }
 
     /// <param name="used">Runs when the change, or another version of it, is in the article.</param>
@@ -198,12 +177,23 @@ public partial class BlogWindow
 
         accept.Click += (_, _) =>
         {
-            string? problem = Accept(change);
-            Decided(problem ?? "Accepted. Ctrl+Z in the editor undoes it.");
-            if (problem is null)
+            string? question = Accept(change, places =>
             {
-                used?.Invoke();
-                accept.Visibility = reject.Visibility = Visibility.Collapsed;
+                Decided(places switch
+                {
+                    0 => NothingChanged,
+                    1 => "Accepted. Ctrl+Z in the editor undoes it.",
+                    _ => $"Accepted in {places} places. Ctrl+Z in the editor undoes it.",
+                });
+                if (places > 0)
+                {
+                    used?.Invoke();
+                    accept.Visibility = reject.Visibility = Visibility.Collapsed;
+                }
+            });
+            if (question is not null)
+            {
+                Decided(question);
             }
         };
         reject.Click += (_, _) =>
@@ -212,7 +202,7 @@ public partial class BlogWindow
             Decided("Rejected. Your text stays as it is.");
             accept.Visibility = reject.Visibility = Visibility.Collapsed;
         };
-        show.Click += (_, _) => ShowInArticle(change.State == BlogChangeState.Accepted ? change.New : change.Old);
+        show.Click += (_, _) => ShowInArticle(change);
         var versions = new VersionList(this, change, problem =>
         {
             Decided(problem ?? UsedText);
@@ -254,6 +244,8 @@ public partial class BlogWindow
     {
         _recoveryTimer.Stop();
         KeepForRecovery();
+        RefreshNewVersion();
+        RefreshPoints();
     }
 
     private void RefreshCheckCards()
@@ -295,6 +287,7 @@ public partial class BlogWindow
                 KeepForRecovery();
             }
 
+            PointsChanged();
             StatusText.Text = "Checked. Your text did not change. Edit it and check again when you want.";
         });
     }
@@ -302,31 +295,43 @@ public partial class BlogWindow
     private async Task<BlogCheckBasis> BuildBasisAsync(BlogCheckKind kind, string draft, CancellationToken cancellation)
     {
         AppSettings settings = AppSettings.Load();
+        // A post can be compared with the text, unless it is the text.
+        List<string> itself = [.. new[] { _article?.ItemId, _editsDocument ? _documentItem?.ItemId : null }.OfType<string>()];
+        List<string> attached = [.. InputItemIds(), .. new[] { _documentItem?.ItemId }.OfType<string>()];
+        async Task<BlogCheckBasis> WithPostsAsync(BlogCheckBasis basis, IEnumerable<string> skip, string? language = null) =>
+            MemoryCheck.IsChecked != true
+                ? basis
+                : await Task.Run(
+                    () => BlogCheckBases.WithPosts(
+                        basis,
+                        PublishedPosts.Find(LibraryStore.FromSettings(settings), draft, BlogCheckBases.PostsPerCheck, skip, language),
+                        draft),
+                    cancellation);
+
         switch (kind)
         {
             case BlogCheckKind.Facts:
                 // The text cannot be the proof of itself.
-                return BlogCheckBases.Facts(
+                return await WithPostsAsync(BlogCheckBases.Facts(
                     _documentTitle,
                     _editsDocument ? string.Empty : LocalOnlyText.ForPrompt(_documentItem, _documentMarkdown),
-                    _sources.Sources);
+                    _sources.Sources), [.. itself, .. attached]);
             case BlogCheckKind.Style:
-                return BlogCheckBases.Style(
+                return await WithPostsAsync(BlogCheckBases.Style(
                     VoiceBox.Text,
-                    UseSamplesCheck.IsChecked == true ? VoiceProfileStore.FromSettings(settings).LoadSamples(SelectedLanguage) : []);
+                    UseSamplesCheck.IsChecked == true ? VoiceProfileStore.FromSettings(settings).LoadSamples(SelectedLanguage) : []), itself, SelectedLanguage);
             case BlogCheckKind.Moral:
-                return BlogCheckBases.Moral(GlobalGuidanceStore.FromSettings(settings).Load().Moral);
+                BlogCheckBasis moral = BlogCheckBases.Moral(GlobalGuidanceStore.FromSettings(settings).Load().Moral);
+                return moral.IsEmpty ? moral : await WithPostsAsync(moral, itself);
             default:
                 if (MemoryCheck.IsChecked != true)
                 {
                     return new BlogCheckBasis([], "Geometric memory is switched off for this session. Switch it on under Context.");
                 }
 
-                List<string> own = InputItemIds();
-                own.AddRange(new[] { _article?.ItemId, _documentItem?.ItemId }.OfType<string>());
                 int room = Math.Max(4_000, settings.ClampMaxInputCharacters() / 4);
                 return await Task.Run(
-                    () => BlogCheckBases.Thinking(LibraryStore.FromSettings(settings), draft, room, own), cancellation);
+                    () => BlogCheckBases.Thinking(LibraryStore.FromSettings(settings), draft, room, itself, attached), cancellation);
         }
     }
 
@@ -336,6 +341,7 @@ public partial class BlogWindow
         private readonly BlogWindow _window;
         private readonly StackPanel _result = new();
         private readonly TextBlock _age;
+        private readonly List<(BlogFinding Finding, TextBlock Line)> _states = [];
         private BlogCheckReport? _report;
 
         public CheckCard(BlogWindow window, BlogCheckKind kind)
@@ -350,10 +356,10 @@ public partial class BlogWindow
             title.Children.Add(window.Line(BlogPostService.CheckName(kind), bold: true));
             title.Children.Add(window.Label(kind switch
             {
-                BlogCheckKind.Facts => "Against the attached sources",
-                BlogCheckKind.Style => "Against your voice profile and your own texts",
-                BlogCheckKind.Moral => "Against MORAL.md",
-                _ => "Against your notes, articles, and discussions in memory and the library",
+                BlogCheckKind.Facts => "Against the attached sources and your published posts",
+                BlogCheckKind.Style => "Against your voice profile, your own texts, and your published posts",
+                BlogCheckKind.Moral => "Against MORAL.md, with your published posts as context",
+                _ => "Against your published posts, notes, articles, and discussions in memory and the library",
             }));
             var header = new DockPanel();
             header.Children.Add(Run);
@@ -380,10 +386,23 @@ public partial class BlogWindow
                 : Visibility.Collapsed;
         }
 
+        /// <summary>A remark can be solved under Open points as well.</summary>
+        public void RefreshPoints()
+        {
+            foreach (var (finding, line) in _states)
+            {
+                OpenPoint? point = _window._session?.PointOf(finding);
+                bool done = point is { State: not OpenPointState.Open };
+                line.Text = done ? $"{StateName(point!.State)}. {point.Outcome}" : string.Empty;
+                line.Visibility = done ? Visibility.Visible : Visibility.Collapsed;
+            }
+        }
+
         public void Show(BlogCheckReport report)
         {
             _report = report;
             _result.Children.Clear();
+            _states.Clear();
             string outcome = report.Status switch
             {
                 BlogCheckStatus.NothingToCompare => "Not checked: nothing to compare with",
@@ -419,10 +438,15 @@ public partial class BlogWindow
 
             if (!finding.PassageFound)
             {
-                stack.Children.Add(_window.Label("Folio cannot find this passage in the article that was checked."));
+                stack.Children.Add(_window.Label(finding.Passage.Length > 0
+                    ? "The model did not quote your article exactly. Show in text looks for the closest passage."
+                    : "The model named no passage. Use Discuss to work out where this belongs."));
             }
 
             stack.Children.Add(_window.Line(finding.Problem));
+            TextBlock state = _window.Line(string.Empty, bold: true);
+            _states.Add((finding, state));
+            stack.Children.Add(state);
             stack.Children.Add(_window.Label("Based on: " + finding.BasisTitle));
             if (finding.BasisQuote.Length > 0)
             {
@@ -446,26 +470,30 @@ public partial class BlogWindow
             Button discuss = _window.SmallButton("Discuss");
             discuss.Click += (_, _) => _window.DiscussFinding(finding, report.Kind);
             Button dismiss = _window.SmallButton("Dismiss");
-            dismiss.Click += (_, _) => _result.Children.Remove(view);
-            if (finding.PassageFound)
+            dismiss.ToolTip = "Hides this remark and sets it aside. A new version of the article leaves the passage alone too. You can open it again under Open points.";
+            dismiss.Click += (_, _) =>
+            {
+                _window._session?.Dismiss(finding);
+                _result.Children.Remove(view);
+                _window.PointsChanged();
+            };
+            if (finding.Passage.Length > 0)
             {
                 Button show = _window.SmallButton("Show in text");
-                show.Click += (_, _) => _window.ShowInArticle(finding.Passage);
+                show.Click += (_, _) => _window.ShowInArticle(
+                    finding.Passage, null, "Check again", () => _ = _window.RunChecksAsync(report.Kind));
                 buttons.Children.Add(show);
             }
 
-            var help = new HelpPanel(_window, finding, report.Kind);
-            if (finding is { PassageFound: true, Passage.Length: > 0 })
-            {
-                buttons.Children.Add(help.Button);
-            }
+            OpenPoint point = _window._session!.PointOf(finding)!;
+            var help = new HelpPanel(_window, point);
+            buttons.Children.Add(help.Button);
 
             buttons.Children.Add(discuss);
             buttons.Children.Add(dismiss);
-            if (finding is { Suggestion: { } suggestion, PassageFound: true })
+            if (finding is { Suggestion: not null, Passage.Length: > 0 })
             {
-                stack.Children.Add(_window.ChangeCard(
-                    _window._session!.Propose(finding.Passage, suggestion, string.Empty, report.ModelLabel)));
+                stack.Children.Add(_window.ChangeCard(_window._session!.SuggestionOf(point)));
             }
 
             stack.Children.Add(buttons);
@@ -478,12 +506,17 @@ public partial class BlogWindow
     {
         if (finding.PassageFound)
         {
-            ShowInArticle(finding.Passage);
+            ShowInArticle(finding.Passage, null, "Check again", () => _ = RunChecksAsync(kind));
         }
 
-        WorkTabs.SelectedIndex = 0;
         string basis = finding.BasisQuote.Length > 0 ? $" ({finding.BasisTitle}: \u201C{finding.BasisQuote}\u201D)" : $" ({finding.BasisTitle})";
-        UserInput.Text = $"The check \u201C{BlogPostService.CheckName(kind)}\u201D says: {finding.Problem}{basis}\n\nWhat do you suggest?";
+        AskUnderDiscuss($"The check \u201C{BlogPostService.CheckName(kind)}\u201D says: {finding.Problem}{basis}\n\nWhat do you suggest?");
+    }
+
+    private void AskUnderDiscuss(string question)
+    {
+        WorkTabs.SelectedIndex = 0;
+        UserInput.Text = question;
         StatusText.Text = "Change the question if you want, then press Ask.";
         Dispatcher.BeginInvoke(() =>
         {

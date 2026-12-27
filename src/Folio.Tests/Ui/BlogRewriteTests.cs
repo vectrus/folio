@@ -209,9 +209,9 @@ public sealed class BlogRewriteTests : IDisposable
         }, string.Join("\n\n", Enumerable.Range(0, 30).Select(i => i % 5 == 0 ? "## Head " + i : Words(random.Next(10, 60)))));
     }
 
-    private static void Settle() => Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+    internal static void Settle() => Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
 
-    private static byte[] Pixels(FrameworkElement element)
+    internal static byte[] Pixels(FrameworkElement element)
     {
         var bitmap = new RenderTargetBitmap((int)element.ActualWidth, (int)element.ActualHeight, 96, 96, PixelFormats.Pbgra32);
         bitmap.Render(element);
@@ -220,7 +220,7 @@ public sealed class BlogRewriteTests : IDisposable
         return pixels;
     }
 
-    private static void Run(Func<BlogWindow, Task> test, string text = Text) => BlogArticleFlowTests.RunWithDispatcher(async () =>
+    internal static void Run(Func<BlogWindow, Task> test, string text = Text) => BlogArticleFlowTests.RunWithDispatcher(async () =>
     {
         var window = new BlogWindow("Lamp", text, _ => { })
         {
@@ -232,7 +232,7 @@ public sealed class BlogRewriteTests : IDisposable
         window.Close();
     });
 
-    private static async Task Idle(BlogWindow window)
+    internal static async Task Idle(BlogWindow window)
     {
         for (int i = 0; i < 200 && !window.UserInput.IsEnabled; i++)
         {
@@ -247,7 +247,7 @@ public sealed class BlogRewriteTests : IDisposable
 
     private static List<Button> Buttons(BlogWindow window) => Find(window.TranscriptPanel).ToList();
 
-    private static IEnumerable<Button> Find(DependencyObject parent) =>
+    internal static IEnumerable<Button> Find(DependencyObject parent) =>
         LogicalTreeHelper.GetChildren(parent).OfType<DependencyObject>()
             .SelectMany(child => child is Button button ? [button] : Find(child));
 
