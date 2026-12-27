@@ -441,8 +441,10 @@ public partial class ResearchWindow : Window
                 }
 
                 if (!string.IsNullOrWhiteSpace(source.LibraryItemId) &&
-                    string.Equals(source.LibraryProjectId, _attachProjectId, StringComparison.OrdinalIgnoreCase))
+                    (source.LocalOnly ||
+                     string.Equals(source.LibraryProjectId, _attachProjectId, StringComparison.OrdinalIgnoreCase)))
                 {
+                    // Text that only local models may read never moves to another project.
                     continue;
                 }
 
@@ -470,6 +472,21 @@ public partial class ResearchWindow : Window
     }
 
     private void Library_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy)
+        {
+            return;
+        }
+
+        var picked = SessionWindowSupport.PickLibrarySources(this, _attachProjectId);
+        if (picked.Count > 0)
+        {
+            AddSources(picked, $"Added {picked.Count} library document(s) as sources.");
+        }
+    }
+
+    /// <summary>Changes the project that came along with "Continue research" in the library.</summary>
+    private void AttachedProject_Click(object sender, RoutedEventArgs e)
     {
         if (_busy || _session is not null)
         {
@@ -517,6 +534,8 @@ public partial class ResearchWindow : Window
             return;
         }
 
+        AttachedProjectMenuItem.Visibility =
+            _attachLibrary && _session is null ? Visibility.Visible : Visibility.Collapsed;
         var parts = new List<string>();
         parts.Add("Moral");
         if (GuidanceCheck.IsChecked == true)
@@ -964,7 +983,8 @@ public partial class ResearchWindow : Window
     private void AddSources(IEnumerable<SessionSource> sources, string? status)
     {
         int added = 0;
-        foreach (var source in sources)
+        List<SessionSource> asked = sources.ToList();
+        foreach (var source in asked)
         {
             if (_sources.TryAdd(source))
             {
@@ -987,9 +1007,7 @@ public partial class ResearchWindow : Window
 
         if (!string.IsNullOrWhiteSpace(status))
         {
-            StatusText.Text = added == 0 && sources.Any()
-                ? "Those sources were already attached."
-                : status;
+            StatusText.Text = SessionWindowSupport.AddedStatus(status, asked.Count, added, _sources);
         }
     }
 
@@ -1698,7 +1716,7 @@ public partial class ResearchWindow : Window
         PrimaryModelCombo.IsEnabled = !busy && _session is null;
         PartnerModelCombo.IsEnabled = !busy && _session is null;
         ContinueButton.IsEnabled = !busy && _session is null;
-        LibraryButton.IsEnabled = !busy && _session is null;
+        LibraryButton.IsEnabled = !busy;
         AddFileButton.IsEnabled = !busy;
         AddUrlButton.IsEnabled = !busy;
         AddTextButton.IsEnabled = !busy;

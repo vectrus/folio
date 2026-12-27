@@ -73,6 +73,7 @@
                             <Button x:Name="AddMenuButton" Content="Add" Click="AddMenu_Click" HorizontalAlignment="Left" Margin="0,0,0,8">
                                 <Button.ContextMenu>
                                     <ContextMenu>
+                                        <MenuItem Header="Add from library…" Click="Library_Click" />
                                         <MenuItem Header="Add file…" Click="AddFile_Click" />
                                         <MenuItem Header="Add URL…" Click="AddUrl_Click" />
                                         <MenuItem Header="Add text…" Click="AddText_Click" />
@@ -85,8 +86,6 @@
                                                   ToolTipService.ShowOnDisabled="True"
                                                   ToolTip="Uses the text that was selected in the editor when this window opened" />
                                         <MenuItem Header="Check science in this document…" Click="CheckDocument_Click" />
-                                        <Separator />
-                                        <MenuItem Header="Library…" Click="Library_Click" />
                                     </ContextMenu>
                                 </Button.ContextMenu>
                             </Button>
@@ -99,7 +98,8 @@
                             <Button x:Name="LibraryButton" Content="Library…" Click="Library_Click" Visibility="Collapsed" />
                             <ListBox x:Name="SourceList" Height="88" SelectionMode="Extended" SelectionChanged="SourceList_SelectionChanged" />
                             <Button x:Name="RemoveSourceButton" Content="Remove" Click="RemoveSource_Click" Visibility="Collapsed" Margin="0,8,0,0" HorizontalAlignment="Left" />
-                            <CheckBox x:Name="SaveSourcesToMemoryCheck" Content="Also save to memory" ToolTip="Added sources are kept in memory as well" IsChecked="True" Margin="0,8,0,0" />
+                            <CheckBox x:Name="SaveSourcesToMemoryCheck" Content="Keep new sources in memory" IsChecked="True" Margin="0,8,0,0"
+                                      ToolTip="For files, links, and pasted text: they also go to the library, so later sessions find them. Documents from the library are in memory already." />
                             <CheckBox x:Name="PreferLocalCheck" Content="Use the science check for numbers" IsChecked="True"
                                       Click="PreferLocalCheck_Click" Visibility="Collapsed" Margin="0,8,0,0"
                                       ToolTip="Tells the models not to recalculate what the local check already covers" />

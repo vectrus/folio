@@ -34,13 +34,22 @@ public partial class DocumentPickDialog : Window
 {
     private sealed record Row(string Title, string Origin, DiscussTabSnapshot? Tab, LibraryItemRef? Item, bool LocalOnly);
 
+    private sealed record ProjectChoice(string? Id, string Name);
+
     private readonly LibraryStore _store = LibraryStore.FromSettings();
     private readonly List<Row> _rows = [];
     private readonly bool _several;
 
     public IReadOnlyList<PickedDocument> Picked { get; private set; } = [];
 
-    public DocumentPickDialog(string heading, string hint, bool several, IReadOnlyList<DiscussTabSnapshot>? openTabs = null)
+    /// <param name="openTabs">Null when only library documents can be chosen.</param>
+    /// <param name="projectId">The library project to show first.</param>
+    public DocumentPickDialog(
+        string heading,
+        string hint,
+        bool several,
+        IReadOnlyList<DiscussTabSnapshot>? openTabs = null,
+        string? projectId = null)
     {
         _several = several;
         InitializeComponent();
@@ -48,6 +57,8 @@ public partial class DocumentPickDialog : Window
         HeadingText.Text = heading;
         HintText.Text = hint;
         DocumentList.SelectionMode = several ? SelectionMode.Extended : SelectionMode.Single;
+        FileButton.Visibility = openTabs is null ? Visibility.Collapsed : Visibility.Visible;
+        SelectAllButton.Visibility = several ? Visibility.Visible : Visibility.Collapsed;
         foreach (DiscussTabSnapshot tab in openTabs ?? [])
         {
             bool localOnly = tab.Library is { } known &&
@@ -55,7 +66,8 @@ public partial class DocumentPickDialog : Window
             _rows.Add(new Row(tab.Title, "Open tab", tab, tab.Library, localOnly));
         }
 
-        var items = _store.ListProjects()
+        IReadOnlyList<LibraryProject> projects = _store.ListProjects();
+        var items = projects
             .SelectMany(p => p.Items.Where(i => !i.IsCompanionCopy && !i.IsLink).Select(i => (Project: p, Item: i)))
             .OrderByDescending(x => x.Item.CreatedUtc);
         foreach (var (project, item) in items)
@@ -69,22 +81,41 @@ public partial class DocumentPickDialog : Window
                 project.Sharing == ProjectSharing.LocalModelsOnly));
         }
 
+        List<ProjectChoice> choices =
+        [
+            new(null, openTabs is null ? "All library projects" : "Open tabs and all library projects"),
+            .. projects.Select(p => new ProjectChoice(p.Id, p.Name)),
+        ];
+        ProjectCombo.ItemsSource = choices;
+        ProjectCombo.SelectedItem = choices.FirstOrDefault(c => c.Id is not null && c.Id == projectId) ?? choices[0];
         Filter();
         Loaded += (_, _) => SearchBox.Focus();
     }
 
     private void Filter()
     {
+        string? project = (ProjectCombo.SelectedItem as ProjectChoice)?.Id;
         string[] words = SearchBox.Text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         DocumentList.ItemsSource = _rows
+            .Where(r => project is null || (r.Tab is null && r.Item?.ProjectId == project))
             .Where(r => words.All(w =>
                 r.Title.Contains(w, StringComparison.CurrentCultureIgnoreCase) ||
                 r.Origin.Contains(w, StringComparison.CurrentCultureIgnoreCase)))
             .ToList();
         ChooseButton.IsEnabled = DocumentList.SelectedItems.Count > 0;
         StatusText.Text = DocumentList.Items.Count == 0
-            ? "Nothing matches. You can also choose a file on disk."
-            : _several ? "Hold Ctrl to choose more than one." : string.Empty;
+            ? FileButton.Visibility == Visibility.Visible
+                ? "Nothing matches. You can also choose a file on disk."
+                : "No documents here."
+            : _several ? "Hold Ctrl or Shift to choose more than one." : string.Empty;
+    }
+
+    private void ProjectCombo_SelectionChanged(object sender, SelectionChangedEventArgs e) => Filter();
+
+    private void SelectAll_Click(object sender, RoutedEventArgs e)
+    {
+        DocumentList.SelectAll();
+        DocumentList.Focus();
     }
 
     private void SearchBox_TextChanged(object sender, TextChangedEventArgs e) => Filter();
@@ -104,22 +135,36 @@ public partial class DocumentPickDialog : Window
 
     private void Accept()
     {
-        try
+        var picked = new List<PickedDocument>();
+        var unreadable = new List<string>();
+        foreach (Row row in DocumentList.SelectedItems.Cast<Row>())
         {
-            Picked = DocumentList.SelectedItems.Cast<Row>()
-                .Select(row => new PickedDocument(
+            try
+            {
+                picked.Add(new PickedDocument(
                     row.Title,
                     row.Tab?.Markdown ?? _store.ReadItemMarkdown(row.Item!.ProjectId, row.Item.ItemId),
                     row.Item,
                     LocalOnly: row.LocalOnly,
-                    TabKey: row.Tab?.Key))
-                .ToList();
-            DialogResult = Picked.Count > 0;
+                    TabKey: row.Tab?.Key));
+            }
+            catch (Exception ex)
+            {
+                CrashLog.Write("DocumentPickDialog", ex);
+                unreadable.Add($"{row.Title}: {ex.Message}");
+            }
         }
-        catch (Exception ex)
+
+        if (unreadable.Count > 0)
         {
-            CrashLog.Write("DocumentPickDialog", ex);
-            StatusText.Text = ex.Message;
+            MessageBox.Show(this, "Could not read:\n\n" + string.Join("\n", unreadable.Take(8)), "Folio",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+
+        if (picked.Count > 0)
+        {
+            Picked = picked;
+            DialogResult = true;
         }
     }
 

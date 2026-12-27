@@ -29,7 +29,7 @@ public partial class LibraryAttachDialog : Window
             ProjectCombo.SelectedIndex = 0;
         }
 
-        UpdateBudget();
+        IncludeCheck.IsChecked = projects.Count > 0;
         Include_Changed(this, new RoutedEventArgs());
     }
 

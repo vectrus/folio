@@ -17,7 +17,8 @@ Under **Research** in the menu you also find Gap map, Prior art, Contradiction h
 
 1. Open your document and choose **Research**.
 2. Choose the two models.
-3. Add sources if you like: files, web pages, pasted text, or notes from your library.
+3. Add sources if you like: files, web pages, pasted text, or documents from your library. **Add from library…** puts them in the Sources list, and the models read their text. If sources are too long together, each keeps its first part and Folio says so.
+   Library documents are in memory already. **Keep new sources in memory** is for files, links, and pasted text. Memory itself gives the models short passages that match your subject, not whole documents.
 4. Check the **Folio skill**. That is the method for your subject. If there is no fitting one, Folio writes a proposal for you to read first.
 5. Press Start. You can stop at any time.
 6. Ask further, edit the results, and save them to your library.

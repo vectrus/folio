@@ -101,7 +101,10 @@ public static class ResearchDossierStore
 
         foreach (var source in sources)
         {
-            string id = EnsureSourceItem(store, project.Id, source);
+            // Text that only local models may read stays in its own project.
+            string id = source is { LocalOnly: true, LibraryItemId: { } own }
+                ? own
+                : EnsureSourceItem(store, project.Id, source);
             if (!sourceIds.Contains(id, StringComparer.OrdinalIgnoreCase))
             {
                 sourceIds.Add(id);

@@ -18,9 +18,6 @@ public partial class BlogWindow : Window
     private CancellationTokenSource? _cts;
     private bool _busy;
     private bool _uiReady;
-    private bool _attachLibrary;
-    private string? _attachProjectId;
-    private IReadOnlyList<string> _attachItemIds = Array.Empty<string>();
     private bool _suppressPairEvents;
     private readonly SessionSourceBag _sources = new();
 
@@ -165,11 +162,7 @@ public partial class BlogWindow : Window
         try
         {
             string title = ArticleStore.TitleOf(article, _documentTitle);
-            var ids = _inputItemIds
-                .Concat(_sources.Sources.Select(s => s.LibraryItemId).OfType<string>())
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .ToList();
-            _article = ArticleStore.FromSettings().SaveDraft(title, article, ids, _article);
+            _article = ArticleStore.FromSettings().SaveDraft(title, article, InputItemIds(), _article);
             OpenLibraryItem?.Invoke(article, title, _article);
             StatusText.Text =
                 $"Saved \"{title}\" under Article drafts and opened it as a tab. When it is out, choose Library > Mark as published.";
@@ -180,6 +173,12 @@ public partial class BlogWindow : Window
             StatusText.Text = ex.Message;
         }
     }
+
+    private List<string> InputItemIds() =>
+        _inputItemIds
+            .Concat(_sources.Sources.Select(s => s.LibraryItemId).OfType<string>())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
 
     private string SelectedLanguage =>
         LanguageCombo.SelectedIndex == 1 ? "en" : "nl";
@@ -368,30 +367,16 @@ public partial class BlogWindow : Window
 
     private void Library_Click(object sender, RoutedEventArgs e)
     {
-        if (_busy || _session is not null)
-        {
-            MessageBox.Show(this, "Library attach can only be changed before a blog draft starts.",
-                "Folio", MessageBoxButton.OK, MessageBoxImage.Information);
-            return;
-        }
-
-        var settings = AppSettings.Load();
-        var dialog = new LibraryAttachDialog(_documentMarkdown.Length, settings.ClampMaxInputCharacters())
-        {
-            Owner = this,
-        };
-
-        if (dialog.ShowDialog() != true)
+        if (_busy)
         {
             return;
         }
 
-        _attachLibrary = dialog.IncludeLibrary;
-        _attachProjectId = dialog.SelectedProjectId;
-        _attachItemIds = dialog.SelectedItemIds;
-        ContextStatusText.Text = _attachLibrary
-            ? "Library context will be included after Start. Moral stays on."
-            : "Opening this window starts nothing. The draft stays unpublished.";
+        var picked = SessionWindowSupport.PickLibrarySources(this);
+        if (picked.Count > 0)
+        {
+            AddSources(picked, $"Added {picked.Count} library document(s) as sources.");
+        }
     }
 
     private async void AddFile_Click(object sender, RoutedEventArgs e)
@@ -650,16 +635,14 @@ public partial class BlogWindow : Window
 
     private void AddSources(IEnumerable<SessionSource> sources, string? status)
     {
-        foreach (var source in sources)
-        {
-            _sources.TryAdd(source);
-        }
+        List<SessionSource> asked = sources.ToList();
+        int added = asked.Count(_sources.TryAdd);
 
         RefreshSourceUi();
         PushSourcesToSession();
         if (!string.IsNullOrWhiteSpace(status))
         {
-            StatusText.Text = status;
+            StatusText.Text = SessionWindowSupport.AddedStatus(status, asked.Count, added, _sources);
         }
     }
 
@@ -845,9 +828,9 @@ public partial class BlogWindow : Window
                 settings,
                 _documentTitle,
                 document,
-                _attachLibrary,
-                _attachProjectId,
-                _attachItemIds,
+                attachLibrary: false,
+                attachProjectId: null,
+                attachItemIds: null,
                 MemoryCheck.IsChecked == true,
                 GuidanceCheck.IsChecked == true,
                 WebSearchCheck.IsChecked == true,
@@ -1035,8 +1018,9 @@ public partial class BlogWindow : Window
             $"Blog draft: {_documentTitle}",
             _session.BuildNotesMarkdown(),
             LibraryItemKind.Blog,
-            preferredProjectId: _attachProjectId,
-            derivedFromItemIds: _inputItemIds,
+            preferredProjectId: _documentItem?.ProjectId ??
+                                _sources.Sources.Select(s => s.LibraryProjectId).FirstOrDefault(id => id is not null),
+            derivedFromItemIds: InputItemIds(),
             createdBy: LibraryCreatedBy.Blog)
         {
             Owner = this,
@@ -1147,7 +1131,7 @@ public partial class BlogWindow : Window
         StartButton.IsEnabled = !busy && (_session is not null || AppSettings.Load().CanUsePair(SelectedPair()));
         PrimaryModelCombo.IsEnabled = !busy && _session is null;
         PartnerModelCombo.IsEnabled = !busy && _session is null;
-        LibraryButton.IsEnabled = !busy && _session is null;
+        LibraryButton.IsEnabled = !busy;
         SavedNoteButton.IsEnabled = !busy && _session is null;
         AddFileButton.IsEnabled = !busy;
         AddUrlButton.IsEnabled = !busy;

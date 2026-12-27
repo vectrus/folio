@@ -137,56 +137,93 @@ public sealed class SessionSourceBag
         return sb.ToString();
     }
 
-    public string FormatSourcesMarkdown(int maxCharacters)
+    public string FormatSourcesMarkdown(int maxCharacters) => FormatSources(maxCharacters, out _);
+
+    /// <summary>How many sources do not fit in full. Every source keeps a share, so none is left out.</summary>
+    public int CountShortened(int maxCharacters)
     {
+        FormatSources(maxCharacters, out int shortened);
+        return shortened;
+    }
+
+    private string FormatSources(int maxCharacters, out int shortened)
+    {
+        shortened = 0;
         if (_sources.Count == 0 || maxCharacters <= 0)
         {
             return string.Empty;
         }
 
         var sb = new StringBuilder();
-        sb.AppendLine("These files, books, URLs, memory items, and pasted notes were attached to this session.");
+        sb.AppendLine("These files, books, URLs, library and memory items, and pasted notes were attached to this session.");
         sb.AppendLine("Use their contents. Do not say a referenced book is missing when its text is here.");
         sb.AppendLine();
 
         // A local check is short and saves recalculation, so a long book must not push it out.
-        foreach (var source in _sources.OrderBy(s => s.Kind == SessionSourceKind.LocalCheck ? 0 : 1))
+        List<string> sections = _sources
+            .OrderBy(s => s.Kind == SessionSourceKind.LocalCheck ? 0 : 1)
+            .Select(Section)
+            .ToList();
+        int checks = _sources.Count(s => s.Kind == SessionSourceKind.LocalCheck);
+        int[] room = Share(sections.Select(s => s.Length).ToList(), checks, Math.Max(0, maxCharacters - sb.Length));
+        const string cut = "\n…(shortened)\n\n";
+        for (int i = 0; i < sections.Count; i++)
         {
-            var section = new StringBuilder();
-            string kind = source.Kind == SessionSourceKind.LocalCheck ? "local check" : source.Kind.ToString();
-            section.AppendLine($"### {source.Title} ({kind})");
-            if (!string.IsNullOrWhiteSpace(source.Url))
+            if (room[i] >= sections[i].Length)
             {
-                section.AppendLine($"URL: {source.Url}");
+                sb.Append(sections[i]);
+                continue;
             }
 
-            if (!string.IsNullOrWhiteSpace(source.Hint))
+            shortened++;
+            if (room[i] > cut.Length + 60)
             {
-                section.AppendLine($"Source: {source.Hint}");
+                sb.Append(sections[i].AsSpan(0, room[i] - cut.Length)).Append(cut);
             }
-
-            section.AppendLine();
-            section.AppendLine(string.IsNullOrWhiteSpace(source.Markdown) ? "(no extracted text)" : source.Markdown.Trim());
-            section.AppendLine();
-
-            string chunk = source.LocalOnly ? LocalOnlyText.Label(section.ToString()) : section.ToString();
-            if (sb.Length + chunk.Length > maxCharacters)
-            {
-                int remaining = maxCharacters - sb.Length;
-                if (remaining > 80)
-                {
-                    sb.Append(chunk.AsSpan(0, remaining));
-                    sb.AppendLine();
-                    sb.AppendLine("…(truncated)");
-                }
-
-                break;
-            }
-
-            sb.Append(chunk);
         }
 
         return sb.ToString().TrimEnd();
+    }
+
+    private static string Section(SessionSource source)
+    {
+        var section = new StringBuilder();
+        string kind = source.Kind == SessionSourceKind.LocalCheck ? "local check" : source.Kind.ToString();
+        section.AppendLine($"### {source.Title} ({kind})");
+        if (!string.IsNullOrWhiteSpace(source.Url))
+        {
+            section.AppendLine($"URL: {source.Url}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(source.Hint))
+        {
+            section.AppendLine($"Source: {source.Hint}");
+        }
+
+        section.AppendLine();
+        section.AppendLine(string.IsNullOrWhiteSpace(source.Markdown) ? "(no extracted text)" : source.Markdown.Trim());
+        section.AppendLine();
+        return source.LocalOnly ? LocalOnlyText.Label(section.ToString()) : section.ToString();
+    }
+
+    /// <summary>The first sections go in whole; the others share the rest, and short ones leave room for long ones.</summary>
+    private static int[] Share(List<int> lengths, int first, int budget)
+    {
+        var room = new int[lengths.Count];
+        for (int i = 0; i < first; i++)
+        {
+            room[i] = Math.Min(lengths[i], budget);
+            budget -= room[i];
+        }
+
+        List<int> rest = Enumerable.Range(first, lengths.Count - first).OrderBy(i => lengths[i]).ToList();
+        for (int k = 0; k < rest.Count; k++)
+        {
+            room[rest[k]] = Math.Min(lengths[rest[k]], budget / (rest.Count - k));
+            budget -= room[rest[k]];
+        }
+
+        return room;
     }
 
     public string FormatFurtherReadingMarkdown()
