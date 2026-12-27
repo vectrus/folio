@@ -12,7 +12,6 @@
         <Color x:Key="LineColor">#FFE4E0DA</Color>
         <Color x:Key="AccentColor">#FF0F766E</Color>
         <Color x:Key="AccentHoverColor">#FF0B5F59</Color>
-        <Color x:Key="DangerSoftColor">#FFFCE8E8</Color>
         <Color x:Key="InfoSoftColor">#FFEEF6F5</Color>
 
         <SolidColorBrush x:Key="InkBrush" Color="{StaticResource InkColor}" />
@@ -22,7 +21,6 @@
         <SolidColorBrush x:Key="LineBrush" Color="{StaticResource LineColor}" />
         <SolidColorBrush x:Key="AccentBrush" Color="{StaticResource AccentColor}" />
         <SolidColorBrush x:Key="AccentHoverBrush" Color="{StaticResource AccentHoverColor}" />
-        <SolidColorBrush x:Key="DangerSoftBrush" Color="{StaticResource DangerSoftColor}" />
         <SolidColorBrush x:Key="InfoSoftBrush" Color="{StaticResource InfoSoftColor}" />
 
         <FontFamily x:Key="UiFont">Segoe UI Variable Text, Segoe UI, sans-serif</FontFamily>
@@ -116,28 +114,6 @@
 
         <Style TargetType="Button" BasedOn="{StaticResource FolioButton}" />
 
-        <Style x:Key="FolioToolbarButton" TargetType="Button" BasedOn="{StaticResource FolioButton}">
-            <Setter Property="Padding" Value="8,4" />
-            <Setter Property="Margin" Value="0,0,4,0" />
-            <Setter Property="MinHeight" Value="30" />
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="BorderBrush" Value="Transparent" />
-        </Style>
-
-        <Style x:Key="FolioToolbarIcon" TargetType="TextBlock">
-            <Setter Property="FontFamily" Value="Segoe MDL2 Assets, Segoe Fluent Icons" />
-            <Setter Property="FontSize" Value="14" />
-            <Setter Property="Foreground" Value="{StaticResource InkBrush}" />
-            <Setter Property="VerticalAlignment" Value="Center" />
-            <Setter Property="Margin" Value="0,0,6,0" />
-        </Style>
-
-        <Style x:Key="FolioToolbarSeparator" TargetType="Border">
-            <Setter Property="Width" Value="1" />
-            <Setter Property="Background" Value="{StaticResource LineBrush}" />
-            <Setter Property="Margin" Value="6,4" />
-        </Style>
-
         <Style TargetType="TextBox">
             <Setter Property="Background" Value="{StaticResource PaperElevatedBrush}" />
             <Setter Property="Foreground" Value="{StaticResource InkBrush}" />
@@ -172,32 +148,5 @@
             <Setter Property="Margin" Value="0,2" />
         </Style>
 
-        <Style x:Key="HeroTitle" TargetType="TextBlock">
-            <Setter Property="FontFamily" Value="{StaticResource DisplayFont}" />
-            <Setter Property="FontSize" Value="42" />
-            <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="Foreground" Value="{StaticResource InkBrush}" />
-        </Style>
-
-        <Style x:Key="HeroSubtitle" TargetType="TextBlock">
-            <Setter Property="FontFamily" Value="{StaticResource UiFont}" />
-            <Setter Property="FontSize" Value="15" />
-            <Setter Property="Foreground" Value="{StaticResource InkMutedBrush}" />
-            <Setter Property="TextWrapping" Value="Wrap" />
-            <Setter Property="TextAlignment" Value="Center" />
-            <Setter Property="MaxWidth" Value="420" />
-        </Style>
-
-        <Style x:Key="SectionLabel" TargetType="TextBlock">
-            <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="Foreground" Value="{StaticResource InkBrush}" />
-            <Setter Property="Margin" Value="0,0,0,6" />
-        </Style>
-
-        <Style x:Key="MutedText" TargetType="TextBlock">
-            <Setter Property="Foreground" Value="{StaticResource InkMutedBrush}" />
-            <Setter Property="FontSize" Value="12" />
-            <Setter Property="TextWrapping" Value="Wrap" />
-        </Style>
     </Application.Resources>
 </Application>

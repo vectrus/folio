@@ -74,7 +74,8 @@ Mark each row Pass / Fail. Stop on unexpected crash.
 | 30 | Research → Synthesis draft… with a document or brief; Save only if you choose | Draft has provenance and open questions. B verification runs. Library is unchanged until Save | |
 | 31 | Research → Research document… and Red-team… and Summarize… | Existing Research, Red-team, and Summarize still work. Moral stays on. Primary/Partner default to A/B | |
 | 31b | Settings → Add a third model, then Research with C+A and Red-team with B+C | Each window can switch slots. Opening a window still starts nothing | |
-| 32 | Check the main toolbar and top menus | File stays short. Research, Library, and Tools hold grouped commands. Toolbar icons and labels are visible | |
+| 32 | Check the main sidebar and top menus | File stays short. Research, Library, and Tools hold grouped commands. The start screen and sidebar labels are visible | |
+| 32b | Start Research, Blog, Red-team, Discuss, or Summarize, then press Stop or Close during a round | The round stops. The window stays open until you confirm. Esc does the same as Close | |
 | 33 | Open research notes, then Discuss. Do not type a question | Discuss opens. No model call. The notes tab stays editable | |
 | 34 | Select a passage in the notes, Quote selection, Ask A or Ask B (Ask C if Model C is enabled) | The agent answers that part. Empty Send says `Type a research question or instruction first.` | |
 | 35 | Library → Discuss on a stored item, or Discuss an imported tab | The chosen document is the source. Open as tab keeps it editable | |
