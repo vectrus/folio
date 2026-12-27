@@ -7,26 +7,59 @@ namespace Folio.App.Ai;
 
 public sealed class OpenAiClient : IAiClient
 {
-    private static readonly HttpClient SharedHttpClient = new() { Timeout = TimeSpan.FromMinutes(10) };
+    private static readonly HttpClient SharedHttpClient = AiHttp.Create(TimeSpan.FromMinutes(10));
 
     private readonly HttpClient _http;
     private readonly string _apiKey;
     private readonly string _model;
     private readonly int _maxOutputTokens;
     private readonly int _maxContinuations;
+    private readonly string _modelsUrl;
+    private readonly string _chatCompletionsUrl;
+    private readonly string _connectionName;
+    private readonly bool _filterOpenAiModelIds;
+    private readonly AiKeyHeaderStyle _keyHeaderStyle;
+    private readonly AiConnectionKind _connectionKind;
+    private AiResolvedRequest? _request;
 
     public OpenAiClient(
         string apiKey,
         string model,
         int maxOutputTokens = 32_768,
         int maxContinuations = 4,
-        HttpClient? httpClient = null)
+        HttpClient? httpClient = null,
+        string? baseAddress = null,
+        string? connectionName = null,
+        AiConnectionKind connectionKind = AiConnectionKind.OpenAi,
+        AiKeyHeaderStyle keyHeaderStyle = AiKeyHeaderStyle.Bearer,
+        AiResolvedRequest? request = null)
     {
         _apiKey = apiKey ?? throw new ArgumentNullException(nameof(apiKey));
         _model = string.IsNullOrWhiteSpace(model) ? AppSettings.DefaultOpenAiModel : model.Trim();
-        _maxOutputTokens = AiModelLimits.ClampOutputTokens(AiProvider.OpenAi, _model, maxOutputTokens);
+        _maxOutputTokens = AiModelLimits.ClampOutputTokens(connectionKind, _model, maxOutputTokens);
         _maxContinuations = Math.Clamp(maxContinuations, 0, 20);
         _http = httpClient ?? SharedHttpClient;
+        string root = NormalizeBaseAddress(baseAddress);
+        _modelsUrl = root + "/models";
+        _chatCompletionsUrl = root + "/chat/completions";
+        _connectionName = string.IsNullOrWhiteSpace(connectionName) ? "OpenAI" : connectionName.Trim();
+        _filterOpenAiModelIds = connectionKind == AiConnectionKind.OpenAi;
+        _keyHeaderStyle = keyHeaderStyle;
+        _connectionKind = connectionKind;
+        _request = request;
+    }
+
+    internal static string NormalizeBaseAddress(string? baseAddress)
+    {
+        string root = string.IsNullOrWhiteSpace(baseAddress)
+            ? "https://api.openai.com/v1"
+            : baseAddress.Trim();
+        if (root.EndsWith("/chat/completions", StringComparison.OrdinalIgnoreCase))
+        {
+            root = root[..^"/chat/completions".Length];
+        }
+
+        return root.TrimEnd('/');
     }
 
     public async Task TestConnectionAsync(CancellationToken cancellationToken = default)
@@ -36,19 +69,19 @@ public sealed class OpenAiClient : IAiClient
 
     public async Task<IReadOnlyList<string>> ListModelsAsync(CancellationToken cancellationToken = default)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Get, "https://api.openai.com/v1/models");
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _apiKey);
-        using var response = await _http.SendAsync(request, cancellationToken);
+        using var request = new HttpRequestMessage(HttpMethod.Get, _modelsUrl);
+        ApplyKey(request);
+        using var response = await SendAsync(request, cancellationToken);
         string body = await response.Content.ReadAsStringAsync(cancellationToken);
         if (!response.IsSuccessStatusCode)
         {
-            throw new InvalidOperationException(DescribeError(response.StatusCode, body));
+            throw new InvalidOperationException(AiRequestErrors.Describe(_connectionName, response.StatusCode, body));
         }
 
         using var doc = JsonDocument.Parse(body);
         if (!doc.RootElement.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.Array)
         {
-            throw new InvalidOperationException("Unexpected OpenAI models response.");
+            throw new InvalidOperationException($"{_connectionName}: unexpected answer (model list).");
         }
 
         var ids = new List<string>();
@@ -65,7 +98,14 @@ public sealed class OpenAiClient : IAiClient
                 continue;
             }
 
-            if (id.StartsWith("gpt-", StringComparison.OrdinalIgnoreCase) ||
+            if (_connectionKind == AiConnectionKind.Gemini &&
+                id.StartsWith("models/", StringComparison.OrdinalIgnoreCase))
+            {
+                id = id["models/".Length..];
+            }
+
+            if (!_filterOpenAiModelIds ||
+                id.StartsWith("gpt-", StringComparison.OrdinalIgnoreCase) ||
                 id.StartsWith("o1", StringComparison.OrdinalIgnoreCase) ||
                 id.StartsWith("o3", StringComparison.OrdinalIgnoreCase) ||
                 id.StartsWith("o4", StringComparison.OrdinalIgnoreCase) ||
@@ -90,6 +130,11 @@ public sealed class OpenAiClient : IAiClient
             (string chunk, truncated) = await CompleteOnceAsync(systemPrompt, prompt, cancellationToken);
             sb.Append(chunk);
 
+            if (truncated && string.IsNullOrWhiteSpace(AiResponseText.VisibleAnswer(sb.ToString())))
+            {
+                throw new InvalidOperationException(AiResponseText.ThinkingUsedOutputMessage(_connectionName));
+            }
+
             if (!truncated)
             {
                 break;
@@ -109,10 +154,10 @@ public sealed class OpenAiClient : IAiClient
                 TakeTail(sb.ToString(), 1500);
         }
 
-        string result = sb.ToString().Trim();
+        string result = AiResponseText.VisibleAnswer(sb.ToString()).Trim();
         if (string.IsNullOrWhiteSpace(result))
         {
-            throw new InvalidOperationException("OpenAI returned an empty response.");
+            throw new InvalidOperationException($"{_connectionName} returned an empty response.");
         }
 
         return AnthropicClient.StripMarkdownFences(result);
@@ -135,25 +180,33 @@ public sealed class OpenAiClient : IAiClient
             ["max_completion_tokens"] = _maxOutputTokens,
         };
 
-        // Older chat models still expect max_tokens and accept temperature.
-        if (!_model.StartsWith("o1", StringComparison.OrdinalIgnoreCase) &&
-            !_model.StartsWith("o3", StringComparison.OrdinalIgnoreCase) &&
-            !_model.StartsWith("o4", StringComparison.OrdinalIgnoreCase))
-        {
-            payload["temperature"] = 0.2;
-        }
+        ApplySampling(payload);
 
         string body = await SendChatCompletionAsync(payload, cancellationToken);
 
         using var doc = JsonDocument.Parse(body);
-        var choice = doc.RootElement.GetProperty("choices")[0];
-        string? text = choice.GetProperty("message").GetProperty("content").GetString();
+        if (!doc.RootElement.TryGetProperty("choices", out var choices) ||
+            choices.ValueKind != JsonValueKind.Array ||
+            choices.GetArrayLength() == 0)
+        {
+            throw new InvalidOperationException($"{_connectionName}: unexpected answer (missing choices).");
+        }
+
+        var choice = choices[0];
+        string? text = null;
+        if (choice.TryGetProperty("message", out var message) &&
+            message.TryGetProperty("content", out var content) &&
+            content.ValueKind is JsonValueKind.String)
+        {
+            text = content.GetString();
+        }
+
         string finish = choice.TryGetProperty("finish_reason", out var fr)
             ? fr.GetString() ?? string.Empty
             : string.Empty;
         bool truncated = string.Equals(finish, "length", StringComparison.OrdinalIgnoreCase);
 
-        return (text ?? string.Empty, truncated);
+        return (AiResponseText.VisibleAnswer(text), truncated);
     }
 
     private async Task<string> SendChatCompletionAsync(Dictionary<string, object?> payload, CancellationToken cancellationToken)
@@ -162,11 +215,11 @@ public sealed class OpenAiClient : IAiClient
         bool triedMaxTokensFallback = false;
         for (int attempt = 1; ; )
         {
-            using var request = new HttpRequestMessage(HttpMethod.Post, "https://api.openai.com/v1/chat/completions");
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _apiKey);
+            using var request = new HttpRequestMessage(HttpMethod.Post, _chatCompletionsUrl);
+            ApplyKey(request);
             request.Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
 
-            using var response = await _http.SendAsync(request, cancellationToken);
+            using var response = await SendAsync(request, cancellationToken);
             string body = await response.Content.ReadAsStringAsync(cancellationToken);
             if (response.IsSuccessStatusCode)
             {
@@ -183,10 +236,16 @@ public sealed class OpenAiClient : IAiClient
                 continue;
             }
 
+            if ((int)response.StatusCode == 400 && TryDropRejectedParameter(payload, body))
+            {
+                continue;
+            }
+
             bool transient = (int)response.StatusCode == 429 || (int)response.StatusCode >= 500;
             if (!transient || attempt >= maxAttempts)
             {
-                throw new InvalidOperationException(DescribeError(response.StatusCode, body));
+                throw new InvalidOperationException(AiRequestErrors.Describe(_connectionName, response.StatusCode, body));
+
             }
 
             await Task.Delay(GetRetryDelay(response, attempt), cancellationToken);
@@ -227,22 +286,76 @@ public sealed class OpenAiClient : IAiClient
         return text[^maxChars..];
     }
 
-    private static string DescribeError(System.Net.HttpStatusCode status, string body)
+    private void ApplySampling(Dictionary<string, object?> payload)
+    {
+        if (_request is null)
+        {
+            if (!_model.StartsWith("o1", StringComparison.OrdinalIgnoreCase) &&
+                !_model.StartsWith("o3", StringComparison.OrdinalIgnoreCase) &&
+                !_model.StartsWith("o4", StringComparison.OrdinalIgnoreCase) &&
+                !_model.StartsWith("gpt-5", StringComparison.OrdinalIgnoreCase))
+            {
+                payload["temperature"] = 0.2;
+            }
+
+            return;
+        }
+
+        if (_request.Temperature is double temperature)
+        {
+            payload["temperature"] = temperature;
+        }
+
+        if (!string.IsNullOrWhiteSpace(_request.Effort))
+        {
+            payload["reasoning_effort"] = _request.Effort;
+        }
+    }
+
+    private bool TryDropRejectedParameter(Dictionary<string, object?> payload, string body)
+    {
+        foreach (string parameter in new[] { "temperature", "reasoning_effort" })
+        {
+            if (payload.ContainsKey(parameter) &&
+                body.Contains(parameter, StringComparison.OrdinalIgnoreCase))
+            {
+                payload.Remove(parameter);
+                AiRequestRules.RememberRejected(_connectionKind, _model, parameter == "reasoning_effort" ? "effort" : parameter);
+                if (_request is not null)
+                {
+                    _request = parameter == "temperature"
+                        ? _request with { Temperature = null, TemperatureNote = "temperature not supported" }
+                        : _request with { Effort = null, EffortNote = "effort not supported" };
+                }
+
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private void ApplyKey(HttpRequestMessage request)
+    {
+        if (_keyHeaderStyle == AiKeyHeaderStyle.None ||
+            string.IsNullOrWhiteSpace(_apiKey) ||
+            string.Equals(_apiKey, "none", StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _apiKey);
+    }
+
+    private async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         try
         {
-            using var doc = JsonDocument.Parse(body);
-            if (doc.RootElement.TryGetProperty("error", out var error) &&
-                error.TryGetProperty("message", out var message))
-            {
-                return $"OpenAI ({(int)status}): {message.GetString()}";
-            }
+            return await _http.SendAsync(request, cancellationToken);
         }
-        catch
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
-            // Fall through.
+            throw new InvalidOperationException(AiRequestErrors.Unreachable(_connectionName, ex), ex);
         }
-
-        return $"OpenAI request failed ({(int)status}).";
     }
 }

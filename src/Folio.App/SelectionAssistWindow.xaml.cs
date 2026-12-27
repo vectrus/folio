@@ -119,7 +119,7 @@ public partial class SelectionAssistWindow : Window
 
         if (!a && !b && !c)
         {
-            StatusText.Text = "Add an API key for Model A, Model B, or Model C under Edit → Settings…";
+            StatusText.Text = "Make Model A, Model B, or Model C ready under Edit → Settings…";
         }
     }
 
@@ -127,6 +127,7 @@ public partial class SelectionAssistWindow : Window
     {
         WebProviderCombo.Items.Clear();
         WebProviderCombo.Items.Add(WebSearchProviderKind.Both);
+        WebProviderCombo.Items.Add(WebSearchProviderKind.Articles);
         WebProviderCombo.Items.Add(WebSearchProviderKind.Tavily);
         WebProviderCombo.Items.Add(WebSearchProviderKind.Brave);
 
@@ -138,8 +139,8 @@ public partial class SelectionAssistWindow : Window
         };
 
         ProviderHintText.Text = _settings.HasTavilyKey() || _settings.HasBraveKey()
-            ? "If a provider fails or returns nothing, Folio falls back to the other key, then DuckDuckGo and Wikipedia."
-            : "No Tavily/Brave key set. Folio will search with DuckDuckGo and Wikipedia instead.";
+            ? "If a provider fails or returns nothing, Folio falls back to the other key, then DuckDuckGo and Wikipedia. Both also searches DOAJ and other article indexes. Articles searches those indexes only."
+            : "No Tavily/Brave key set. Folio will search with DuckDuckGo, Wikipedia, and scholarly article indexes. Choose Articles for papers only.";
     }
 
     private void Model_Changed(object sender, RoutedEventArgs e) => RefreshButtons();

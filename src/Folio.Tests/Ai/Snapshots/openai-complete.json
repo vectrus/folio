@@ -1,0 +1,15 @@
+{
+  "model": "gpt-4o",
+  "messages": [
+    {
+      "role": "system",
+      "content": "system-snapshot"
+    },
+    {
+      "role": "user",
+      "content": "user-snapshot"
+    }
+  ],
+  "max_completion_tokens": 16384,
+  "temperature": 0.2
+}

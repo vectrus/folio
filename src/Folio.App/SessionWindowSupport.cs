@@ -50,6 +50,16 @@ internal static class SessionWindowSupport
         return query.Markdown ?? string.Empty;
     }
 
+    public static Task<string> RefreshMemoryMarkdownAsync(
+        AppSettings settings,
+        string queryText,
+        string? mentionText,
+        bool includeMemory,
+        CancellationToken cancellationToken = default) =>
+        Task.Run(
+            () => RefreshMemoryMarkdown(settings, queryText, mentionText, includeMemory),
+            cancellationToken);
+
     public static void OpenFurtherReading(Window owner, ListBox list)
     {
         if (list.SelectedItem is not FurtherReadingChoice choice || string.IsNullOrWhiteSpace(choice.Hit.Url))

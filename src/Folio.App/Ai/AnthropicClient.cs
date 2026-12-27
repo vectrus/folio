@@ -7,26 +7,29 @@ namespace Folio.App.Ai;
 
 public sealed class AnthropicClient : IAiClient
 {
-    private static readonly HttpClient SharedHttpClient = new() { Timeout = TimeSpan.FromMinutes(10) };
+    private static readonly HttpClient SharedHttpClient = AiHttp.Create(TimeSpan.FromMinutes(10));
 
     private readonly HttpClient _http;
     private readonly string _apiKey;
     private readonly string _model;
     private readonly int _maxOutputTokens;
     private readonly int _maxContinuations;
+    private AiResolvedRequest? _request;
 
     public AnthropicClient(
         string apiKey,
         string model,
         int maxOutputTokens = 32_768,
         int maxContinuations = 4,
-        HttpClient? httpClient = null)
+        HttpClient? httpClient = null,
+        AiResolvedRequest? request = null)
     {
         _apiKey = apiKey ?? throw new ArgumentNullException(nameof(apiKey));
         _model = string.IsNullOrWhiteSpace(model) ? AppSettings.DefaultAnthropicModel : model.Trim();
         _maxOutputTokens = AiModelLimits.ClampOutputTokens(AiProvider.Anthropic, _model, maxOutputTokens);
         _maxContinuations = Math.Clamp(maxContinuations, 0, 20);
         _http = httpClient ?? SharedHttpClient;
+        _request = request;
     }
 
     public async Task TestConnectionAsync(CancellationToken cancellationToken = default)
@@ -49,11 +52,11 @@ public sealed class AnthropicClient : IAiClient
 
             using var request = new HttpRequestMessage(HttpMethod.Get, url);
             AddHeaders(request);
-            using var response = await _http.SendAsync(request, cancellationToken);
+            using var response = await SendAsync(request, cancellationToken);
             string body = await response.Content.ReadAsStringAsync(cancellationToken);
             if (!response.IsSuccessStatusCode)
             {
-                throw new InvalidOperationException(DescribeError(response.StatusCode, body));
+                throw new InvalidOperationException(AiRequestErrors.Describe("Anthropic", response.StatusCode, body));
             }
 
             using var doc = JsonDocument.Parse(body);
@@ -100,6 +103,11 @@ public sealed class AnthropicClient : IAiClient
             (string chunk, truncated) = await CompleteOnceAsync(systemPrompt, prompt, cancellationToken);
             sb.Append(chunk);
 
+            if (truncated && string.IsNullOrWhiteSpace(AiResponseText.VisibleAnswer(sb.ToString())))
+            {
+                throw new InvalidOperationException(AiResponseText.ThinkingUsedOutputMessage("Anthropic"));
+            }
+
             if (!truncated)
             {
                 break;
@@ -120,7 +128,7 @@ public sealed class AnthropicClient : IAiClient
                 TakeTail(sb.ToString(), 1500);
         }
 
-        string result = sb.ToString().Trim();
+        string result = AiResponseText.VisibleAnswer(sb.ToString()).Trim();
         if (string.IsNullOrWhiteSpace(result))
         {
             throw new InvalidOperationException("Anthropic returned an empty response.");
@@ -134,16 +142,25 @@ public sealed class AnthropicClient : IAiClient
         string userPrompt,
         CancellationToken cancellationToken)
     {
-        var payload = new
+        var payload = new Dictionary<string, object?>
         {
-            model = _model,
-            max_tokens = _maxOutputTokens,
-            system = systemPrompt,
-            messages = new[]
+            ["model"] = _model,
+            ["max_tokens"] = _maxOutputTokens,
+            ["system"] = systemPrompt,
+            ["messages"] = new[]
             {
                 new { role = "user", content = userPrompt },
             },
         };
+        if (_request?.Temperature is double temperature)
+        {
+            payload["temperature"] = temperature;
+        }
+
+        if (!string.IsNullOrWhiteSpace(_request?.Effort))
+        {
+            payload["output_config"] = new { effort = _request.Effort };
+        }
 
         string body = await SendWithRetryAsync(payload, cancellationToken);
 
@@ -160,7 +177,7 @@ public sealed class AnthropicClient : IAiClient
                 type.GetString() == "text" &&
                 block.TryGetProperty("text", out var text))
             {
-                sb.Append(text.GetString());
+                sb.Append(text.GetString() ?? string.Empty);
             }
         }
 
@@ -172,7 +189,7 @@ public sealed class AnthropicClient : IAiClient
         return (sb.ToString(), truncated);
     }
 
-    private async Task<string> SendWithRetryAsync(object payload, CancellationToken cancellationToken)
+    private async Task<string> SendWithRetryAsync(Dictionary<string, object?> payload, CancellationToken cancellationToken)
     {
         const int maxAttempts = 4;
         for (int attempt = 1; ; attempt++)
@@ -181,17 +198,22 @@ public sealed class AnthropicClient : IAiClient
             AddHeaders(request);
             request.Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
 
-            using var response = await _http.SendAsync(request, cancellationToken);
+            using var response = await SendAsync(request, cancellationToken);
             string body = await response.Content.ReadAsStringAsync(cancellationToken);
             if (response.IsSuccessStatusCode)
             {
                 return body;
             }
 
+            if ((int)response.StatusCode == 400 && TryDropRejectedParameter(payload, body))
+            {
+                continue;
+            }
+
             bool transient = (int)response.StatusCode == 429 || (int)response.StatusCode >= 500;
             if (!transient || attempt >= maxAttempts)
             {
-                throw new InvalidOperationException(DescribeError(response.StatusCode, body));
+                throw new InvalidOperationException(AiRequestErrors.Describe("Anthropic", response.StatusCode, body));
             }
 
             await Task.Delay(GetRetryDelay(response, attempt), cancellationToken);
@@ -231,11 +253,44 @@ public sealed class AnthropicClient : IAiClient
         return text[^maxChars..];
     }
 
+    private bool TryDropRejectedParameter(Dictionary<string, object?> payload, string body)
+    {
+        if (payload.ContainsKey("temperature") && body.Contains("temperature", StringComparison.OrdinalIgnoreCase))
+        {
+            payload.Remove("temperature");
+            AiRequestRules.RememberRejected(AiConnectionKind.Anthropic, _model, "temperature");
+            return true;
+        }
+
+        if (payload.ContainsKey("output_config") &&
+            (body.Contains("effort", StringComparison.OrdinalIgnoreCase) ||
+             body.Contains("output_config", StringComparison.OrdinalIgnoreCase)))
+        {
+            payload.Remove("output_config");
+            AiRequestRules.RememberRejected(AiConnectionKind.Anthropic, _model, "effort");
+            return true;
+        }
+
+        return false;
+    }
+
     private void AddHeaders(HttpRequestMessage request)
     {
         request.Headers.Add("x-api-key", _apiKey);
         request.Headers.Add("anthropic-version", "2023-06-01");
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+    }
+
+    private async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await _http.SendAsync(request, cancellationToken);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            throw new InvalidOperationException(AiRequestErrors.Unreachable("Anthropic", ex), ex);
+        }
     }
 
     private static string DescribeError(System.Net.HttpStatusCode status, string body)

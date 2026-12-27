@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Folio memory map</title>
+  <link rel="stylesheet" href="./map.css" />
+</head>
+<body>
+  <div id="toolbar">
+    <button type="button" id="resetView">Reset view</button>
+    <button type="button" id="toggleDim">2D / 3D</button>
+    <label>Colour
+      <select id="colorMode">
+        <option value="project">Project</option>
+        <option value="cluster">Cluster</option>
+      </select>
+    </label>
+    <label>Strength
+      <input id="strength" type="range" min="0" max="100" value="8" />
+    </label>
+    <label><input id="edgeSimilar" type="checkbox" checked /> Similar</label>
+    <label><input id="edgeDerived" type="checkbox" checked /> Derived</label>
+    <label><input id="edgeLinked" type="checkbox" checked /> Linked</label>
+  </div>
+  <canvas id="map"></canvas>
+  <div id="hud">
+    <div id="hover"></div>
+    <div id="legend">Loading map…</div>
+    <div id="edgeInfo"></div>
+    <div id="fps"></div>
+  </div>
+  <div id="menu" hidden>
+    <button type="button" data-action="openNode">Open</button>
+    <button type="button" data-action="hideNode">Hide from memory</button>
+    <button type="button" data-action="deleteNode">Delete from library…</button>
+  </div>
+  <script type="module" src="./boot.js"></script>
+</body>
+</html>

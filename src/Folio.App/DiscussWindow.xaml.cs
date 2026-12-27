@@ -58,7 +58,7 @@ public partial class DiscussWindow : Window
         if (!settings.CanUseAnyModel())
         {
             StatusText.Text =
-                "Discussion needs an API key for Model A, Model B, or Model C. Configure them under Edit → Settings…";
+                "Discussion needs a ready Model A, Model B, or Model C. Configure a connection under Edit → Settings…";
             SetAskEnabled(false);
         }
         else
@@ -125,7 +125,9 @@ public partial class DiscussWindow : Window
             WebProviderCombo.Items.Add(WebSearchProviderKind.Brave);
         }
 
-        // Both = keyed providers first, then DuckDuckGo/Wikipedia; always available.
+        // Articles = keyless scholarly indexes (DOAJ, OpenAlex, Crossref, PubMed, Europe PMC, arXiv).
+        WebProviderCombo.Items.Add(WebSearchProviderKind.Articles);
+        // Both = keyed providers first, then DuckDuckGo/Wikipedia, plus scholarly articles; always available.
         WebProviderCombo.Items.Add(WebSearchProviderKind.Both);
 
         if (WebProviderCombo.Items.Count > 0)
@@ -572,19 +574,21 @@ public partial class DiscussWindow : Window
         var settings = AppSettings.Load();
         if (askA && !settings.CanUseModelA())
         {
-            StatusText.Text = "Configure an API key for Model A under Edit → Settings…";
+            StatusText.Text = settings.DescribeSlotBlocker(ModelSlot.A);
             return;
         }
 
         if (askB && !settings.CanUseModelB())
         {
-            StatusText.Text = "Configure an API key for Model B under Edit → Settings…";
+            StatusText.Text = settings.DescribeSlotBlocker(ModelSlot.B);
             return;
         }
 
         if (askC && !settings.CanUseModelC())
         {
-            StatusText.Text = "Enable Model C and configure its API key under Edit → Settings…";
+            StatusText.Text = settings.ModelCEnabled
+                ? settings.DescribeSlotBlocker(ModelSlot.C)
+                : "Enable Model C under Edit → Settings…";
             return;
         }
 

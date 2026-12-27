@@ -12,7 +12,7 @@ public sealed class FolioSkillService
 
     private readonly AppSettings _settings;
     private readonly FolioSkillStore _store;
-    private readonly AiClientFactory _factory;
+    private readonly AiClientFactory? _legacyFactory;
 
     public FolioSkillService(
         AppSettings settings,
@@ -21,7 +21,7 @@ public sealed class FolioSkillService
     {
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
         _store = store ?? FolioSkillStore.FromSettings(settings);
-        _factory = factory ?? ((provider, modelId) => AiCoherenceService.CreateClient(_settings, provider, modelId));
+        _legacyFactory = factory;
     }
 
     public FolioSkillStore Store => _store;
@@ -111,7 +111,7 @@ public sealed class FolioSkillService
         ModelSlot slot = _settings.CanUseSlot(writer)
             ? writer
             : _settings.UsableSlots().FirstOrDefault();
-        IAiClient client = _factory(_settings.ProviderOf(slot), _settings.ModelIdOf(slot));
+        IAiClient client = SlotClient.Create(_settings, slot, AiActivity.SummarizeAndCombine, _legacyFactory);
         string reply = await client.CompleteAsync(system, user, cancellationToken);
         FolioSkill parsed = FolioSkillStore.Parse(reply, FallbackIdFromTitle(documentTitle));
         parsed = parsed with { Origin = FolioSkillOrigin.Generated };

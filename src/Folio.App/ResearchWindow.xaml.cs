@@ -205,7 +205,9 @@ public partial class ResearchWindow : Window
             WebProviderCombo.Items.Add(WebSearchProviderKind.Brave);
         }
 
-        // Both = keyed providers first, then DuckDuckGo/Wikipedia; always available.
+        // Articles = keyless scholarly indexes (DOAJ, OpenAlex, Crossref, PubMed, Europe PMC, arXiv).
+        WebProviderCombo.Items.Add(WebSearchProviderKind.Articles);
+        // Both = keyed providers first, then DuckDuckGo/Wikipedia, plus scholarly articles; always available.
         WebProviderCombo.Items.Add(WebSearchProviderKind.Both);
 
         if (WebProviderCombo.Items.Count > 0)
@@ -323,7 +325,7 @@ public partial class ResearchWindow : Window
         PrefillContinue(dialog.SelectedLoad);
     }
 
-    private void TryRestoreContinuedSession()
+    private async void TryRestoreContinuedSession()
     {
         if (string.IsNullOrWhiteSpace(_priorNotes) || _session is not null)
         {
@@ -334,7 +336,7 @@ public partial class ResearchWindow : Window
         {
             var settings = AppSettings.Load();
             int budget = Math.Max(2_000, settings.ClampMaxInputCharacters() / 3);
-            var assist = SessionAssistContext.Build(
+            var assist = await Task.Run(() => SessionAssistContext.Build(
                 settings,
                 _documentMarkdown,
                 _sources.CombinedSearchText(_documentTitle, _documentMarkdown),
@@ -343,7 +345,7 @@ public partial class ResearchWindow : Window
                 _attachItemIds,
                 MemoryCheck.IsChecked == true,
                 GuidanceCheck.IsChecked == true,
-                webSearchEnabled: false);
+                webSearchEnabled: false));
             _session = new ResearchService(
                 settings,
                 _documentTitle,
@@ -713,6 +715,24 @@ public partial class ResearchWindow : Window
         }
 
         AddSources(dialog.SelectedSources, $"Added {dialog.SelectedSources.Count} memory item(s) to this session.");
+    }
+
+    private void MemoryMap_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy)
+        {
+            return;
+        }
+
+        var store = LibraryStore.FromSettings();
+        var dialog = new MemoryWindow(
+            (markdown, title) => _openNotesTab(markdown),
+            store,
+            sources => AddSources(sources, $"Added {sources.Count} memory item(s) to this session."))
+        {
+            Owner = this,
+        };
+        dialog.ShowDialog();
     }
 
     private void SearchLinks_Click(object sender, RoutedEventArgs e)
@@ -1213,11 +1233,12 @@ public partial class ResearchWindow : Window
 
             if (MemoryCheck.IsChecked == true)
             {
-                string memory = SessionWindowSupport.RefreshMemoryMarkdown(
+                string memory = await SessionWindowSupport.RefreshMemoryMarkdownAsync(
                     AppSettings.Load(),
                     _sources.CombinedSearchText(_documentTitle, _documentMarkdown) + "\n\n" + message,
                     message,
-                    includeMemory: true);
+                    includeMemory: true,
+                    _cts.Token);
                 _session.UpdateAssistContext(memoryContext: memory);
             }
 

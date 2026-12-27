@@ -47,12 +47,18 @@
                         Margin="0,0,8,4"
                         Click="SearchMemory_Click"
                         ToolTip="Search geometric memory and add a stored note, book, or link." />
+                <Button x:Name="MemoryMapButton"
+                        Content="Memory map…"
+                        MinWidth="110" Height="28"
+                        Margin="0,0,8,4"
+                        Click="MemoryMap_Click"
+                        ToolTip="Open the memory map. Analyze can add selected nodes to this session." />
                 <Button x:Name="SearchLinksButton"
                         Content="Search links…"
                         MinWidth="110" Height="28"
                         Margin="0,0,0,4"
                         Click="SearchLinks_Click"
-                        ToolTip="Search the web, add pages as sources, and keep links as further reading." />
+                        ToolTip="Search the web or scholarly articles, add pages as sources, and keep links as further reading." />
             </WrapPanel>
             <TextBlock x:Name="HeaderText" FontWeight="SemiBold" TextWrapping="Wrap"
                        VerticalAlignment="Center" />

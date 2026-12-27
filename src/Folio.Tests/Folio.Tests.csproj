@@ -23,4 +23,10 @@
     <ProjectReference Include="..\Folio.App\Folio.App.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <None Update="Ai\Snapshots\*.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
+
 </Project>

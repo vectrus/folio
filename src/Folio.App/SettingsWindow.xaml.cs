@@ -8,83 +8,466 @@ namespace Folio.App;
 public partial class SettingsWindow : Window
 {
     private readonly AppSettings _settings;
-    private bool _suppressProviderEvents;
+    private bool _suppressEvents;
+    private bool _removeConnectionKey;
+    private bool _removeTavilyKey;
+    private bool _removeBraveKey;
+    private int _refreshA;
+    private int _refreshB;
+    private int _refreshC;
+
+    /// <summary>Tests set this so opening Settings never calls a live model API.</summary>
+    internal static bool SuppressNetworkRefreshForTests { get; set; }
 
     public SettingsWindow()
     {
         InitializeComponent();
         _settings = AppSettings.Load();
+        _settings.EnsureConnections();
 
-        ModelAProviderCombo.Items.Add(AiProvider.Anthropic);
-        ModelAProviderCombo.Items.Add(AiProvider.OpenAi);
-        ModelBProviderCombo.Items.Add(AiProvider.Anthropic);
-        ModelBProviderCombo.Items.Add(AiProvider.OpenAi);
-        ModelCProviderCombo.Items.Add(AiProvider.Anthropic);
-        ModelCProviderCombo.Items.Add(AiProvider.OpenAi);
+        _suppressEvents = true;
+        FillKindCombo();
+        FillHeaderCombo();
+        FillEffortCombos();
+        FillTemperatureCombos();
+        FillPreviewCombos();
+        BindFromSettings();
+        _suppressEvents = false;
+        RefreshExplanations();
 
-        _suppressProviderEvents = true;
-        ModelAProviderCombo.SelectedItem = _settings.ModelAProvider;
-        ModelBProviderCombo.SelectedItem = _settings.ModelBProvider;
-        ModelCProviderCombo.SelectedItem = _settings.ModelCProvider;
+        if (!string.IsNullOrWhiteSpace(AppSettings.LastLoadWarning))
+        {
+            StatusText.Text = AppSettings.LastLoadWarning;
+            StatusText.Foreground = System.Windows.Media.Brushes.DarkRed;
+        }
+
+        Loaded += async (_, _) =>
+        {
+            if (SuppressNetworkRefreshForTests)
+            {
+                return;
+            }
+
+            await RefreshSlotAsync(ModelSlot.A, silent: true);
+            await RefreshSlotAsync(ModelSlot.B, silent: true);
+            if (ModelCEnabledCheck.IsChecked == true)
+            {
+                await RefreshSlotAsync(ModelSlot.C, silent: true);
+            }
+        };
+    }
+
+    internal void SelectTabForTests(string header)
+    {
+        foreach (TabItem tab in SettingsTabs.Items)
+        {
+            if (string.Equals(tab.Header?.ToString(), header, StringComparison.Ordinal))
+            {
+                SettingsTabs.SelectedItem = tab;
+                return;
+            }
+        }
+    }
+
+    internal string PreviewTextForTests => PreviewText.Text ?? string.Empty;
+
+    internal string UsedForAForTests => UsedForA.Text ?? string.Empty;
+
+    private void FillKindCombo()
+    {
+        ConnectionKindCombo.Items.Clear();
+        foreach (AiConnectionKind kind in Enum.GetValues<AiConnectionKind>())
+        {
+            ConnectionKindCombo.Items.Add(kind);
+        }
+    }
+
+    private void FillHeaderCombo()
+    {
+        ConnectionHeaderCombo.Items.Clear();
+        ConnectionHeaderCombo.Items.Add(AiKeyHeaderStyle.None);
+        ConnectionHeaderCombo.Items.Add(AiKeyHeaderStyle.Bearer);
+        ConnectionHeaderCombo.Items.Add(AiKeyHeaderStyle.AnthropicApiKey);
+    }
+
+    private void FillEffortCombos()
+    {
+        foreach (ComboBox combo in new[] { ModelAEffortCombo, ModelBEffortCombo, ModelCEffortCombo })
+        {
+            combo.Items.Clear();
+            combo.Items.Add(EffortLevel.ModelDefault);
+            combo.Items.Add(EffortLevel.Low);
+            combo.Items.Add(EffortLevel.Medium);
+            combo.Items.Add(EffortLevel.High);
+        }
+    }
+
+    private void FillTemperatureCombos()
+    {
+        foreach (ComboBox combo in new[]
+                 {
+                     CheckTemperatureCombo, SummarizeTemperatureCombo, ResearchTemperatureCombo,
+                     IdeasTemperatureCombo, WriteTemperatureCombo, DiscussTemperatureCombo,
+                 })
+        {
+            combo.Items.Clear();
+            foreach (TemperatureChoice choice in Enum.GetValues<TemperatureChoice>())
+            {
+                combo.Items.Add(choice);
+            }
+        }
+    }
+
+    private void FillPreviewCombos()
+    {
+        PreviewActivityCombo.Items.Clear();
+        foreach (AiActivity activity in Enum.GetValues<AiActivity>())
+        {
+            PreviewActivityCombo.Items.Add(activity);
+        }
+
+        PreviewActivityCombo.SelectedItem = AiActivity.Discuss;
+        PreviewSlotCombo.Items.Clear();
+        PreviewSlotCombo.Items.Add(ModelSlot.A);
+        PreviewSlotCombo.Items.Add(ModelSlot.B);
+        PreviewSlotCombo.SelectedItem = ModelSlot.A;
+    }
+
+    private void BindFromSettings()
+    {
+        RefreshConnectionList(selectId: _settings.Connections.FirstOrDefault()?.Id);
+        FillConnectionCombos();
         ModelCEnabledCheck.IsChecked = _settings.ModelCEnabled;
-        SetComboText(ModelACombo, _settings.ResolveModelId(_settings.ModelAProvider, _settings.ModelAId));
-        SetComboText(ModelBCombo, _settings.ResolveModelId(_settings.ModelBProvider, _settings.ModelBId));
-        SetComboText(ModelCCombo, _settings.ResolveModelId(_settings.ModelCProvider, _settings.ModelCId));
-        UpdateModelCEnabledUi();
+        SetComboText(ModelACombo, _settings.ModelIdOf(ModelSlot.A));
+        SetComboText(ModelBCombo, _settings.ModelIdOf(ModelSlot.B));
+        SetComboText(ModelCCombo, _settings.ModelIdOf(ModelSlot.C));
+        ModelAEffortCombo.SelectedItem = _settings.ModelAEffort;
+        ModelBEffortCombo.SelectedItem = _settings.ModelBEffort;
+        ModelCEffortCombo.SelectedItem = _settings.ModelCEffort;
+        ModelAOutputBox.Text = _settings.SlotMaxOutputTokens(ModelSlot.A).ToString();
+        ModelBOutputBox.Text = _settings.SlotMaxOutputTokens(ModelSlot.B).ToString();
+        ModelCOutputBox.Text = _settings.SlotMaxOutputTokens(ModelSlot.C).ToString();
+        ModelAContextBox.Text = _settings.ModelAContextTokens.ToString();
+        ModelBContextBox.Text = _settings.ModelBContextTokens.ToString();
+        ModelCContextBox.Text = _settings.ModelCContextTokens.ToString();
+        CheckTemperatureCombo.SelectedItem = _settings.CheckCritiqueTemperature;
+        SummarizeTemperatureCombo.SelectedItem = _settings.SummarizeCombineTemperature;
+        ResearchTemperatureCombo.SelectedItem = _settings.ResearchTemperature;
+        IdeasTemperatureCombo.SelectedItem = _settings.IdeasTemperature;
+        WriteTemperatureCombo.SelectedItem = _settings.WriteTemperature;
+        DiscussTemperatureCombo.SelectedItem = _settings.DiscussTemperature;
+        CheckCustomBox.Text = _settings.CheckCritiqueCustomTemperature.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        SummarizeCustomBox.Text = _settings.SummarizeCombineCustomTemperature.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        ResearchCustomBox.Text = _settings.ResearchCustomTemperature.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        IdeasCustomBox.Text = _settings.IdeasCustomTemperature.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        WriteCustomBox.Text = _settings.WriteCustomTemperature.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        DiscussCustomBox.Text = _settings.DiscussCustomTemperature.ToString(System.Globalization.CultureInfo.InvariantCulture);
         MaxInputBox.Text = _settings.ClampMaxInputCharacters().ToString();
         MaxOutputBox.Text = _settings.ClampMaxOutputTokens().ToString();
         ContinuationsBox.Text = _settings.ClampMaxOutputContinuations().ToString();
         LibraryRootBox.Text = _settings.LibraryRootPath ?? string.Empty;
-        _suppressProviderEvents = false;
-
-        ModelACombo.SelectionChanged += LimitsOrModels_Changed;
-        ModelBCombo.SelectionChanged += LimitsOrModels_Changed;
-        ModelCCombo.SelectionChanged += LimitsOrModels_Changed;
-        ModelACombo.LostKeyboardFocus += (_, _) => UpdateOutputTokenCompatibilityWarning();
-        ModelBCombo.LostKeyboardFocus += (_, _) => UpdateOutputTokenCompatibilityWarning();
-        ModelCCombo.LostKeyboardFocus += (_, _) => UpdateOutputTokenCompatibilityWarning();
-
-        StatusText.Text =
-            $"Anthropic: {_settings.DescribeKeySource(AiProvider.Anthropic)} · " +
-            $"OpenAI: {_settings.DescribeKeySource(AiProvider.OpenAi)} · " +
-            $"Tavily: {_settings.DescribeTavilyKeySource()} · " +
-            $"Brave: {_settings.DescribeBraveKeySource()}";
-
-        UpdateOutputTokenCompatibilityWarning();
-
-        Loaded += async (_, _) =>
-        {
-            if (_settings.HasApiKey(SelectedProvider(ModelAProviderCombo)))
-            {
-                await RefreshSlotAsync(ModelAProviderCombo, ModelACombo, silent: true);
-            }
-
-            if (_settings.HasApiKey(SelectedProvider(ModelBProviderCombo)))
-            {
-                await RefreshSlotAsync(ModelBProviderCombo, ModelBCombo, silent: true);
-            }
-
-            if (ModelCEnabledCheck.IsChecked == true &&
-                _settings.HasApiKey(SelectedProvider(ModelCProviderCombo)))
-            {
-                await RefreshSlotAsync(ModelCProviderCombo, ModelCCombo, silent: true);
-            }
-
-            UpdateOutputTokenCompatibilityWarning();
-        };
+        TavilyKeyStatus.Text = "Tavily: " + _settings.DescribeTavilyKeySource();
+        BraveKeyStatus.Text = "Brave: " + _settings.DescribeBraveKeySource();
+        UpdateModelCEnabledUi();
     }
 
-    private static AiProvider SelectedProvider(ComboBox combo) =>
-        combo.SelectedItem is AiProvider p ? p : AiProvider.Anthropic;
+    private void RefreshConnectionList(string? selectId)
+    {
+        ConnectionList.Items.Clear();
+        foreach (AiConnection connection in _settings.Connections)
+        {
+            ConnectionList.Items.Add(new ConnectionRow(connection, DescribeConnectionStatus(connection)));
+        }
+
+        if (selectId is not null)
+        {
+            for (int i = 0; i < ConnectionList.Items.Count; i++)
+            {
+                if (ConnectionList.Items[i] is ConnectionRow row &&
+                    string.Equals(row.Connection.Id, selectId, StringComparison.OrdinalIgnoreCase))
+                {
+                    ConnectionList.SelectedIndex = i;
+                    break;
+                }
+            }
+        }
+
+        if (ConnectionList.SelectedItem is null && ConnectionList.Items.Count > 0)
+        {
+            ConnectionList.SelectedIndex = 0;
+        }
+
+        BindSelectedConnection();
+    }
+
+    private void FillConnectionCombos()
+    {
+        FillOneConnectionCombo(ModelAConnectionCombo, _settings.ModelAConnectionId);
+        FillOneConnectionCombo(ModelBConnectionCombo, _settings.ModelBConnectionId);
+        FillOneConnectionCombo(ModelCConnectionCombo, _settings.ModelCConnectionId);
+    }
+
+    private void FillOneConnectionCombo(ComboBox combo, string selectedId)
+    {
+        combo.Items.Clear();
+        foreach (AiConnection connection in _settings.Connections)
+        {
+            combo.Items.Add(new ConnectionRow(connection, DescribeConnectionStatus(connection)));
+        }
+
+        for (int i = 0; i < combo.Items.Count; i++)
+        {
+            if (combo.Items[i] is ConnectionRow row &&
+                string.Equals(row.Connection.Id, selectedId, StringComparison.OrdinalIgnoreCase))
+            {
+                combo.SelectedIndex = i;
+                return;
+            }
+        }
+
+        if (combo.Items.Count > 0)
+        {
+            combo.SelectedIndex = 0;
+        }
+    }
+
+    private string DescribeConnectionStatus(AiConnection connection)
+    {
+        if (string.IsNullOrWhiteSpace(connection.BaseAddress))
+        {
+            return "Needs an address";
+        }
+
+        if (connection.NeedsApiKey && string.IsNullOrWhiteSpace(_settings.GetApiKey(connection)))
+        {
+            return "Needs a key";
+        }
+
+        string local = connection.Kind == AiConnectionKind.Ollama || AppSettings.IsLoopbackAddress(connection.BaseAddress)
+            ? " · this computer"
+            : string.Empty;
+        return "Ready" + local;
+    }
+
+    private AiConnection? SelectedConnection() =>
+        ConnectionList.SelectedItem is ConnectionRow row ? row.Connection : null;
+
+    private void BindSelectedConnection()
+    {
+        AiConnection? connection = SelectedConnection();
+        if (connection is null)
+        {
+            return;
+        }
+
+        bool previous = _suppressEvents;
+        _suppressEvents = true;
+        ConnectionNameBox.Text = connection.Name;
+        ConnectionKindCombo.SelectedItem = connection.Kind;
+        ConnectionKindCombo.IsEnabled = !connection.IsBuiltIn;
+        ConnectionAddressBox.Text = connection.BaseAddress;
+        ConnectionEnvBox.Text = connection.EnvironmentVariableName;
+        ConnectionHeaderCombo.SelectedItem = connection.KeyHeaderStyle;
+        ConnectionKeyBox.Password = string.Empty;
+        _removeConnectionKey = false;
+        bool hasKey = !string.IsNullOrWhiteSpace(_settings.GetApiKey(connection));
+        ConnectionKeyStatus.Text = hasKey
+            ? "A key is saved. It is not shown."
+            : connection.NeedsApiKey ? "No key saved." : "This connection does not need a key.";
+        ConnectionStatusText.Text = connection.Name + ": " + DescribeConnectionStatus(connection);
+        _suppressEvents = previous;
+    }
+
+    private void ApplySelectedConnectionFields()
+    {
+        AiConnection? connection = SelectedConnection();
+        if (connection is null)
+        {
+            return;
+        }
+
+        connection.Name = string.IsNullOrWhiteSpace(ConnectionNameBox.Text) ? connection.Name : ConnectionNameBox.Text.Trim();
+        if (!connection.IsBuiltIn && ConnectionKindCombo.SelectedItem is AiConnectionKind kind)
+        {
+            connection.Kind = kind;
+        }
+
+        connection.BaseAddress = ConnectionAddressBox.Text?.Trim() ?? string.Empty;
+        connection.EnvironmentVariableName = ConnectionEnvBox.Text?.Trim() ?? string.Empty;
+        if (ConnectionHeaderCombo.SelectedItem is AiKeyHeaderStyle header)
+        {
+            connection.KeyHeaderStyle = header;
+        }
+
+        if (!string.IsNullOrWhiteSpace(ConnectionKeyBox.Password))
+        {
+            _settings.SetConnectionApiKey(connection, ConnectionKeyBox.Password);
+            ConnectionKeyBox.Password = string.Empty;
+        }
+        else if (_removeConnectionKey)
+        {
+            _settings.SetConnectionApiKey(connection, string.Empty);
+            _removeConnectionKey = false;
+        }
+
+        if (connection.Kind == AiConnectionKind.Ollama && !string.IsNullOrWhiteSpace(connection.BaseAddress))
+        {
+            _settings.OllamaUrl = connection.BaseAddress;
+        }
+    }
+
+    private void ConnectionList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_suppressEvents)
+        {
+            return;
+        }
+
+        BindSelectedConnection();
+    }
+
+    private void ConnectionField_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_suppressEvents)
+        {
+            return;
+        }
+
+        ApplySelectedConnectionFields();
+        RefreshConnectionList(SelectedConnection()?.Id);
+        RefreshExplanations();
+    }
+
+    private void ConnectionKind_SelectionChanged(object sender, SelectionChangedEventArgs e) =>
+        ConnectionField_Changed(sender, e);
+
+    private void ConnectionHeader_SelectionChanged(object sender, SelectionChangedEventArgs e) =>
+        ConnectionField_Changed(sender, e);
+
+    private void AddConnection_Click(object sender, RoutedEventArgs e)
+    {
+        ApplyDraftToSettings();
+        var created = new AiConnection
+        {
+            Id = AiConnection.NewCustomId(),
+            Name = "Guidance AI (company)",
+            Kind = AiConnectionKind.Guidance,
+            BaseAddress = string.Empty,
+            KeyHeaderStyle = AiKeyHeaderStyle.Bearer,
+        };
+        _settings.Connections.Add(created);
+        RefreshConnectionList(created.Id);
+        FillConnectionCombos();
+        StatusText.Text = "New connection added. Enter its address and key, then Save.";
+    }
+
+    private void RemoveConnection_Click(object sender, RoutedEventArgs e)
+    {
+        ApplyDraftToSettings();
+        AiConnection? connection = SelectedConnection();
+        if (connection is null)
+        {
+            return;
+        }
+
+        IReadOnlyList<ModelSlot> used = _settings.SlotsUsingConnection(connection.Id);
+        string? replacement = null;
+        if (used.Count > 0)
+        {
+            AiConnection? other = _settings.Connections.FirstOrDefault(c =>
+                !string.Equals(c.Id, connection.Id, StringComparison.OrdinalIgnoreCase));
+            if (other is null)
+            {
+                MessageBox.Show(this, "No other connection is available for those slots.", "Settings");
+                return;
+            }
+
+            MessageBoxResult confirmUsed = MessageBox.Show(
+                this,
+                "Slots " + string.Join(", ", used.Select(s => s.Letter())) +
+                " use " + connection.Name + ". They will move to " + other.Name + ". Continue?",
+                "Settings",
+                MessageBoxButton.YesNo);
+            if (confirmUsed != MessageBoxResult.Yes)
+            {
+                return;
+            }
+
+            replacement = other.Id;
+        }
+
+        MessageBoxResult confirm = MessageBox.Show(
+            this,
+            "Remove " + connection.Name + "? Its saved key will also be removed.",
+            "Settings",
+            MessageBoxButton.YesNo);
+        if (confirm != MessageBoxResult.Yes)
+        {
+            return;
+        }
+
+        if (!_settings.TryRemoveConnection(connection.Id, replacement, out string error))
+        {
+            MessageBox.Show(this, error, "Settings");
+            return;
+        }
+
+        RefreshConnectionList(_settings.Connections.FirstOrDefault()?.Id);
+        FillConnectionCombos();
+        RefreshExplanations();
+    }
+
+    internal bool TryRemoveConnectionForTests(string connectionId, string? replacementId, out string error) =>
+        _settings.TryRemoveConnection(connectionId, replacementId, out error);
+
+    private void ReplaceConnectionKey_Click(object sender, RoutedEventArgs e) => ConnectionKeyBox.Focus();
+
+    private void RemoveConnectionKey_Click(object sender, RoutedEventArgs e)
+    {
+        _removeConnectionKey = true;
+        ConnectionKeyBox.Password = string.Empty;
+        ConnectionKeyStatus.Text = "The key will be removed when you save.";
+    }
+
+    private void ReplaceTavilyKey_Click(object sender, RoutedEventArgs e) => TavilyKeyBox.Focus();
+
+    private void RemoveTavilyKey_Click(object sender, RoutedEventArgs e)
+    {
+        _removeTavilyKey = true;
+        TavilyKeyBox.Password = string.Empty;
+        TavilyKeyStatus.Text = "The Tavily key will be removed when you save.";
+    }
+
+    private void ReplaceBraveKey_Click(object sender, RoutedEventArgs e) => BraveKeyBox.Focus();
+
+    private void RemoveBraveKey_Click(object sender, RoutedEventArgs e)
+    {
+        _removeBraveKey = true;
+        BraveKeyBox.Password = string.Empty;
+        BraveKeyStatus.Text = "The Brave key will be removed when you save.";
+    }
 
     private static string ComboText(ComboBox combo)
     {
-        if (combo.SelectedItem is string s && !string.IsNullOrWhiteSpace(s))
+        string typed = (combo.Text ?? string.Empty).Trim();
+        if (!string.IsNullOrWhiteSpace(typed))
         {
-            return s.Trim();
+            return RawModelId(typed);
         }
 
-        return (combo.Text ?? string.Empty).Trim();
+        if (combo.SelectedItem is string s && !string.IsNullOrWhiteSpace(s))
+        {
+            return RawModelId(s);
+        }
+
+        return string.Empty;
+    }
+
+    internal static string RawModelId(string value)
+    {
+        string trimmed = value.Trim();
+        int cut = trimmed.IndexOf(" · ", StringComparison.Ordinal);
+        return cut > 0 ? trimmed[..cut] : trimmed;
     }
 
     private static void SetComboText(ComboBox combo, string model)
@@ -102,82 +485,151 @@ public partial class SettingsWindow : Window
         }
 
         if (!combo.Items.Cast<object>().Any(i =>
-                string.Equals(i?.ToString(), model, StringComparison.OrdinalIgnoreCase)))
+                string.Equals(RawModelId(i?.ToString() ?? string.Empty), model, StringComparison.OrdinalIgnoreCase)))
         {
             combo.Items.Insert(0, model);
         }
     }
 
-    private void ModelAProvider_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void ModelAConnection_SelectionChanged(object sender, SelectionChangedEventArgs e) =>
+        SlotConnectionChanged(ModelSlot.A, ModelAConnectionCombo, ModelACombo);
+
+    private void ModelBConnection_SelectionChanged(object sender, SelectionChangedEventArgs e) =>
+        SlotConnectionChanged(ModelSlot.B, ModelBConnectionCombo, ModelBCombo);
+
+    private void ModelCConnection_SelectionChanged(object sender, SelectionChangedEventArgs e) =>
+        SlotConnectionChanged(ModelSlot.C, ModelCConnectionCombo, ModelCCombo);
+
+    private void SlotConnectionChanged(ModelSlot slot, ComboBox connectionCombo, ComboBox modelCombo)
     {
-        if (_suppressProviderEvents)
+        if (_suppressEvents || connectionCombo.SelectedItem is not ConnectionRow row)
         {
             return;
         }
 
-        string fallback = SelectedProvider(ModelAProviderCombo) == AiProvider.OpenAi
+        _settings.SetConnectionId(slot, row.Connection.Id);
+        string fallback = row.Connection.Kind == AiConnectionKind.OpenAi
             ? AppSettings.DefaultOpenAiModel
-            : AppSettings.DefaultAnthropicModel;
-        ModelACombo.Items.Clear();
-        SetComboText(ModelACombo, fallback);
-        UpdateOutputTokenCompatibilityWarning();
-        _ = RefreshSlotAsync(ModelAProviderCombo, ModelACombo, silent: true);
-    }
-
-    private void ModelBProvider_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (_suppressProviderEvents)
+            : row.Connection.Kind == AiConnectionKind.Anthropic
+                ? AppSettings.DefaultAnthropicModel
+                : ComboText(modelCombo);
+        if (string.IsNullOrWhiteSpace(ComboText(modelCombo)) ||
+            row.Connection.Kind is AiConnectionKind.OpenAi or AiConnectionKind.Anthropic)
         {
-            return;
+            modelCombo.Items.Clear();
+            if (!string.IsNullOrWhiteSpace(fallback))
+            {
+                SetComboText(modelCombo, fallback);
+            }
         }
 
-        string fallback = SelectedProvider(ModelBProviderCombo) == AiProvider.OpenAi
-            ? AppSettings.DefaultOpenAiModel
-            : AppSettings.DefaultAnthropicModel;
-        ModelBCombo.Items.Clear();
-        SetComboText(ModelBCombo, fallback);
-        UpdateOutputTokenCompatibilityWarning();
-        _ = RefreshSlotAsync(ModelBProviderCombo, ModelBCombo, silent: true);
-    }
-
-    private void ModelCProvider_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (_suppressProviderEvents)
+        RefreshExplanations();
+        if (!SuppressNetworkRefreshForTests)
         {
-            return;
+            _ = RefreshSlotAsync(slot, silent: true);
         }
-
-        string fallback = SelectedProvider(ModelCProviderCombo) == AiProvider.OpenAi
-            ? AppSettings.DefaultOpenAiModel
-            : AppSettings.DefaultAnthropicModel;
-        ModelCCombo.Items.Clear();
-        SetComboText(ModelCCombo, fallback);
-        UpdateOutputTokenCompatibilityWarning();
-        _ = RefreshSlotAsync(ModelCProviderCombo, ModelCCombo, silent: true);
     }
 
     private void ModelCEnabled_Changed(object sender, RoutedEventArgs e)
     {
         UpdateModelCEnabledUi();
-        UpdateOutputTokenCompatibilityWarning();
+        if (!_suppressEvents)
+        {
+            RefreshExplanations();
+        }
     }
 
     private void UpdateModelCEnabledUi()
     {
         bool enabled = ModelCEnabledCheck.IsChecked == true;
-        ModelCHeader.IsEnabled = enabled;
-        ModelCProviderLabel.IsEnabled = enabled;
-        ModelCProviderCombo.IsEnabled = enabled;
-        ModelCModelLabel.IsEnabled = enabled;
-        ModelCCombo.IsEnabled = enabled;
-        RefreshModelCButton.IsEnabled = enabled;
+        ModelCPanel.IsEnabled = enabled;
+        ModelCPanel.Visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void LimitsOrModels_Changed(object sender, TextChangedEventArgs e) =>
         UpdateOutputTokenCompatibilityWarning();
 
-    private void LimitsOrModels_Changed(object sender, SelectionChangedEventArgs e) =>
+    private void SlotOption_Changed(object sender, RoutedEventArgs e)
+    {
+        if (!_suppressEvents)
+        {
+            RefreshExplanations();
+        }
+    }
+
+    private void AnswerOption_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_suppressEvents)
+        {
+            RefreshExplanations();
+        }
+    }
+
+    private void AnswerOption_Changed(object sender, RoutedEventArgs e)
+    {
+        if (!_suppressEvents)
+        {
+            RefreshExplanations();
+        }
+    }
+
+    private void RefreshExplanations()
+    {
+        if (UsedForA is null)
+        {
+            return;
+        }
+
+        ApplyDraftToSettings();
+        UsedForA.Text = "Used for: " + _settings.DescribeUsedFor(ModelSlot.A);
+        UsedForB.Text = "Used for: " + _settings.DescribeUsedFor(ModelSlot.B);
+        UsedForC.Text = "Used for: " + _settings.DescribeUsedFor(ModelSlot.C);
+        UpdateSlotSupport(ModelSlot.A, ModelAEffortCombo, ModelAEffortReason, ModelAContextPanel);
+        UpdateSlotSupport(ModelSlot.B, ModelBEffortCombo, ModelBEffortReason, ModelBContextPanel);
+        UpdateSlotSupport(ModelSlot.C, ModelCEffortCombo, ModelCEffortReason, ModelCContextPanel);
+        PairIndependenceWarning.Text = DescribePairIndependence();
+        UpdatePreview();
         UpdateOutputTokenCompatibilityWarning();
+    }
+
+    private void UpdateSlotSupport(ModelSlot slot, ComboBox effortCombo, TextBlock reason, StackPanel contextPanel)
+    {
+        AiConnection connection = _settings.ConnectionOf(slot);
+        bool effort = AiRequestRules.SupportsEffort(connection.Kind, _settings.ModelIdOf(slot));
+        effortCombo.IsEnabled = effort;
+        reason.Text = effort ? string.Empty : "This model does not support effort, so Folio sends the model default.";
+        contextPanel.Visibility = connection.Kind == AiConnectionKind.Ollama ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private string DescribePairIndependence()
+    {
+        var notes = new List<string>();
+        CheckPair(_settings.ResearchPair(), "Research", notes);
+        CheckPair(_settings.RedTeamPair(), "Red-team", notes);
+        CheckPair(_settings.BlogPair(), "Blog", notes);
+        CheckPair(_settings.SummarizePair(), "Summarize", notes);
+        return string.Join(" ", notes);
+    }
+
+    private void CheckPair(ModelPair pair, string name, List<string> notes)
+    {
+        if (string.Equals(_settings.ConnectionIdOf(pair.Primary), _settings.ConnectionIdOf(pair.Partner), StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(_settings.ModelIdOf(pair.Primary), _settings.ModelIdOf(pair.Partner), StringComparison.OrdinalIgnoreCase))
+        {
+            notes.Add(name + " uses the same connection and model for both roles, so the check is not independent.");
+        }
+    }
+
+    private void UpdatePreview()
+    {
+        AiActivity activity = PreviewActivityCombo.SelectedItem is AiActivity a ? a : AiActivity.Discuss;
+        ModelSlot slot = PreviewSlotCombo.SelectedItem is ModelSlot s ? s : ModelSlot.A;
+        PreviewText.Text = _settings.DescribeRequestPreview(slot, activity);
+        AiResolvedRequest resolved = _settings.ResolveRequest(slot, activity);
+        TemperatureSupportText.Text = resolved.Temperature is null
+            ? "Temperature: " + resolved.TemperatureNote
+            : "Temperature will be sent.";
+    }
 
     private void UpdateOutputTokenCompatibilityWarning()
     {
@@ -188,12 +640,12 @@ public partial class SettingsWindow : Window
 
         int requested = ParseIntOr(MaxOutputBox.Text, _settings.ClampMaxOutputTokens());
         string? warning = AiModelLimits.DescribeOutputTokenCompatibility(
-            SelectedProvider(ModelAProviderCombo),
+            _settings.ProviderOf(ModelSlot.A),
             ComboText(ModelACombo),
-            SelectedProvider(ModelBProviderCombo),
+            _settings.ProviderOf(ModelSlot.B),
             ComboText(ModelBCombo),
             requested,
-            ModelCEnabledCheck.IsChecked == true ? SelectedProvider(ModelCProviderCombo) : null,
+            ModelCEnabledCheck.IsChecked == true ? _settings.ProviderOf(ModelSlot.C) : null,
             ModelCEnabledCheck.IsChecked == true ? ComboText(ModelCCombo) : null);
 
         if (string.IsNullOrWhiteSpace(warning))
@@ -208,35 +660,65 @@ public partial class SettingsWindow : Window
     }
 
     private async void RefreshModelA_Click(object sender, RoutedEventArgs e) =>
-        await RefreshSlotAsync(ModelAProviderCombo, ModelACombo, silent: false);
+        await RefreshSlotAsync(ModelSlot.A, silent: false);
 
     private async void RefreshModelB_Click(object sender, RoutedEventArgs e) =>
-        await RefreshSlotAsync(ModelBProviderCombo, ModelBCombo, silent: false);
+        await RefreshSlotAsync(ModelSlot.B, silent: false);
 
     private async void RefreshModelC_Click(object sender, RoutedEventArgs e) =>
-        await RefreshSlotAsync(ModelCProviderCombo, ModelCCombo, silent: false);
+        await RefreshSlotAsync(ModelSlot.C, silent: false);
 
-    private async Task RefreshSlotAsync(ComboBox providerCombo, ComboBox modelCombo, bool silent)
+    private async Task RefreshSlotAsync(ModelSlot slot, bool silent)
     {
-        AiProvider provider = SelectedProvider(providerCombo);
+        ComboBox modelCombo = slot switch
+        {
+            ModelSlot.B => ModelBCombo,
+            ModelSlot.C => ModelCCombo,
+            _ => ModelACombo,
+        };
         string keep = ComboText(modelCombo);
+        int token = slot switch
+        {
+            ModelSlot.B => ++_refreshB,
+            ModelSlot.C => ++_refreshC,
+            _ => ++_refreshA,
+        };
 
         if (!silent)
         {
-            StatusText.Text = $"Fetching {provider} models…";
+            StatusText.Text = "Fetching models…";
             StatusText.Foreground = System.Windows.Media.Brushes.DimGray;
         }
 
         try
         {
-            var draft = BuildDraftSettings();
-            if (!draft.HasApiKey(provider))
+            ApplyDraftToSettings();
+            IAiClient client = AiClients.Create(_settings, slot, AiActivity.Discuss);
+            IReadOnlyList<string> models;
+            if (_settings.ConnectionOf(slot).Kind == AiConnectionKind.Ollama && client is OllamaClient ollama)
             {
-                throw new InvalidOperationException($"No API key for {provider}.");
+                IReadOnlyList<OllamaModelInfo> info = await ollama.ListModelInfoAsync();
+                models = info.Select(m => m.DisplayName).ToList();
+                OllamaModelInfo? match = info.FirstOrDefault(m =>
+                    string.Equals(m.Name, keep, StringComparison.OrdinalIgnoreCase));
+                if (match is not null && match.MaxContextTokens > 0)
+                {
+                    int current = ParseIntOr(ContextBox(slot).Text, 16_384);
+                    if (current > match.MaxContextTokens)
+                    {
+                        ContextBox(slot).Text = match.MaxContextTokens.ToString();
+                    }
+                }
+            }
+            else
+            {
+                models = await client.ListModelsAsync();
             }
 
-            IAiClient client = AiCoherenceService.CreateClient(draft, provider, keep);
-            IReadOnlyList<string> models = await client.ListModelsAsync();
+            if (!IsCurrentRefresh(slot, token))
+            {
+                return;
+            }
 
             modelCombo.Items.Clear();
             foreach (string id in models)
@@ -247,34 +729,28 @@ public partial class SettingsWindow : Window
             if (!string.IsNullOrWhiteSpace(keep))
             {
                 EnsureInCombo(modelCombo, keep);
-                modelCombo.SelectedItem = models.FirstOrDefault(m =>
-                    string.Equals(m, keep, StringComparison.OrdinalIgnoreCase)) ?? keep;
                 modelCombo.Text = keep;
             }
             else if (models.Count > 0)
             {
-                string pick = provider == AiProvider.Anthropic && models.Contains(AppSettings.DefaultAnthropicModel)
-                    ? AppSettings.DefaultAnthropicModel
-                    : provider == AiProvider.OpenAi && models.Contains(AppSettings.DefaultOpenAiModel)
-                        ? AppSettings.DefaultOpenAiModel
-                        : models[0];
-                modelCombo.SelectedItem = pick;
-                modelCombo.Text = pick;
+                modelCombo.Text = RawModelId(models[0]);
             }
-
-            UpdateOutputTokenCompatibilityWarning();
 
             if (!silent)
             {
-                StatusText.Text = $"Loaded {models.Count} {provider} model(s).";
+                StatusText.Text = $"Loaded {models.Count} model(s).";
                 StatusText.Foreground = System.Windows.Media.Brushes.DarkGreen;
             }
         }
         catch (Exception ex)
         {
+            if (!IsCurrentRefresh(slot, token))
+            {
+                return;
+            }
+
             EnsureInCombo(modelCombo, keep);
             modelCombo.Text = keep;
-            UpdateOutputTokenCompatibilityWarning();
             if (!silent)
             {
                 StatusText.Text = ex.Message;
@@ -283,38 +759,63 @@ public partial class SettingsWindow : Window
         }
     }
 
+    private bool IsCurrentRefresh(ModelSlot slot, int token) => slot switch
+    {
+        ModelSlot.B => token == _refreshB,
+        ModelSlot.C => token == _refreshC,
+        _ => token == _refreshA,
+    };
+
+    private TextBox ContextBox(ModelSlot slot) => slot switch
+    {
+        ModelSlot.B => ModelBContextBox,
+        ModelSlot.C => ModelCContextBox,
+        _ => ModelAContextBox,
+    };
+
     private async void Test_Click(object sender, RoutedEventArgs e)
     {
+        if (SuppressNetworkRefreshForTests)
+        {
+            StatusText.Text = "Network tests are off in this session.";
+            return;
+        }
+
         TestButton.IsEnabled = false;
         StatusText.Text = "Testing…";
         try
         {
-            var draft = BuildDraftSettings();
-            var parts = new List<string>();
-
-            if (draft.HasApiKey(AiProvider.Anthropic))
+            ApplyDraftToSettings();
+            AiConnection? connection = SelectedConnection();
+            if (connection is null)
             {
-                await AiCoherenceService.CreateClient(draft, AiProvider.Anthropic, AppSettings.DefaultAnthropicModel)
-                    .TestConnectionAsync();
-                parts.Add("Anthropic OK");
+                throw new InvalidOperationException("Select a connection first.");
+            }
+
+            ModelSlot slot = _settings.ConfiguredSlots()
+                .FirstOrDefault(s => string.Equals(_settings.ConnectionIdOf(s), connection.Id, StringComparison.OrdinalIgnoreCase));
+            if (!_settings.ConfiguredSlots().Any(s => string.Equals(_settings.ConnectionIdOf(s), connection.Id, StringComparison.OrdinalIgnoreCase)))
+            {
+                slot = ModelSlot.A;
+                string previous = _settings.ModelAConnectionId;
+                string previousModel = _settings.ModelAId;
+                _settings.ModelAConnectionId = connection.Id;
+                try
+                {
+                    await TestConnectionAsync(connection, slot);
+                }
+                finally
+                {
+                    _settings.ModelAConnectionId = previous;
+                    _settings.ModelAId = previousModel;
+                }
             }
             else
             {
-                parts.Add("Anthropic missing");
+                await TestConnectionAsync(connection, slot);
             }
 
-            if (draft.HasApiKey(AiProvider.OpenAi))
-            {
-                await AiCoherenceService.CreateClient(draft, AiProvider.OpenAi, AppSettings.DefaultOpenAiModel)
-                    .TestConnectionAsync();
-                parts.Add("OpenAI OK");
-            }
-            else
-            {
-                parts.Add("OpenAI missing");
-            }
-
-            StatusText.Text = string.Join(" · ", parts);
+            StatusText.Text = connection.Name + " OK";
             StatusText.Foreground = System.Windows.Media.Brushes.DarkGreen;
         }
         catch (Exception ex)
@@ -325,6 +826,30 @@ public partial class SettingsWindow : Window
         finally
         {
             TestButton.IsEnabled = true;
+        }
+    }
+
+    private async Task TestConnectionAsync(AiConnection connection, ModelSlot slot)
+    {
+        IAiClient client = AiClients.Create(_settings, slot, AiActivity.Discuss);
+        try
+        {
+            await client.TestConnectionAsync();
+        }
+        catch (Exception listError)
+        {
+            MessageBoxResult offer = MessageBox.Show(
+                this,
+                connection.Name + " did not return a model list (" + listError.Message +
+                "). Send a very short real request instead? This may cost a little.",
+                "Settings",
+                MessageBoxButton.YesNo);
+            if (offer != MessageBoxResult.Yes)
+            {
+                throw;
+            }
+
+            _ = await client.CompleteAsync("Reply with OK.", "OK");
         }
     }
 
@@ -351,62 +876,157 @@ public partial class SettingsWindow : Window
         LibraryRootBox.Text = string.Empty;
     }
 
-    private AppSettings BuildDraftSettings()
+    internal AppSettings BuildDraftSettings()
     {
-        var draft = new AppSettings
-        {
-            AnthropicApiKeyProtected = _settings.AnthropicApiKeyProtected,
-            OpenAiApiKeyProtected = _settings.OpenAiApiKeyProtected,
-            TavilyApiKeyProtected = _settings.TavilyApiKeyProtected,
-            BraveApiKeyProtected = _settings.BraveApiKeyProtected,
-            LibraryRootPath = LibraryRootBox.Text?.Trim() ?? string.Empty,
-            ModelAProvider = SelectedProvider(ModelAProviderCombo),
-            ModelAId = ComboText(ModelACombo),
-            ModelBProvider = SelectedProvider(ModelBProviderCombo),
-            ModelBId = ComboText(ModelBCombo),
-            ModelCEnabled = ModelCEnabledCheck.IsChecked == true,
-            ModelCProvider = SelectedProvider(ModelCProviderCombo),
-            ModelCId = ComboText(ModelCCombo),
-            MaxInputCharacters = ParseIntOr(MaxInputBox.Text, _settings.ClampMaxInputCharacters()),
-            MaxOutputTokens = ParseIntOr(MaxOutputBox.Text, _settings.ClampMaxOutputTokens()),
-            MaxOutputContinuations = ParseIntOr(ContinuationsBox.Text, _settings.ClampMaxOutputContinuations()),
-        };
+        ApplyDraftToSettings();
+        return _settings.Clone();
+    }
 
-        if (!string.IsNullOrWhiteSpace(AnthropicKeyBox.Password))
+    private void ApplyDraftToSettings()
+    {
+        ApplySelectedConnectionFields();
+        _settings.LibraryRootPath = LibraryRootBox.Text?.Trim() ?? string.Empty;
+        _settings.ModelCEnabled = ModelCEnabledCheck.IsChecked == true;
+        if (ModelAConnectionCombo.SelectedItem is ConnectionRow a)
         {
-            draft.SetApiKey(AiProvider.Anthropic, AnthropicKeyBox.Password);
+            _settings.ModelAConnectionId = a.Connection.Id;
         }
 
-        if (!string.IsNullOrWhiteSpace(OpenAiKeyBox.Password))
+        if (ModelBConnectionCombo.SelectedItem is ConnectionRow b)
         {
-            draft.SetApiKey(AiProvider.OpenAi, OpenAiKeyBox.Password);
+            _settings.ModelBConnectionId = b.Connection.Id;
         }
+
+        if (ModelCConnectionCombo.SelectedItem is ConnectionRow c)
+        {
+            _settings.ModelCConnectionId = c.Connection.Id;
+        }
+
+        _settings.ModelAId = ComboText(ModelACombo);
+        _settings.ModelBId = ComboText(ModelBCombo);
+        _settings.ModelCId = ComboText(ModelCCombo);
+        _settings.ModelAEffort = SelectedEffort(ModelAEffortCombo);
+        _settings.ModelBEffort = SelectedEffort(ModelBEffortCombo);
+        _settings.ModelCEffort = SelectedEffort(ModelCEffortCombo);
+        _settings.ModelAContextTokens = ParseIntOr(ModelAContextBox.Text, 16_384);
+        _settings.ModelBContextTokens = ParseIntOr(ModelBContextBox.Text, 16_384);
+        _settings.ModelCContextTokens = ParseIntOr(ModelCContextBox.Text, 16_384);
+        _settings.CheckCritiqueTemperature = SelectedTemperature(CheckTemperatureCombo);
+        _settings.SummarizeCombineTemperature = SelectedTemperature(SummarizeTemperatureCombo);
+        _settings.ResearchTemperature = SelectedTemperature(ResearchTemperatureCombo);
+        _settings.IdeasTemperature = SelectedTemperature(IdeasTemperatureCombo);
+        _settings.WriteTemperature = SelectedTemperature(WriteTemperatureCombo);
+        _settings.DiscussTemperature = SelectedTemperature(DiscussTemperatureCombo);
+        _settings.CheckCritiqueCustomTemperature = ParseDoubleOr(CheckCustomBox.Text, 0.2);
+        _settings.SummarizeCombineCustomTemperature = ParseDoubleOr(SummarizeCustomBox.Text, 0.2);
+        _settings.ResearchCustomTemperature = ParseDoubleOr(ResearchCustomBox.Text, 0.2);
+        _settings.IdeasCustomTemperature = ParseDoubleOr(IdeasCustomBox.Text, 0.2);
+        _settings.WriteCustomTemperature = ParseDoubleOr(WriteCustomBox.Text, 0.2);
+        _settings.DiscussCustomTemperature = ParseDoubleOr(DiscussCustomBox.Text, 0.2);
+        _settings.MaxInputCharacters = ParseIntOr(MaxInputBox.Text, _settings.ClampMaxInputCharacters());
+        _settings.MaxOutputTokens = ParseIntOr(MaxOutputBox.Text, _settings.ClampMaxOutputTokens());
+        _settings.MaxOutputContinuations = ParseIntOr(ContinuationsBox.Text, _settings.ClampMaxOutputContinuations());
+        int globalOutput = _settings.ClampMaxOutputTokens();
+        _settings.ModelAMaxOutputTokens = ZeroIfGlobal(ParseIntOr(ModelAOutputBox.Text, globalOutput), globalOutput);
+        _settings.ModelBMaxOutputTokens = ZeroIfGlobal(ParseIntOr(ModelBOutputBox.Text, globalOutput), globalOutput);
+        _settings.ModelCMaxOutputTokens = ZeroIfGlobal(ParseIntOr(ModelCOutputBox.Text, globalOutput), globalOutput);
 
         if (!string.IsNullOrWhiteSpace(TavilyKeyBox.Password))
         {
-            draft.SetTavilyApiKey(TavilyKeyBox.Password);
+            _settings.SetTavilyApiKey(TavilyKeyBox.Password);
+        }
+        else if (_removeTavilyKey)
+        {
+            _settings.SetTavilyApiKey(string.Empty);
+            _removeTavilyKey = false;
         }
 
         if (!string.IsNullOrWhiteSpace(BraveKeyBox.Password))
         {
-            draft.SetBraveApiKey(BraveKeyBox.Password);
+            _settings.SetBraveApiKey(BraveKeyBox.Password);
+        }
+        else if (_removeBraveKey)
+        {
+            _settings.SetBraveApiKey(string.Empty);
+            _removeBraveKey = false;
         }
 
-        return draft;
+        AiConnection? ollama = _settings.Connections.FirstOrDefault(c =>
+            string.Equals(c.Id, AiConnection.OllamaId, StringComparison.OrdinalIgnoreCase));
+        if (ollama is not null && !string.IsNullOrWhiteSpace(ollama.BaseAddress))
+        {
+            _settings.OllamaUrl = ollama.BaseAddress;
+        }
     }
+
+    private static EffortLevel SelectedEffort(ComboBox combo) =>
+        combo.SelectedItem is EffortLevel effort ? effort : EffortLevel.ModelDefault;
+
+    private static TemperatureChoice SelectedTemperature(ComboBox combo) =>
+        combo.SelectedItem is TemperatureChoice choice ? choice : TemperatureChoice.Automatic;
 
     private static int ParseIntOr(string? text, int fallback) =>
         int.TryParse(text?.Trim(), out int value) ? value : fallback;
 
+    private static int ZeroIfGlobal(int value, int global) =>
+        value == global ? 0 : value;
+
+    private static double ParseDoubleOr(string? text, double fallback) =>
+        double.TryParse(text?.Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double value)
+            ? value
+            : fallback;
+
     private void Save_Click(object sender, RoutedEventArgs e)
     {
-        _settings.ModelAProvider = SelectedProvider(ModelAProviderCombo);
-        _settings.ModelAId = ComboText(ModelACombo);
-        _settings.ModelBProvider = SelectedProvider(ModelBProviderCombo);
-        _settings.ModelBId = ComboText(ModelBCombo);
-        _settings.ModelCEnabled = ModelCEnabledCheck.IsChecked == true;
-        _settings.ModelCProvider = SelectedProvider(ModelCProviderCombo);
-        _settings.ModelCId = ComboText(ModelCCombo);
+        try
+        {
+            PersistFromUi();
+            DialogResult = true;
+            Close();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, ex.Message, "Settings");
+        }
+    }
+
+    internal void PersistFromUi()
+    {
+        ApplyDraftToSettings();
+        foreach (AiConnection connection in _settings.Connections)
+        {
+            if (!AppSettings.TryValidateConnectionAddress(connection.BaseAddress, out string error, out bool httpWarning))
+            {
+                if (connection.IsBuiltIn && connection.Kind == AiConnectionKind.Guidance)
+                {
+                    continue;
+                }
+
+                if (string.IsNullOrWhiteSpace(connection.BaseAddress) &&
+                    connection.Kind is AiConnectionKind.Guidance or AiConnectionKind.OpenAiCompatible)
+                {
+                    continue;
+                }
+
+                throw new InvalidOperationException(connection.Name + ": " + error);
+            }
+
+            if (httpWarning && !_settings.HttpAddressWarningAccepted)
+            {
+                MessageBoxResult confirm = MessageBox.Show(
+                    this,
+                    connection.Name + " uses http on a network address. Text and the key would travel unencrypted. Continue?",
+                    "Settings",
+                    MessageBoxButton.YesNo);
+                if (confirm != MessageBoxResult.Yes)
+                {
+                    throw new InvalidOperationException("Save cancelled. Use https, or confirm the http warning.");
+                }
+
+                _settings.HttpAddressWarningAccepted = true;
+            }
+        }
+
         if (!_settings.ModelCEnabled)
         {
             _settings.ResearchPrimarySlot = _settings.NormalizeSlot(_settings.ResearchPrimarySlot);
@@ -423,44 +1043,23 @@ public partial class SettingsWindow : Window
             _settings.RememberBlogPair(_settings.BlogPair());
             _settings.RememberSummarizePair(_settings.SummarizePair());
         }
-        _settings.MaxInputCharacters = ParseIntOr(MaxInputBox.Text, _settings.ClampMaxInputCharacters());
-        _settings.MaxOutputTokens = ParseIntOr(MaxOutputBox.Text, _settings.ClampMaxOutputTokens());
-        _settings.MaxOutputContinuations = ParseIntOr(ContinuationsBox.Text, _settings.ClampMaxOutputContinuations());
-        _settings.LibraryRootPath = LibraryRootBox.Text?.Trim() ?? string.Empty;
 
-        // Normalize into clamped ranges before persist.
         _settings.MaxInputCharacters = _settings.ClampMaxInputCharacters();
         _settings.MaxOutputTokens = _settings.ClampMaxOutputTokens();
         _settings.MaxOutputContinuations = _settings.ClampMaxOutputContinuations();
-
-        if (!string.IsNullOrWhiteSpace(AnthropicKeyBox.Password))
-        {
-            _settings.SetApiKey(AiProvider.Anthropic, AnthropicKeyBox.Password);
-        }
-
-        if (!string.IsNullOrWhiteSpace(OpenAiKeyBox.Password))
-        {
-            _settings.SetApiKey(AiProvider.OpenAi, OpenAiKeyBox.Password);
-        }
-
-        if (!string.IsNullOrWhiteSpace(TavilyKeyBox.Password))
-        {
-            _settings.SetTavilyApiKey(TavilyKeyBox.Password);
-        }
-
-        if (!string.IsNullOrWhiteSpace(BraveKeyBox.Password))
-        {
-            _settings.SetBraveApiKey(BraveKeyBox.Password);
-        }
-
         _settings.Save();
-        DialogResult = true;
-        Close();
     }
 
     private void Cancel_Click(object sender, RoutedEventArgs e)
     {
         DialogResult = false;
         Close();
+    }
+
+    private sealed class ConnectionRow(AiConnection connection, string status)
+    {
+        public AiConnection Connection { get; } = connection;
+
+        public override string ToString() => Connection.Name + " — " + status;
     }
 }

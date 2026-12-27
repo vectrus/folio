@@ -23,14 +23,17 @@ public partial class LibraryWindow : Window
         _discussMarkdown = discussMarkdown;
         _store = LibraryStore.FromSettings();
         _store.EnsureInitialized();
-        try
+        Loaded += async (_, _) =>
         {
-            GeometricMemoryStore.ForLibrary(_store).EnsureCurrent(_store);
-        }
-        catch
-        {
-            // Memory rebuild is best-effort; library browsing still works.
-        }
+            try
+            {
+                await GeometricMemoryStore.ForLibrary(_store).EnsureCurrentAsync(_store);
+            }
+            catch
+            {
+                // Memory rebuild is best-effort; library browsing still works.
+            }
+        };
 
         RootText.Text = $"Library catalog: {_store.Root}";
         ReloadProjects();
@@ -334,7 +337,36 @@ public partial class LibraryWindow : Window
             return;
         }
 
-        _store.RemoveItem(project.Id, item.Id);
+        if (MessageBox.Show(
+                this,
+                $"Delete \"{item.Title}\" from the library and move it to trash?",
+                "Folio",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Warning) != MessageBoxResult.Yes)
+        {
+            return;
+        }
+
+        var linking = _store.FindProjectsLinkingTo(project.Id, item.Id);
+        bool everywhere = true;
+        if (linking.Count > 0)
+        {
+            string names = string.Join(", ", linking.Select(p => p.Name));
+            var choice = MessageBox.Show(
+                this,
+                $"Other projects link to this item: {names}.\nYes = remove everywhere. No = remove here only.",
+                "Folio",
+                MessageBoxButton.YesNoCancel,
+                MessageBoxImage.Question);
+            if (choice == MessageBoxResult.Cancel)
+            {
+                return;
+            }
+
+            everywhere = choice == MessageBoxResult.Yes;
+        }
+
+        _store.RemoveItem(project.Id, item.Id, everywhere);
         ReloadProjects(project.Id);
     }
 
@@ -389,7 +421,7 @@ public partial class LibraryWindow : Window
             {
                 MessageBox.Show(
                     this,
-                    "Configure API keys for two different model slots under Edit → Settings…",
+                    "Make two different model slots ready under Edit → Settings…",
                     "Folio",
                     MessageBoxButton.OK,
                     MessageBoxImage.Warning);

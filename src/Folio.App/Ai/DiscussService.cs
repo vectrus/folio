@@ -16,7 +16,7 @@ public sealed class DiscussService
         "Open a document, import one, or pick a library item first.";
 
     private readonly AppSettings _settings;
-    private readonly AiClientFactory _factory;
+    private readonly AiClientFactory? _legacyFactory;
     private readonly List<RedTeamTurn> _turns = new();
 
     private string _documentTitle;
@@ -41,7 +41,7 @@ public sealed class DiscussService
         AiClientFactory? factory = null)
     {
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
-        _factory = factory ?? ((provider, modelId) => AiCoherenceService.CreateClient(_settings, provider, modelId));
+        _legacyFactory = factory;
         _documentTitle = string.IsNullOrWhiteSpace(documentTitle) ? "Untitled" : documentTitle.Trim();
         _documentMarkdown = documentMarkdown ?? string.Empty;
         _quotedPassage = quotedPassage?.Trim() ?? string.Empty;
@@ -142,22 +142,21 @@ public sealed class DiscussService
             throw new InvalidOperationException(refuse);
         }
 
-        int maxInput = _settings.ClampMaxInputCharacters();
+        ModelSlot slot = speaker.SlotOf();
+        int maxInput = _settings.InputLimitForSlot(slot);
         if (_documentMarkdown.Length > maxInput)
         {
             throw new InvalidOperationException(
                 $"Document is too large for discussion ({_documentMarkdown.Length:N0} characters; " +
-                $"limit is {maxInput:N0}). Raise Max input characters in Settings.");
+                $"limit is {maxInput:N0}). Raise Max input characters or the local context size in Settings, or use Summarize.");
         }
-
-        ModelSlot slot = speaker.SlotOf();
         AiProvider provider = _settings.ProviderOf(slot);
         string modelId = _settings.ModelIdOf(slot);
         string label = LabelFor(speaker);
         string system = BuildSystem($"Model {slot.Letter()}");
         string user = BuildAskUserPrompt(userMessage);
 
-        string reply = await CompleteAsync(provider, modelId, system, user, cancellationToken);
+        string reply = await CompleteAsync(slot, AiActivity.Discuss, system, user, cancellationToken);
         var turn = new RedTeamTurn(speaker, label, reply, DateTimeOffset.Now);
         _turns.Add(turn);
         return turn;
@@ -215,8 +214,8 @@ public sealed class DiscussService
         var sb = new StringBuilder();
         sb.AppendLine($"# Discussion notes: {_documentTitle}");
         sb.AppendLine();
-        sb.AppendLine($"- Model A: {_settings.DisplayOf(ModelSlot.A)}");
-        sb.AppendLine($"- Model B: {_settings.DisplayOf(ModelSlot.B)}");
+        sb.AppendLine($"- Model A: {_settings.DisplayOf(ModelSlot.A)} · {_settings.DescribeSentParameters(ModelSlot.A, AiActivity.Discuss)}");
+        sb.AppendLine($"- Model B: {_settings.DisplayOf(ModelSlot.B)} · {_settings.DescribeSentParameters(ModelSlot.B, AiActivity.Discuss)}");
         if (_settings.ModelCEnabled)
         {
             sb.AppendLine($"- Model C: {_settings.DisplayOf(ModelSlot.C)}");
@@ -321,13 +320,13 @@ public sealed class DiscussService
     }
 
     private Task<string> CompleteAsync(
-        AiProvider provider,
-        string modelId,
+        ModelSlot slot,
+        AiActivity activity,
         string system,
         string user,
         CancellationToken cancellationToken)
     {
-        IAiClient client = _factory(provider, modelId);
+        IAiClient client = SlotClient.Create(_settings, slot, activity, _legacyFactory);
         return client.CompleteAsync(system, user, cancellationToken);
     }
 }

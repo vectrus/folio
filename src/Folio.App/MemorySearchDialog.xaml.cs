@@ -22,10 +22,10 @@ public partial class MemorySearchDialog : Window
         QueryBox.Text = initialQuery ?? string.Empty;
         AddSelectedButton.Content = pickForSession ? "Add selected" : "Open selected";
         Title = pickForSession ? "Search memory for this session" : "Search geometric memory";
-        Loaded += (_, _) =>
+        Loaded += async (_, _) =>
         {
             QueryBox.Focus();
-            RunSearch();
+            await RunSearchAsync();
         };
     }
 
@@ -33,14 +33,14 @@ public partial class MemorySearchDialog : Window
 
     public GeometricMemoryNode? OpenedNode { get; private set; }
 
-    private void Search_Click(object sender, RoutedEventArgs e) => RunSearch();
+    private async void Search_Click(object sender, RoutedEventArgs e) => await RunSearchAsync();
 
-    private void RunSearch()
+    private async Task RunSearchAsync()
     {
         try
         {
             string query = (QueryBox.Text ?? string.Empty).Trim();
-            _memory.EnsureCurrent(_store);
+            await _memory.EnsureCurrentAsync(_store);
             GeometricMemoryQueryResult result = string.IsNullOrWhiteSpace(query)
                 ? new GeometricMemoryQueryResult(
                     _memory.Load().Nodes
@@ -50,7 +50,7 @@ public partial class MemorySearchDialog : Window
                         .ToList(),
                     string.Empty,
                     "Showing stored memory items.")
-                : _memory.Query(_store, query, maxCharacters: 20_000, topK: 16, mentionText: query);
+                : await _memory.QueryAsync(_store, query, maxCharacters: 20_000, topK: 16, mentionText: query);
 
             _hits = result.Hits.Select(h => new MemoryHitChoice(h)).ToList();
             HitList.ItemsSource = _hits;
@@ -97,7 +97,7 @@ public partial class MemorySearchDialog : Window
         Close();
     }
 
-    private void SaveNote_Click(object sender, RoutedEventArgs e)
+    private async void SaveNote_Click(object sender, RoutedEventArgs e)
     {
         try
         {
@@ -114,13 +114,16 @@ public partial class MemorySearchDialog : Window
                 : NoteTitleBox.Text.Trim();
             var before = _memoryLibrary.FindProject()?.Items.Count ?? 0;
             var item = _memoryLibrary.Save(title, body, LibraryItemKind.Note, "memory-note");
+            bool restored = _memoryLibrary.LastSaveRestoredHidden;
             var after = _memoryLibrary.FindProject()?.Items.Count ?? 0;
             NoteBodyBox.Clear();
             QueryBox.Text = title;
-            RunSearch();
-            StatusText.Text = after > before
-                ? $"Saved \"{item.Title}\" to memory."
-                : $"\"{item.Title}\" is already in memory. Folio reused the stored copy.";
+            await RunSearchAsync();
+            StatusText.Text = restored
+                ? $"Restored \"{item.Title}\" to memory."
+                : after > before
+                    ? $"Saved \"{item.Title}\" to memory."
+                    : $"\"{item.Title}\" is already in memory. Folio reused the stored copy.";
         }
         catch (Exception ex)
         {
@@ -130,14 +133,14 @@ public partial class MemorySearchDialog : Window
 
     private async void AddFile_Click(object sender, RoutedEventArgs e)
     {
-        var added = await SessionSourceIngest.PickFilesAsync(this, saveToMemory: true);
+        var added = await SessionSourceIngest.PickFilesAsync(this, saveToMemory: true, restoreHidden: true);
         if (added.Count == 0)
         {
             return;
         }
 
         QueryBox.Text = added[0].Title;
-        RunSearch();
+        await RunSearchAsync();
         StatusText.Text = $"{added.Count} file(s) are in memory. Existing copies are reused.";
         if (_pickForSession)
         {
@@ -149,14 +152,14 @@ public partial class MemorySearchDialog : Window
 
     private async void AddUrl_Click(object sender, RoutedEventArgs e)
     {
-        var added = await SessionSourceIngest.PickUrlAsync(this, saveToMemory: true);
+        var added = await SessionSourceIngest.PickUrlAsync(this, saveToMemory: true, restoreHidden: true);
         if (added is null)
         {
             return;
         }
 
         QueryBox.Text = added.Title;
-        RunSearch();
+        await RunSearchAsync();
         StatusText.Text = $"\"{added.Title}\" is in memory. Existing copies are reused.";
         if (_pickForSession)
         {

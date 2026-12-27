@@ -36,10 +36,13 @@ public sealed class AiCoherenceService
 
     /// <summary>Combine AI uses the selected slot, defaulting to Model A.</summary>
     public static IAiClient CreateClient(AppSettings settings) =>
-        CreateClient(settings, settings.NormalizeSlot(settings.CombineSlot));
+        CreateClient(settings, settings.NormalizeSlot(settings.CombineSlot), AiActivity.SummarizeAndCombine);
 
     public static IAiClient CreateClient(AppSettings settings, ModelSlot slot) =>
-        CreateClient(settings, settings.ProviderOf(slot), settings.ModelIdOf(slot));
+        CreateClient(settings, slot, AiActivity.SummarizeAndCombine);
+
+    public static IAiClient CreateClient(AppSettings settings, ModelSlot slot, AiActivity activity) =>
+        AiClients.Create(settings, slot, activity);
 
     public async Task<string> MakeCoherentAsync(
         string combinedMarkdown,
@@ -52,7 +55,7 @@ public sealed class AiCoherenceService
             throw new ArgumentException("Combined Markdown is empty.", nameof(combinedMarkdown));
         }
 
-        int maxInput = settings.ClampMaxInputCharacters();
+        int maxInput = settings.InputLimitForSlot(slot ?? settings.NormalizeSlot(settings.CombineSlot));
         if (combinedMarkdown.Length > maxInput)
         {
             throw new InvalidOperationException(

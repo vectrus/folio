@@ -1,0 +1,643 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Folio Fluent mockup</title>
+<!-- Design reference for docs/ORCHESTRATOR-UI-REDESIGN.md. Not part of the app.
+     Open in a browser to see all screens, or add #start, #editor, #research, #blog, #memory, #analyze, #redteam, #discuss, #library, #guidance, #settings, #summarize or #dialog for one. -->
+<style>
+  :root {
+    --canvas: #f3f4f6; --surface: #ffffff; --subtle: #fafafa; --line: #e3e5e8; --line-strong: #c9cdd2;
+    --ink: #1a2332; --muted: #5c6675; --accent: #0f766e; --accent-hover: #0b5f59; --accent-soft: #e6f3f1;
+    --a-bg: #fff8e7; --a-ink: #7a4b00; --b-bg: #e8f4fc; --b-ink: #0b4f79; --c-bg: #f3ecfa; --c-ink: #5b3a8c;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 32px; background: #d5dade; color: var(--ink); font: 14px/20px "Segoe UI Variable Text", "Segoe UI", sans-serif; }
+  h2.label { font-size: 16px; margin: 0 auto 10px; width: 1280px; }
+  .win { width: 1280px; height: 800px; margin: 0 auto 44px; background: var(--canvas); border: 1px solid #b9bfc5; border-radius: 8px; overflow: hidden; display: flex; flex-direction: column; box-shadow: 0 18px 50px rgba(20,30,45,.18); }
+  body.single { padding: 0; background: var(--canvas); }
+  body.single h2.label { display: none; }
+  body.single .win { display: none; margin: 0; border: 0; border-radius: 0; box-shadow: none; }
+  body.single .win.on { display: flex; }
+
+  .i { font-family: "Segoe Fluent Icons", "Segoe MDL2 Assets"; font-size: 16px; line-height: 1; font-style: normal; display: inline-block; width: 16px; }
+  .title { height: 32px; display: flex; align-items: center; padding-left: 12px; font-size: 12px; gap: 8px; flex: none; }
+  .title .mark { width: 14px; height: 14px; border-radius: 3px; background: var(--ink); border-left: 3px solid var(--accent); }
+  .title .ctl { margin-left: auto; display: flex; }
+  .title .ctl i { width: 46px; text-align: center; font-size: 10px; line-height: 32px; }
+  .menu { height: 32px; display: flex; align-items: center; padding: 0 8px; gap: 2px; flex: none; }
+  .menu span { padding: 4px 10px; border-radius: 4px; }
+  .body { flex: 1; display: flex; min-height: 0; }
+
+  .nav { width: 216px; padding: 4px 8px 8px; display: flex; flex-direction: column; flex: none; }
+  .nav h6 { margin: 12px 0 4px 12px; font-size: 12px; font-weight: 600; color: var(--muted); }
+  .nav a { display: flex; align-items: center; gap: 12px; height: 34px; padding: 0 12px; border-radius: 4px; }
+  .nav a.hover { background: #e7eaed; }
+  .nav a .chev { margin-left: auto; font-size: 10px; width: 10px; color: var(--muted); }
+  .nav .foot { margin-top: auto; border-top: 1px solid var(--line); padding-top: 6px; }
+
+  .stage { flex: 1; background: var(--surface); border-top-left-radius: 8px; border: 1px solid var(--line); border-right: 0; border-bottom: 0; display: flex; flex-direction: column; min-width: 0; overflow: hidden; }
+
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 32px; padding: 0 12px; border: 1px solid var(--line); border-bottom-color: var(--line-strong); border-radius: 4px; background: #fff; white-space: nowrap; }
+  .btn.pri { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 600; }
+  .btn.ghost { border-color: transparent; background: transparent; }
+  .btn.sm { height: 28px; padding: 0 10px; font-size: 13px; }
+  .btn .i { font-size: 14px; width: 14px; }
+
+  /* start */
+  .hero { padding: 64px 72px 0; }
+  .hero h1 { font: 600 36px/44px "Segoe UI Variable Display", "Segoe UI", sans-serif; margin: 0 0 6px; }
+  .hero p { margin: 0; color: var(--muted); font-size: 15px; }
+  .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; padding: 36px 72px; }
+  .card { border: 1px solid var(--line); border-radius: 8px; padding: 20px; background: var(--subtle); height: 148px; }
+  .card .ic { width: 36px; height: 36px; border-radius: 8px; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; margin-bottom: 14px; }
+  .card b { display: block; font-size: 15px; margin-bottom: 2px; }
+  .card span { color: var(--muted); font-size: 13px; }
+  .card.main { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .card.main .ic { background: rgba(255,255,255,.18); color: #fff; }
+  .card.main span { color: #e2f3f1; }
+  .tip { padding: 0 72px; color: var(--muted); font-size: 13px; }
+
+  /* editor */
+  .tabs { height: 44px; display: flex; align-items: flex-end; padding: 0 12px; background: var(--canvas); border-bottom: 1px solid var(--line); gap: 4px; }
+  .tab { height: 36px; display: flex; align-items: center; gap: 12px; padding: 0 12px; border-radius: 8px 8px 0 0; color: var(--muted); }
+  .tab.on { background: #fff; color: var(--ink); border: 1px solid var(--line); border-bottom: 0; margin-bottom: -1px; height: 37px; font-weight: 600; }
+  .tab .i { font-size: 10px; width: 10px; }
+  .tabs .act { margin-left: auto; display: flex; gap: 4px; padding-bottom: 6px; }
+  .split { flex: 1; display: flex; min-height: 0; }
+  .src { flex: 1; padding: 24px 28px; font: 13px/22px "Cascadia Mono", Consolas, monospace; white-space: pre-wrap; border-right: 1px solid var(--line); background: var(--subtle); }
+  .prev { flex: 1; padding: 20px 40px; font-size: 15px; line-height: 25px; }
+  .prev h1 { font: 600 28px/36px "Segoe UI Variable Display", "Segoe UI"; margin: 4px 0 14px; }
+  .prev h2 { font-size: 19px; margin: 24px 0 8px; }
+  .prev blockquote { margin: 16px 0; padding: 4px 16px; border-left: 3px solid var(--accent); color: var(--muted); }
+
+  /* sessions */
+  .head { height: 60px; display: flex; align-items: center; padding: 0 16px; gap: 8px; flex: none; }
+  .head .t { flex: 1; min-width: 0; padding-left: 6px; }
+  .head b { font-size: 16px; display: block; }
+  .head small { color: var(--muted); font-size: 12px; }
+  .setup { width: 288px; padding: 0 12px 12px 16px; flex: none; overflow: hidden; }
+  .sec { background: #fff; border: 1px solid var(--line); border-radius: 6px; margin-bottom: 8px; }
+  .sec > header { height: 40px; display: flex; align-items: center; padding: 0 12px; font-weight: 600; gap: 8px; }
+  .sec > header .n { background: #e9ecef; border-radius: 9px; font-size: 12px; line-height: 18px; padding: 0 7px; }
+  .sec > header .sum { font-weight: 400; color: var(--muted); font-size: 12px; margin-left: auto; }
+  .sec > header .i { font-size: 10px; width: 10px; color: var(--muted); }
+  .sec .in { padding: 0 12px 12px; }
+  .item { display: flex; gap: 10px; align-items: center; padding: 5px 0; font-size: 13px; }
+  .item .i { color: var(--muted); flex: none; }
+  .item span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .field { font-size: 12px; color: var(--muted); margin: 6px 0 4px; }
+  .combo { height: 32px; border: 1px solid var(--line); border-bottom-color: var(--line-strong); border-radius: 4px; display: flex; align-items: center; padding: 0 10px; gap: 8px; font-size: 13px; }
+  .combo > span:not(.badge) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .combo .i { margin-left: auto; font-size: 10px; width: 10px; }
+  .chk { display: flex; align-items: center; gap: 9px; font-size: 13px; padding: 5px 0; }
+  .chk i { width: 18px; height: 18px; font-size: 12px; line-height: 18px; text-align: center; border-radius: 4px; background: var(--accent); color: #fff; }
+
+  .badge { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 11px; font-weight: 700; font-size: 12px; flex: none; }
+  .A { background: var(--a-ink); color: #fff; } .B { background: var(--b-ink); color: #fff; }
+
+  .panel { background: #fff; border: 1px solid var(--line); border-radius: 8px; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+  .work { flex: 1; display: flex; gap: 12px; padding: 0 16px 16px 0; min-width: 0; }
+  .chat { flex: 1; }
+  .log { flex: 1; padding: 18px; overflow: hidden; }
+  .me { background: #eef0f3; border-radius: 8px; padding: 10px 14px; margin: 0 0 14px 48px; }
+  .ref { display: flex; gap: 10px; margin-bottom: 14px; }
+  .ref div { font-size: 13px; } .ref small { color: var(--muted); display: block; }
+  .ask { border-top: 1px solid var(--line); padding: 12px; }
+  .ask .box { border: 1px solid var(--line-strong); border-bottom: 2px solid var(--accent); border-radius: 6px; padding: 10px 12px; min-height: 62px; color: var(--muted); }
+  .ask .row { display: flex; gap: 8px; margin-top: 10px; align-items: center; }
+  .ask .row .sp { flex: 1; color: var(--muted); font-size: 12px; }
+  .results { width: 440px; display: flex; flex-direction: column; gap: 12px; }
+  .results .panel { flex: 1; }
+  .rh { display: flex; align-items: center; gap: 10px; padding: 9px 12px; font-weight: 600; }
+  .rh small { font-weight: 400; color: var(--muted); }
+  .rh .btn { margin-left: auto; }
+  .ra .rh { background: var(--a-bg); } .rb .rh { background: var(--b-bg); }
+  .rt { padding: 14px 16px; font-size: 14px; line-height: 22px; }
+  .rt p { margin: 0 0 10px; }
+
+  .form { flex: 1; padding: 26px 40px; overflow: hidden; }
+  .form h3 { margin: 0 0 2px; font-size: 15px; } .form .h { color: var(--muted); font-size: 13px; margin: 0 0 8px; }
+  .ta { border: 1px solid var(--line); border-bottom-color: var(--line-strong); border-radius: 6px; padding: 12px 14px; margin-bottom: 20px; font-size: 15px; line-height: 23px; }
+  .ta.focus { border-bottom: 2px solid var(--accent); }
+  .fold { display: flex; align-items: center; gap: 10px; border: 1px solid var(--line); border-radius: 6px; height: 44px; padding: 0 14px; margin-bottom: 8px; }
+  .fold .i { font-size: 10px; width: 10px; color: var(--muted); } .fold span { margin-left: auto; color: var(--muted); font-size: 13px; }
+/* memory */
+  .mem { flex: 1; display: flex; gap: 12px; padding: 0 16px; min-height: 0; }
+  .find { width: 380px; height: 32px; border: 1px solid var(--line); border-bottom-color: var(--line-strong); border-radius: 4px; background: #fff; display: flex; align-items: center; gap: 10px; padding: 0 10px; color: var(--muted); }
+  .find .i { font-size: 13px; }
+  .list { width: 248px; flex: none; padding: 6px; }
+  .list h6 { margin: 10px 8px 4px; font-size: 12px; line-height: 18px; display: flex; align-items: center; gap: 8px; }
+  .list h6 em { margin-left: auto; font-style: normal; font-weight: 400; color: var(--muted); }
+  .list a { display: flex; align-items: center; gap: 10px; height: 28px; padding: 0 8px; border-radius: 4px; font-size: 13px; }
+  .list a span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .list a .i { font-size: 12px; width: 12px; color: var(--muted); flex: none; }
+  .list a.on { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); font-weight: 600; }
+  .dot { width: 10px; height: 10px; border-radius: 5px; flex: none; display: inline-block; }
+  .map { flex: 1; position: relative; min-width: 0; }
+  .map canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+  .over { position: absolute; display: flex; gap: 8px; align-items: center; }
+  .seg { display: flex; background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 2px; font-size: 13px; }
+  .seg span { padding: 3px 10px; border-radius: 4px; color: var(--muted); }
+  .seg span.on { background: var(--accent-soft); color: var(--accent-hover); font-weight: 600; }
+  .legend { position: absolute; left: 12px; bottom: 12px; background: rgba(255,255,255,.92); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; font-size: 12px; line-height: 20px; }
+  .legend div { display: flex; align-items: center; gap: 8px; }
+  .legend div em { margin-left: auto; padding-left: 16px; font-style: normal; color: var(--muted); }
+  .legend .kinds { border-top: 1px solid var(--line); margin-top: 6px; padding-top: 6px; gap: 6px; color: var(--muted); }
+  .shape { width: 9px; height: 9px; background: var(--muted); display: inline-block; margin-left: 6px; } .shape:first-child { margin-left: 0; }
+  .shape.s { border-radius: 5px; } .shape.r { transform: rotate(45deg) scale(.88); }
+  .hint { position: absolute; right: 14px; bottom: 12px; font-size: 12px; color: var(--muted); }
+  .insp { width: 312px; flex: none; }
+  .insp .top { padding: 16px 16px 0; }
+  .insp h3 { font: 600 18px/24px "Segoe UI Variable Display", "Segoe UI"; margin: 6px 0 2px; }
+  .insp small, .ana small { color: var(--muted); font-size: 12px; }
+  .insp p { font-size: 13px; margin: 12px 0; }
+  .tag { display: inline-block; background: #eef0f3; border-radius: 10px; font-size: 12px; line-height: 20px; padding: 0 9px; margin: 0 4px 5px 0; }
+  .insp h6 { font-size: 12px; margin: 12px 0 6px; }
+  .near { display: grid; grid-template-columns: 10px 1fr 52px; gap: 2px 10px; align-items: center; padding: 6px 8px; margin: 0 -8px; border-radius: 4px; font-size: 13px; }
+  .near.hover { background: #f1f3f5; }
+  .near small { grid-column: 2 / 4; }
+  .bar { height: 4px; border-radius: 2px; background: #e3e5e8; overflow: hidden; display: flex; } .bar b { background: var(--accent); }
+  .insp .acts { margin-top: auto; border-top: 1px solid var(--line); padding: 12px 16px; display: flex; gap: 8px; }
+  .status { height: 36px; display: flex; align-items: center; padding: 0 22px; font-size: 12px; color: var(--muted); flex: none; }
+  .ana { width: 428px; flex: none; }
+  .ana .top { padding: 14px 16px 12px; border-bottom: 1px solid var(--line); }
+  .ana .top b { font-size: 16px; }
+  .ana .grp { border-bottom: 1px solid var(--line); padding: 0 16px; }
+  .ana .grp > header { height: 37px; display: flex; align-items: center; gap: 8px; font-weight: 600; }
+  .ana .grp > header .n { background: #e9ecef; border-radius: 9px; font-size: 12px; line-height: 18px; padding: 0 7px; }
+  .ana .grp > header span:not(.n) { font-weight: 400; color: var(--muted); font-size: 12px; margin-left: auto; }
+  .ana .grp > header .i { font-size: 10px; width: 10px; color: var(--muted); }
+  .theme { display: grid; grid-template-columns: 10px 1fr 60px 64px; gap: 10px; align-items: center; height: 30px; padding: 0 10px; margin: 0 -10px; border-radius: 4px; font-size: 13px; }
+  .theme small { text-align: right; } .theme .bar { height: 6px; } .theme .bar i { background: #b9a5d6; flex: 1; }
+  .pick { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); border-radius: 4px; margin: 0 -10px 4px; padding: 0 10px 12px; }
+  .pick .theme { margin: 0; padding: 0; font-weight: 600; } .pick .theme small { font-weight: 400; }
+  .pick p { margin: 0 0 10px 20px; font-size: 13px; } .pick .go { display: flex; gap: 8px; margin-left: 20px; }
+  .dup { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding-bottom: 12px; }
+  .dup div { border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; font-size: 13px; } .dup small { display: block; margin-bottom: 8px; }
+  .ana .acts { margin-top: auto; padding: 9px 16px; display: flex; gap: 8px; align-items: center; }
+/* other pages */
+  .win.mid { width: 960px; height: 700px; } .win.small { width: 760px; height: 600px; } .win.dlg { width: 520px; height: 372px; background: #fff; }
+  .turn { border-radius: 8px; padding: 12px 16px; margin-bottom: 12px; }
+  .turn header { display: flex; align-items: center; gap: 10px; font-weight: 600; margin-bottom: 6px; } .turn header small { font-weight: 400; color: var(--muted); }
+  .turn p { margin: 0 0 8px; } .turn p:last-child { margin: 0; }
+  .turn.ta-a { background: var(--a-bg); } .turn.tb-b { background: var(--b-bg); } .turn.tc-c { background: var(--c-bg); }
+  .C { background: var(--c-ink); color: #fff; }
+  .quote { display: flex; gap: 10px; align-items: center; border-left: 3px solid var(--accent); background: var(--subtle); padding: 7px 10px; margin-bottom: 10px; font-size: 13px; color: var(--muted); } .quote span { flex: 1; }
+  .proj { width: 256px; flex: none; padding: 8px; }
+  .proj a { display: block; padding: 8px 12px; border-radius: 4px; font-size: 14px; } .proj a small { display: block; color: var(--muted); font-size: 12px; line-height: 16px; }
+  .proj a.on { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); } .proj a.on b { font-weight: 600; } .proj a b { font-weight: 400; }
+  .items { flex: 1; } .items .ph { display: flex; align-items: center; gap: 8px; padding: 16px 20px; border-bottom: 1px solid var(--line); }
+  .items .ph div { flex: 1; min-width: 0; } .items .ph b { font: 600 20px/26px "Segoe UI Variable Display", "Segoe UI"; display: block; } .items .ph small { color: var(--muted); font-size: 12px; }
+  .row { display: grid; grid-template-columns: 20px 1fr 120px 100px; gap: 14px; align-items: center; height: 44px; padding: 0 20px; border-bottom: 1px solid #f0f1f3; }
+  .row .i { color: var(--muted); } .row small { color: var(--muted); font-size: 12px; } .row .tag { margin: 0 0 0 8px; }
+  .row.on { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); grid-template-columns: 20px 1fr auto; font-weight: 600; } .row.on div { display: flex; gap: 6px; font-weight: 400; }
+  .side { width: 232px; flex: none; padding: 4px 0 0 16px; } .side h6 { margin: 14px 0 4px 12px; font-size: 12px; color: var(--muted); }
+  .side a { display: flex; align-items: center; gap: 12px; min-height: 36px; padding: 0 12px; border-radius: 4px; } .side a.on { background: #fff; box-shadow: inset 3px 0 0 var(--accent); font-weight: 600; } .side a small { margin-left: auto; color: var(--muted); font-size: 12px; font-weight: 400; }
+  .edit { flex: 1; margin: 0 16px 0 12px; } .edit .bar2 { display: flex; align-items: center; gap: 8px; padding: 12px 20px; border-bottom: 1px solid var(--line); } .edit .bar2 div { flex: 1; } .edit .bar2 b { font-size: 16px; display: block; } .edit .bar2 small { color: var(--muted); font-size: 12px; }
+  .edit pre { margin: 0; padding: 20px 24px; font: 13px/22px "Cascadia Mono", Consolas, monospace; white-space: pre-wrap; flex: 1; overflow: hidden; }
+  .set { border: 1px solid var(--line); border-radius: 8px; background: #fff; padding: 14px 18px; margin-bottom: 10px; display: grid; grid-template-columns: 34px 1fr 180px 230px; gap: 12px; align-items: center; } .set b { display: block; } .set small { color: var(--muted); font-size: 12px; }
+  .set.lim { grid-template-columns: 1fr 130px; padding: 10px 18px; }
+  .tog { width: 40px; height: 20px; border-radius: 10px; background: var(--accent); position: relative; justify-self: end; } .tog::after { content: ""; position: absolute; right: 4px; top: 4px; width: 12px; height: 12px; border-radius: 6px; background: #fff; }
+  .warn { background: #fff8e7; color: #7a4b00; border-radius: 6px; padding: 8px 14px; font-size: 13px; margin-bottom: 10px; }
+  .bottom { height: 60px; display: flex; align-items: center; gap: 8px; padding: 0 20px; border-top: 1px solid var(--line); flex: none; background: var(--canvas); } .bottom small { flex: 1; color: var(--muted); font-size: 12px; }
+  .lab { font-size: 13px; margin: 0 0 4px; } .win.dlg .combo { margin-bottom: 14px; }
+</style>
+</head>
+<body>
+
+<h2 class="label">1. Start</h2>
+<div class="win" id="s-start">
+  <div class="title"><span class="mark"></span>Folio<span class="ctl"><i class="i">&#xE921;</i><i class="i">&#xE922;</i><i class="i">&#xE8BB;</i></span></div>
+  <div class="menu"><span>File</span><span>Edit</span><span>Research</span><span>Library</span><span>Tools</span></div>
+  <div class="body">
+    <nav class="nav">
+      <a><i class="i">&#xE700;</i></a>
+      <h6>Write</h6>
+      <a><i class="i">&#xE710;</i>New</a><a><i class="i">&#xE8E5;</i>Open</a><a><i class="i">&#xE70B;</i>Quick note</a><a><i class="i">&#xE896;</i>Import</a><a><i class="i">&#xE71B;</i>Combine</a><a><i class="i">&#xE70F;</i>Blog post</a>
+      <h6>Investigate</h6>
+      <a><i class="i">&#xE721;</i>Research</a><a><i class="i">&#xE7BA;</i>Red-team</a><a><i class="i">&#xE8A5;</i>Summarize</a><a><i class="i">&#xE8BD;</i>Discuss</a><a><i class="i">&#xE9D9;</i>Gap map and more<i class="i chev">&#xE76C;</i></a>
+      <h6>Knowledge</h6>
+      <a><i class="i">&#xE8F1;</i>Library</a><a><i class="i">&#xE81E;</i>Memory</a><a><i class="i">&#xE8F2;</i>Guidance</a>
+      <div class="foot"><a><i class="i">&#xE713;</i>Settings</a></div>
+    </nav>
+    <main class="stage">
+      <div class="hero"><h1>What are you working on?</h1><p>Write it, question it, and keep the sources with it.</p></div>
+      <div class="cards">
+        <div class="card main"><div class="ic"><i class="i">&#xE710;</i></div><b>New document</b><span>Start with an empty Markdown page</span></div>
+        <div class="card"><div class="ic"><i class="i">&#xE8E5;</i></div><b>Open a document</b><span>Markdown, Word or PDF</span></div>
+        <div class="card"><div class="ic"><i class="i">&#xE774;</i></div><b>Import from the web</b><span>A web page or YouTube transcript</span></div>
+        <div class="card"><div class="ic"><i class="i">&#xE70B;</i></div><b>Quick note</b><span>Keep an idea for a later article</span></div>
+        <div class="card"><div class="ic"><i class="i">&#xE81C;</i></div><b>Continue research</b><span>Reopen a session with its sources</span></div>
+        <div class="card"><div class="ic"><i class="i">&#xE70F;</i></div><b>Write a blog post</b><span>Draft from a brief or saved note</span></div>
+      </div>
+      <div class="tip">Research, Red-team and Summarize work on the document you have open.</div>
+    </main>
+  </div>
+</div>
+
+<h2 class="label">2. Document</h2>
+<div class="win" id="s-editor">
+  <div class="title"><span class="mark"></span>Attention and memory.md - Folio<span class="ctl"><i class="i">&#xE921;</i><i class="i">&#xE922;</i><i class="i">&#xE8BB;</i></span></div>
+  <div class="menu"><span>File</span><span>Edit</span><span>Research</span><span>Library</span><span>Tools</span></div>
+  <div class="body">
+    <nav class="nav">
+      <a><i class="i">&#xE700;</i></a>
+      <h6>Write</h6>
+      <a><i class="i">&#xE710;</i>New</a><a><i class="i">&#xE8E5;</i>Open</a><a><i class="i">&#xE70B;</i>Quick note</a><a><i class="i">&#xE896;</i>Import</a><a><i class="i">&#xE71B;</i>Combine</a><a><i class="i">&#xE70F;</i>Blog post</a>
+      <h6>Investigate</h6>
+      <a class="hover"><i class="i">&#xE721;</i>Research</a><a><i class="i">&#xE7BA;</i>Red-team</a><a><i class="i">&#xE8A5;</i>Summarize</a><a><i class="i">&#xE8BD;</i>Discuss</a><a><i class="i">&#xE9D9;</i>Gap map and more<i class="i chev">&#xE76C;</i></a>
+      <h6>Knowledge</h6>
+      <a><i class="i">&#xE8F1;</i>Library</a><a><i class="i">&#xE81E;</i>Memory</a><a><i class="i">&#xE8F2;</i>Guidance</a>
+      <div class="foot"><a><i class="i">&#xE713;</i>Settings</a></div>
+    </nav>
+    <main class="stage">
+      <div class="tabs">
+        <div class="tab on">Attention and memory.md<i class="i">&#xE8BB;</i></div>
+        <div class="tab">Research notes<i class="i">&#xE8BB;</i></div>
+        <div class="act"><span class="btn ghost"><i class="i">&#xE74E;</i>Save</span><span class="btn ghost"><i class="i">&#xE8AB;</i>Convert</span></div>
+      </div>
+      <div class="split">
+        <div class="src"># Attention and memory
+
+What we notice shapes what we keep.
+
+> Example text for this mockup.
+
+## The question
+
+Does taking notes by hand help people
+remember more, or does it mainly help
+them **choose** what matters?
+
+## What to check
+
+- Which studies compare the two
+- How they measured remembering
+- What happened when others repeated them</div>
+        <div class="prev">
+          <h1>Attention and memory</h1>What we notice shapes what we keep.
+          <blockquote>Example text for this mockup.</blockquote>
+          <h2>The question</h2>Does taking notes by hand help people remember more, or does it mainly help them <b>choose</b> what matters?
+          <h2>What to check</h2>
+          <ul style="margin:0;padding-left:22px"><li>Which studies compare the two</li><li>How they measured remembering</li><li>What happened when others repeated them</li></ul>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<h2 class="label">3. Research, after the first round</h2>
+<div class="win" id="s-research">
+  <div class="title"><span class="mark"></span>Research document<span class="ctl"><i class="i">&#xE921;</i><i class="i">&#xE922;</i><i class="i">&#xE8BB;</i></span></div>
+  <div class="head">
+    <span class="btn ghost"><i class="i">&#xE700;</i></span>
+    <div class="t"><b>Attention and memory.md</b><small>Moral · Guidance · Skill: Psychology · Memory · Sources: 3 · Web: Both</small></div>
+    <span class="btn"><i class="i">&#xE8A5;</i>Open as notes tab</span><span class="btn"><i class="i">&#xE8F1;</i>Save to library…</span><span class="btn ghost">Close</span>
+  </div>
+  <div class="body">
+    <aside class="setup">
+      <section class="sec"><header>Sources<span class="n">3</span><span class="btn sm" style="margin-left:auto"><i class="i">&#xE710;</i>Add<i class="i" style="font-size:9px;width:9px">&#xE70D;</i></span></header>
+        <div class="in">
+          <div class="item"><i class="i">&#xE8A5;</i><span>Lecture handout.pdf</span></div>
+          <div class="item"><i class="i">&#xE774;</i><span>Web page on note-taking studies</span></div>
+          <div class="item"><i class="i">&#xE81E;</i><span>Memory: Reading and recall</span></div>
+          <div class="chk"><i class="i">&#xE73E;</i>Also save to memory</div>
+        </div></section>
+      <section class="sec"><header>Further reading<span class="n">5</span><i class="i" style="margin-left:auto">&#xE76C;</i></header></section>
+      <section class="sec"><header>Models<i class="i" style="margin-left:auto">&#xE70E;</i></header>
+        <div class="in">
+          <div class="field">Primary: researches</div><div class="combo"><span class="badge A">A</span><span>Anthropic / claude-sonnet-5-5</span><i class="i">&#xE70D;</i></div>
+          <div class="field">Partner: checks</div><div class="combo"><span class="badge B">B</span>OpenAi / gpt-4o<i class="i">&#xE70D;</i></div>
+        </div></section>
+      <section class="sec"><header>Folio skill<span class="sum">Psychology</span><i class="i">&#xE76C;</i></header></section>
+      <section class="sec"><header>Context<span class="sum">Guidance, memory</span><i class="i">&#xE76C;</i></header></section>
+      <section class="sec"><header>Web search<span class="sum">On, Both</span><i class="i">&#xE76C;</i></header></section>
+    </aside>
+    <div class="work">
+      <section class="panel chat">
+        <div class="log">
+          <div class="ref"><span class="badge A">A</span><div><b>Model A finished</b><small>Result on the right · 14:02</small></div></div>
+          <div class="ref"><span class="badge B">B</span><div><b>Model B checked it</b><small>Result on the right · 14:03</small></div></div>
+          <div class="me">Which of these claims depends on a single study?</div>
+          <div class="ref"><span class="badge A">A</span><div><b>Model A answered</b><small>Result on the right · 14:06</small></div></div>
+        </div>
+        <div class="ask">
+          <div class="box">Ask a follow-up, or add a passage from a result…</div>
+          <div class="row"><span class="btn ghost sm"><i class="i">&#xE72C;</i>Restart round</span><span class="sp"></span><span class="btn">Ask A</span><span class="btn">Ask B</span><span class="btn pri">Ask both</span></div>
+        </div>
+      </section>
+      <div class="results">
+        <section class="panel ra"><div class="rh"><span class="badge A">A</span><div>Research<br /><small>claude-sonnet-5-5</small></div><span class="btn sm">Add selection to chat</span></div>
+          <div class="rt"><p><b>Known.</b> Example result text. The sources describe two ways of taking notes and compare what people remember later.</p><p><b>Uncertain.</b> The sources measure remembering in different ways, so their results are hard to compare directly.</p></div></section>
+        <section class="panel rb"><div class="rh"><span class="badge B">B</span><div>Check<br /><small>gpt-4o</small></div><span class="btn sm">Add selection to chat</span></div>
+          <div class="rt"><p><b>Supported.</b> Example check text. The first claim is in the handout.</p><p><b>Too strong.</b> The second claim goes further than its source. Say "may help" instead.</p></div></section>
+      </div>
+    </div>
+  </div>
+</div>
+
+<h2 class="label">4. Blog post, before the first draft</h2>
+<div class="win" id="s-blog">
+  <div class="title"><span class="mark"></span>Write blog post<span class="ctl"><i class="i">&#xE921;</i><i class="i">&#xE922;</i><i class="i">&#xE8BB;</i></span></div>
+  <div class="head">
+    <span class="btn ghost"><i class="i">&#xE700;</i></span>
+    <div class="t"><b>New blog post</b><small>Unpublished. Nothing starts until you press Start.</small></div>
+    <span class="btn ghost">Close</span>
+  </div>
+  <div class="body">
+    <aside class="setup">
+      <section class="sec"><header>Sources<span class="n">1</span><span class="btn sm" style="margin-left:auto"><i class="i">&#xE710;</i>Add<i class="i" style="font-size:9px;width:9px">&#xE70D;</i></span></header>
+        <div class="in"><div class="item"><i class="i">&#xE8A5;</i><span>Lecture handout.pdf</span></div><div class="chk"><i class="i">&#xE73E;</i>Also save to memory</div></div></section>
+      <section class="sec"><header>Further reading<span class="n">0</span><i class="i" style="margin-left:auto">&#xE76C;</i></header></section>
+      <section class="sec"><header>Models<i class="i" style="margin-left:auto">&#xE70E;</i></header>
+        <div class="in">
+          <div class="field">Writer</div><div class="combo"><span class="badge A">A</span><span>Anthropic / claude-sonnet-5-5</span><i class="i">&#xE70D;</i></div>
+          <div class="field">Checker</div><div class="combo"><span class="badge B">B</span>OpenAi / gpt-4o<i class="i">&#xE70D;</i></div>
+        </div></section>
+      <section class="sec"><header>Context<span class="sum">Guidance, memory</span><i class="i">&#xE76C;</i></header></section>
+      <section class="sec"><header>Web search<span class="sum">On, Both</span><i class="i">&#xE76C;</i></header></section>
+    </aside>
+    <div class="work">
+      <section class="panel chat">
+        <div class="form">
+          <div style="display:flex;align-items:flex-end"><div style="flex:1"><h3>What is it about?</h3><p class="h">Topic, reader, and what the piece should not claim</p></div><span class="btn sm" style="margin-bottom:8px"><i class="i">&#xE70B;</i>Saved note…</span></div>
+          <div class="ta focus" style="height:128px">Why writing something down feels like remembering it. For readers without a background in psychology. Do not claim that handwriting is always better.</div>
+          <h3>Your own examples</h3><p class="h">Optional. If empty, the draft asks you instead of inventing a life.</p>
+          <div class="ta" style="height:96px;color:var(--muted)">Something you saw, did, or got wrong…</div>
+          <div class="fold"><i class="i">&#xE76C;</i><b>Language and voice</b><span>Nederlands, default voice</span></div>
+          <div class="fold"><i class="i">&#xE76C;</i><b>Paste extra text</b><span>Added as a source when you start</span></div>
+        </div>
+        <div class="ask"><div class="row" style="margin:0"><span class="sp">A writes the draft. B checks sources, introductions, and tone.</span><span class="btn pri" style="height:36px;padding:0 20px">Start blog draft</span></div></div>
+      </section>
+    </div>
+  </div>
+</div>
+
+<h2 class="label">5. Memory, with one item selected (drag the map)</h2>
+<div class="win" id="s-memory">
+  <div class="title"><span class="mark"></span>Memory<span class="ctl"><i class="i">&#xE921;</i><i class="i">&#xE922;</i><i class="i">&#xE8BB;</i></span></div>
+  <div class="head">
+    <span class="btn ghost"><i class="i">&#xE700;</i></span>
+    <div class="t"><b>Memory</b><small>24 items in 4 projects</small></div>
+    <div class="find"><i class="i">&#xE721;</i>Search everything you have kept…</div>
+    <span class="btn"><i class="i">&#xE710;</i>Add<i class="i" style="font-size:9px;width:9px">&#xE70D;</i></span><span class="btn"><i class="i">&#xE9D9;</i>Analyze memory…</span><span class="btn ghost"><i class="i">&#xE712;</i></span><span class="btn ghost">Close</span>
+  </div>
+  <div class="mem">
+    <aside class="panel list">
+      <h6><i class="dot" style="background:#b45309"></i>Canals and water<em>6</em></h6>
+      <a><i class="i">&#xE8A5;</i><span>Building the old canals</span></a><a><i class="i">&#xE8A5;</i><span>How a canal lock works</span></a><a><i class="i">&#xE70B;</i><span>Note: the lock keeper</span></a><a><i class="i">&#xE8A5;</i><span>Polders and pumping</span></a><a><i class="i">&#xE721;</i><span>Research: where rain water goes</span></a><a><i class="i">&#xE8A5;</i><span>Storm surge and dikes</span></a>
+      <h6><i class="dot" style="background:#2b6cb0"></i>Green city<em>7</em></h6>
+      <a><i class="i">&#xE70B;</i><span>Compost in small spaces</span></a><a><i class="i">&#xE8A5;</i><span>Green roofs</span></a><a><i class="i">&#xE8A5;</i><span>Green roofs, second copy</span></a><a><i class="i">&#xE8A5;</i><span>Neighbourhood gardens</span></a><a class="on"><i class="i">&#xE8A5;</i><span>Rain gardens</span></a><a><i class="i">&#xE721;</i><span>Research: cooling a paved square</span></a><a><i class="i">&#xE8A5;</i><span>Trees cool a street</span></a>
+      <h6><i class="dot" style="background:#be3a63"></i>Kitchen notes<em>4</em></h6>
+      <a><i class="i">&#xE8A5;</i><span>Baking with steam</span></a><a><i class="i">&#xE70B;</i><span>Rye bread</span></a><a><i class="i">&#xE8A5;</i><span>Sourdough starter</span></a><a><i class="i">&#xE70B;</i><span>Tuning an old guitar</span></a>
+      <h6><i class="dot" style="background:#0f766e"></i>Learning and memory<em>7</em></h6>
+    </aside>
+    <section class="panel map">
+      <canvas data-colour="project" data-select="10"></canvas>
+      <div class="over" style="left:12px;top:12px"><div class="seg"><span class="on">3D</span><span>2D</span></div><div class="seg"><span class="on">Project</span><span>Theme</span></div></div>
+      <div class="over" style="right:12px;top:12px"><span class="btn sm"><i class="i">&#xE71B;</i>Lines<i class="i" style="font-size:9px;width:9px">&#xE70D;</i></span><span class="btn sm"><i class="i">&#xE9A6;</i>Fit</span></div>
+      <div class="legend">
+        <div><i class="dot" style="background:#2b6cb0"></i>Green city<em>7</em></div><div><i class="dot" style="background:#0f766e"></i>Learning and memory<em>7</em></div><div><i class="dot" style="background:#b45309"></i>Canals and water<em>6</em></div><div><i class="dot" style="background:#be3a63"></i>Kitchen notes<em>4</em></div>
+        <div class="kinds"><i class="shape s"></i>Source<i class="shape"></i>Note<i class="shape r"></i>Made in Folio</div>
+      </div>
+      <div class="hint">Drag to turn · scroll to zoom</div>
+    </section>
+    <aside class="panel insp">
+      <div class="top">
+        <small>Source · Green city</small><h3>Rain gardens</h3>
+        <p>A rain garden is a low planted area that collects rain water from the street. Soil and roots filter the water before it drains…</p>
+        <span class="tag">rain</span><span class="tag">gardens</span><span class="tag">soil</span><span class="tag">water</span><span class="tag">plants</span><span class="tag">sewer</span>
+        <h6>Closest items</h6>
+        <div class="near hover"><i class="dot" style="background:#b45309"></i>Research: where rain wat…<span class="bar"><b style="width:44%"></b></span><small>Both mention rain, drains, gardens, water</small></div>
+        <div class="near"><i class="dot" style="background:#2b6cb0"></i>Neighbourhood gardens<span class="bar"><b style="width:32%"></b></span><small>Both mention gardens, plants, soil</small></div>
+        <div class="near"><i class="dot" style="background:#2b6cb0"></i>Green roofs<span class="bar"><b style="width:21%"></b></span><small>Both mention rain, soil, sewer, roots</small></div>
+        <div class="near"><i class="dot" style="background:#2b6cb0"></i>Green roofs, second copy<span class="bar"><b style="width:16%"></b></span><small>Both mention rain, soil, sewer, plants</small></div>
+      </div>
+      <div class="acts"><span class="btn pri" style="flex:1">Open</span><span class="btn">Hide from memory</span><span class="btn ghost" style="padding:0 8px"><i class="i">&#xE712;</i></span></div>
+    </aside>
+  </div>
+  <div class="status">Research and Blog can use these items. Closeness means shared words, not proof.</div>
+</div>
+
+<h2 class="label">6. Analyze memory, with one theme selected</h2>
+<div class="win" id="s-analyze">
+  <div class="title"><span class="mark"></span>Memory<span class="ctl"><i class="i">&#xE921;</i><i class="i">&#xE922;</i><i class="i">&#xE8BB;</i></span></div>
+  <div class="head">
+    <span class="btn ghost"><i class="i">&#xE700;</i></span>
+    <div class="t"><b>Memory</b><small>24 items in 4 projects</small></div>
+    <div class="find"><i class="i">&#xE721;</i>Search everything you have kept…</div>
+    <span class="btn"><i class="i">&#xE710;</i>Add<i class="i" style="font-size:9px;width:9px">&#xE70D;</i></span><span class="btn" style="background:var(--accent-soft);border-color:var(--accent)"><i class="i">&#xE9D9;</i>Analyze memory…</span><span class="btn ghost"><i class="i">&#xE712;</i></span><span class="btn ghost">Close</span>
+  </div>
+  <div class="mem">
+    <section class="panel map">
+      <canvas data-colour="theme" data-theme="1"></canvas>
+      <div class="over" style="left:12px;top:12px"><div class="seg"><span class="on">3D</span><span>2D</span></div><div class="seg"><span>Project</span><span class="on">Theme</span></div></div>
+      <div class="over" style="right:12px;top:12px"><span class="btn sm">Showing 10 of 24<i class="i" style="font-size:9px;width:9px">&#xE8BB;</i></span><span class="btn sm"><i class="i">&#xE71B;</i>Lines<i class="i" style="font-size:9px;width:9px">&#xE70D;</i></span><span class="btn sm"><i class="i">&#xE9A6;</i>Fit</span></div>
+      <div class="legend"><div class="kinds" style="border:0;margin:0;padding:0"><i class="shape s"></i>Source<i class="shape"></i>Note<i class="shape r"></i>Made in Folio</div></div>
+      <div class="hint">Drag to turn · scroll to zoom</div>
+    </section>
+    <aside class="panel ana">
+      <div class="top"><div style="display:flex;align-items:center"><b style="flex:1">What your memory contains</b><i class="i" style="font-size:11px">&#xE8BB;</i></div><small>Compares words, locally. It does not understand them. <u>How it works</u></small></div>
+      <section class="grp"><header>Themes<span class="n">4</span><span>originals and made in Folio</span><i class="i">&#xE70E;</i></header>
+        <div class="pick"><div class="theme"><i class="dot" style="background:#2b6cb0"></i>rain, gardens, compost<span class="bar"><b style="width:80%"></b><i></i></span><small>10 items</small></div>
+          <p>Eight originals and two research notes, from two projects.</p>
+          <div class="go"><span class="btn sm pri">Discuss this theme</span><span class="btn sm">Add to session</span></div></div>
+        <div class="theme"><i class="dot" style="background:#0f766e"></i>recall, attention, sleep<span class="bar"><b style="width:86%"></b><i></i></span><small>7 items</small></div>
+        <div class="theme"><i class="dot" style="background:#b45309"></i>lock, old, keeper<span class="bar"><b style="width:100%"></b></span><small>4 items</small></div>
+        <div class="theme" style="margin-bottom:8px"><i class="dot" style="background:#be3a63"></i>starter, bread, rye<span class="bar"><b style="width:100%"></b></span><small>3 items</small></div>
+      </section>
+      <section class="grp"><header>Near-duplicates<span class="n">1</span><span>keep one in memory</span><i class="i">&#xE70E;</i></header>
+        <div class="dup"><div>Green roofs<small>Green city</small><span class="btn sm">Hide this one</span></div><div>Green roofs, second copy<small>Green city</small><span class="btn sm">Hide this one</span></div></div></section>
+      <section class="grp"><header>Open questions<span class="n">5</span><span>themes that hardly touch</span><i class="i">&#xE76C;</i></header></section>
+      <section class="grp"><header>Bridges<span>strongest first</span><i class="i">&#xE76C;</i></header></section>
+      <section class="grp"><header>Loose items<span class="n">0</span><span></span><i class="i">&#xE76C;</i></header></section>
+      <section class="grp" style="border:0"><header>Health<span>All items are readable</span><i class="i">&#xE76C;</i></header></section>
+      <div class="acts" style="border-top:1px solid var(--line)"><span class="btn sm">Export report…</span><span class="btn sm">Save to library</span></div>
+    </aside>
+  </div>
+  <div class="status">Selecting a line shows its items on the map. Nothing is hidden or deleted unless you choose it.</div>
+</div>
+
+<h2 class="label">7. Red-team, after the opening round</h2>
+<div class="win" id="s-redteam">
+  <div class="title"><span class="mark"></span>Red-team / Devil's advocate<span class="ctl"><i class="i">&#xE921;</i><i class="i">&#xE922;</i><i class="i">&#xE8BB;</i></span></div>
+  <div class="head"><span class="btn ghost"><i class="i">&#xE700;</i></span><div class="t"><b>Attention and memory.md</b><small>Moral · Guidance · Skill: Psychology · Memory · Web: Both</small></div><span class="btn"><i class="i">&#xE8A5;</i>Open as notes tab</span><span class="btn"><i class="i">&#xE8F1;</i>Save to library…</span><span class="btn ghost">Close</span></div>
+  <div class="body">
+    <aside class="setup">
+      <section class="sec"><header>Library context<span class="btn sm" style="margin-left:auto">Library…</span></header><div class="in"><div class="item"><i class="i">&#xE8F1;</i><span>Learning and memory, 2 items</span></div></div></section>
+      <section class="sec"><header>Models<i class="i" style="margin-left:auto">&#xE70E;</i></header><div class="in"><div class="field">Primary: criticizes</div><div class="combo"><span class="badge A">A</span><span>Anthropic / claude-sonnet-5-5</span><i class="i">&#xE70D;</i></div><div class="field">Partner: tests the criticism</div><div class="combo"><span class="badge B">B</span>OpenAi / gpt-4o<i class="i">&#xE70D;</i></div></div></section><section class="sec"><header>Folio skill<span class="sum">Psychology</span><i class="i">&#xE76C;</i></header></section><section class="sec"><header>Context<span class="sum">Guidance, memory</span><i class="i">&#xE76C;</i></header></section><section class="sec"><header>Web search<span class="sum">On, Both</span><i class="i">&#xE76C;</i></header></section>
+    </aside>
+    <div class="work"><section class="panel chat">
+      <div class="log">
+        <div class="turn ta-a"><header><span class="badge A">A</span>Criticism<small>claude-sonnet-5-5 · 14:02</small></header><p><b>Weakest point.</b> Example text. The title promises a general rule, while the handout describes one group of students.</p><p><b>What would change my mind.</b> A comparison in which both groups may review their notes before the test.</p></div>
+        <div class="turn tb-b"><header><span class="badge B">B</span>Test of the criticism<small>gpt-4o · 14:03</small></header><p><b>Fair.</b> Example text. The group is indeed small, and the document does not say so.</p><p><b>Too harsh.</b> The document says "may help", so it does not claim a rule everywhere.</p></div>
+        <div class="me">Then which sentence should I change first?</div>
+        <div class="turn ta-a"><header><span class="badge A">A</span>Answer<small>claude-sonnet-5-5 · 14:06</small></header><p>Example text. The title. The rest of the text is already more careful than its heading.</p></div>
+      </div>
+      <div class="ask"><div class="box">Defend your text, or ask for more…</div><div class="row" style="all:unset;display:flex;gap:8px;margin-top:10px;align-items:center"><span class="btn ghost sm"><i class="i">&#xE72C;</i>Restart opening round</span><span class="sp"></span><span class="btn">Ask A</span><span class="btn">Ask B</span><span class="btn pri">Ask both</span></div></div>
+    </section></div>
+  </div>
+</div>
+
+<h2 class="label">8. Discuss, with a quoted passage</h2>
+<div class="win" id="s-discuss">
+  <div class="title"><span class="mark"></span>Discuss document<span class="ctl"><i class="i">&#xE921;</i><i class="i">&#xE922;</i><i class="i">&#xE8BB;</i></span></div>
+  <div class="head"><span class="btn ghost"><i class="i">&#xE700;</i></span><div class="t"><b>Attention and memory.md</b><small>Moral · Guidance · Skill: Psychology · Memory · Web: Both</small></div><span class="btn"><i class="i">&#xE8A5;</i>Open as notes tab</span><span class="btn"><i class="i">&#xE8F1;</i>Save to library…</span><span class="btn ghost">Close</span></div>
+  <div class="body">
+    <aside class="setup">
+      <section class="sec"><header>What you discuss<i class="i" style="margin-left:auto">&#xE70E;</i></header><div class="in"><div class="combo"><i class="i" style="margin:0;font-size:14px;width:14px">&#xE8A5;</i><span>Attention and memory.md</span><i class="i">&#xE70D;</i></div><div style="display:flex;gap:6px;margin-top:8px"><span class="btn sm"><i class="i">&#xE72C;</i>Refresh</span><span class="btn sm">Library item…</span></div></div></section>
+      <section class="sec"><header>Library context<span class="btn sm" style="margin-left:auto">Library…</span></header></section><section class="sec"><header>Folio skill<span class="sum">Psychology</span><i class="i">&#xE76C;</i></header></section><section class="sec"><header>Context<span class="sum">Guidance, memory</span><i class="i">&#xE76C;</i></header></section><section class="sec"><header>Web search<span class="sum">On, Both</span><i class="i">&#xE76C;</i></header></section>
+    </aside>
+    <div class="work"><section class="panel chat">
+      <div class="log">
+        <div class="me">Is the second paragraph clear to someone who never studied this?</div>
+        <div class="turn ta-a"><header><span class="badge A">A</span>Model A<small>claude-sonnet-5-5 · 14:10</small></header><p>Example text. Mostly. The word "recall" appears before you explain it. One short example would solve that.</p></div>
+        <div class="me">And what would you leave out?</div>
+        <div class="turn tc-c"><header><span class="badge C">C</span>Model C<small>claude-haiku-4-5 · 14:12</small></header><p>Example text. The third example. It repeats the first one with other words.</p><span class="btn sm" style="margin-top:4px"><i class="i">&#xE70F;</i>Insert last reply</span></div>
+      </div>
+      <div class="ask"><div class="quote"><span>"Does taking notes by hand help people remember more, or does it mainly help them choose what matters?"</span><i class="i" style="font-size:10px;width:10px">&#xE8BB;</i></div><div class="box">Ask about the document…</div>
+        <div style="display:flex;gap:8px;margin-top:10px;align-items:center"><span class="btn ghost sm"><i class="i">&#xE9B2;</i>Quote selection</span><span style="flex:1"></span><span class="btn">Ask A</span><span class="btn">Ask B</span><span class="btn">Ask C</span><span class="btn">Ask both</span><div class="combo" style="width:136px;white-space:nowrap"><span class="badge A">A</span>Model A<i class="i">&#xE70D;</i></div><span class="btn pri">Send</span></div></div>
+    </section></div>
+  </div>
+</div>
+
+<h2 class="label">9. Library, with one item selected</h2>
+<div class="win" id="s-library">
+  <div class="title"><span class="mark"></span>Library<span class="ctl"><i class="i">&#xE921;</i><i class="i">&#xE922;</i><i class="i">&#xE8BB;</i></span></div>
+  <div class="head"><div class="t"><b>Library</b><small>4 projects</small></div><span class="btn"><i class="i">&#xE81E;</i>Memory…</span><span class="btn"><i class="i">&#xE8F2;</i>Guidance…</span><span class="btn ghost">Close</span></div>
+  <div class="mem">
+    <aside class="panel proj"><span class="btn" style="margin:4px 4px 8px"><i class="i">&#xE710;</i>New project</span>
+      <a><b>Canals and water</b><small>6 items</small></a><a><b>Green city</b><small>7 items</small></a><a><b>Kitchen notes</b><small>4 items</small></a><a class="on"><b>Learning and memory</b><small>7 items · linked folder</small></a></aside>
+    <section class="panel items">
+      <div class="ph"><div><b>Learning and memory</b><small>Linked to Documents\Learning and memory</small></div><span class="btn"><i class="i">&#xE710;</i>Add file…</span><span class="btn"><i class="i">&#xE7BA;</i>Red-team</span><span class="btn pri"><i class="i">&#xE81C;</i>Continue research</span><span class="btn ghost" style="padding:0 8px"><i class="i">&#xE712;</i></span></div>
+      <div class="row"><i class="i">&#xE721;</i><span>Research: handwriting and recall</span><small>Research</small><small>26 Dec 2026</small></div>
+      <div class="row on"><i class="i">&#xE8A5;</i><span>Writing notes by hand</span><div><span class="btn sm">Open</span><span class="btn sm">Discuss</span><span class="btn sm ghost">Remove…</span></div></div>
+      <div class="row"><i class="i">&#xE8A5;</i><span>Sleep and memory</span><small>Source</small><small>24 Dec 2026</small></div>
+      <div class="row"><i class="i">&#xE70B;</i><span>Idea: forgetting as a filter</span><small>Note</small><small>22 Dec 2026</small></div>
+      <div class="row"><i class="i">&#xE8A5;</i><span>Spaced practice<em class="tag" style="font-style:normal">linked</em></span><small>Source</small><small>21 Dec 2026</small></div>
+      <div class="row"><i class="i">&#xE8A5;</i><span>Attention and recall</span><small>Source</small><small>21 Dec 2026</small></div>
+      <div class="row"><i class="i">&#xE70B;</i><span>Reading before bed<em class="tag" style="font-style:normal">hidden from memory</em></span><small>Note</small><small>18 Dec 2026</small></div>
+    </section>
+  </div>
+  <div class="status">Removed items go to the trash. You can restore them from Memory.</div>
+</div>
+
+<h2 class="label">10. Guidance</h2>
+<div class="win" id="s-guidance">
+  <div class="title"><span class="mark"></span>Guidance<span class="ctl"><i class="i">&#xE921;</i><i class="i">&#xE922;</i><i class="i">&#xE8BB;</i></span></div>
+  <div class="head"><div class="t"><b>Guidance</b><small>The compass for every project. It guides the models, but cannot guarantee what they do.</small></div><span class="btn ghost">Close</span></div>
+  <div class="body">
+    <nav class="side"><h6>Always the same</h6><a><i class="i">&#xE8F2;</i>Instruction<small>FOLIO.md</small></a><a><i class="i">&#xE9D5;</i>Rules<small>RULES.md</small></a><a><i class="i">&#xEB51;</i>Moral<small>always on</small></a>
+      <h6>Skills per subject</h6><a><i class="i">&#xE82D;</i>History</a><a class="on"><i class="i">&#xE82D;</i>Psychology<small>edited</small></a><a><i class="i">&#xE82D;</i>Technology</a><a><i class="i">&#xE82D;</i>Urban water<small>generated</small></a></nav>
+    <section class="panel edit"><div class="bar2"><div><b>Psychology</b><small>Example skill. Used when the document is about this subject.</small></div><span class="btn sm">Restore seed skill…</span></div>
+<pre># Psychology
+
+## When to use
+
+Texts about memory, attention, learning, or behaviour.
+
+## Evidence standard
+
+- Prefer several studies over one.
+- Name the group that was studied.
+- Say when others could not repeat a result.
+
+## Method
+
+1. Separate what was measured from what is claimed.
+2. Look for the simplest other explanation.
+3. Write down what would change your mind.</pre></section>
+  </div>
+  <div class="bottom" style="border:0"><small>Unsaved changes in Psychology</small><span class="btn ghost">Restore defaults…</span><span class="btn pri" style="padding:0 22px">Save</span></div>
+</div>
+
+<h2 class="label">11. Settings</h2>
+<div class="win mid" id="s-settings">
+  <div class="title"><span class="mark"></span>Settings<span class="ctl"><i class="i">&#xE921;</i><i class="i">&#xE922;</i><i class="i">&#xE8BB;</i></span></div>
+  <div class="body" style="padding-top:12px">
+    <nav class="side"><a class="on"><i class="i">&#xE99A;</i>Models</a><a><i class="i">&#xE8D7;</i>Keys<small>2 of 4 set</small></a><a><i class="i">&#xE8F1;</i>Library folder</a><a><i class="i">&#xE9E9;</i>Size limits</a></nav>
+    <main style="flex:1;padding:0 20px 0 16px;overflow:hidden">
+      <div style="font:600 24px/32px 'Segoe UI Variable Display','Segoe UI';margin-bottom:14px">Models</div>
+      <div class="set"><span class="badge A" style="width:30px;height:30px;border-radius:15px;font-size:14px">A</span><div><b>Model A</b><small>First model, also used by Combine</small></div><div class="combo">Anthropic<i class="i">&#xE70D;</i></div><div style="display:flex;gap:6px"><div class="combo" style="flex:1;min-width:0"><span>claude-sonnet-5-5</span><i class="i">&#xE70D;</i></div><span class="btn" style="padding:0 9px"><i class="i">&#xE72C;</i></span></div></div>
+      <div class="set"><span class="badge B" style="width:30px;height:30px;border-radius:15px;font-size:14px">B</span><div><b>Model B</b><small>Partner that checks</small></div><div class="combo">OpenAi<i class="i">&#xE70D;</i></div><div style="display:flex;gap:6px"><div class="combo" style="flex:1;min-width:0"><span>gpt-4o</span><i class="i">&#xE70D;</i></div><span class="btn" style="padding:0 9px"><i class="i">&#xE72C;</i></span></div></div>
+      <div class="set" style="grid-template-columns:34px 1fr 60px;margin-bottom:0;border-radius:8px 8px 0 0;border-bottom:0"><span class="badge C" style="width:30px;height:30px;border-radius:15px;font-size:14px">C</span><div><b>Add a third model</b><small>Choose per session which two models you use</small></div><span class="tog"></span></div>
+      <div class="set" style="border-radius:0 0 8px 8px"><span></span><div><b>Model C</b></div><div class="combo">Anthropic<i class="i">&#xE70D;</i></div><div style="display:flex;gap:6px"><div class="combo" style="flex:1;min-width:0"><span>claude-haiku-4-5</span><i class="i">&#xE70D;</i></div><span class="btn" style="padding:0 9px"><i class="i">&#xE72C;</i></span></div></div>
+      <div style="display:flex;gap:12px;align-items:center;margin-top:18px"><span class="btn">Test both keys</span><small style="color:var(--muted)">Anthropic OK · OpenAI OK</small></div>
+    </main>
+  </div>
+  <div class="bottom"><small>Keys are stored protected on this computer.</small><span class="btn pri" style="padding:0 22px">Save</span><span class="btn">Cancel</span></div>
+</div>
+
+<h2 class="label">12. Summarize, with a result</h2>
+<div class="win small" id="s-summarize">
+  <div class="title"><span class="mark"></span>Summarize document<span class="ctl"><i class="i">&#xE921;</i><i class="i">&#xE922;</i><i class="i">&#xE8BB;</i></span></div>
+  <div class="head"><div class="t"><b>Attention and memory.md</b><small>A writes the summary, B checks it against the document</small></div><span class="btn ghost">Close</span></div>
+  <div style="display:flex;gap:12px;padding:0 20px 12px"><div class="combo" style="flex:1;background:#fff"><span class="badge A">A</span><span>Anthropic / claude-sonnet-5-5</span><i class="i">&#xE70D;</i></div><div class="combo" style="flex:1;background:#fff"><span class="badge B">B</span><span>OpenAi / gpt-4o</span><i class="i">&#xE70D;</i></div></div>
+  <section class="panel" style="flex:1;margin:0 20px 12px;padding:20px 24px;font-size:15px;line-height:24px"><b style="font-size:18px">Summary</b><p style="margin:8px 0 14px">Example text. The document asks whether handwriting helps people remember, or mainly helps them choose what matters.</p><b>Main points</b><ul style="margin:6px 0;padding-left:20px"><li>What we notice shapes what we keep.</li><li>Studies measure remembering in different ways.</li><li>Handwriting may help, but the document claims no rule.</li></ul></section>
+  <div class="bottom"><small>Checked by Model B. No corrections needed.</small><span class="btn ghost">Summarize again</span><span class="btn">Save to library…</span><span class="btn pri">Open as notes tab</span></div>
+</div>
+
+<h2 class="label">13. Pattern for all small dialogs</h2>
+<div class="win dlg" id="s-dialog">
+  <div class="title">Save to library<span class="ctl"><i class="i">&#xE8BB;</i></span></div>
+  <div style="flex:1;padding:12px 24px 0"><div style="font:600 20px/28px 'Segoe UI Variable Display','Segoe UI';margin-bottom:14px">Save to library</div>
+    <div class="lab">Project</div><div style="display:flex;gap:8px"><div class="combo" style="flex:1">Learning and memory<i class="i">&#xE70D;</i></div><span class="btn">New…</span></div>
+    <div class="lab">Title</div><div class="combo" style="border-bottom:2px solid var(--accent)">Research: handwriting and recall</div>
+    <div class="lab">Kind</div><div class="combo">Research<i class="i">&#xE70D;</i></div></div>
+  <div class="bottom" style="padding:0 24px"><small></small><span class="btn pri" style="width:104px">Save</span><span class="btn" style="width:104px">Cancel</span></div>
+</div>
+
+<script>
+  // Map sketch. Real coordinates and connections from an invented library of 24 documents.
+  // A canvas stands in for three.js here; the app keeps three.js.
+  var N=[["Sleep and memory",0,"S",0,-0.119,-0.223,0.03],["Attention and recall",0,"S",0,-0.183,-0.267,0.155],["Writing notes by hand",0,"S",0,-0.045,-0.132,0.027],["Spaced practice",0,"S",0,-0.323,-0.409,0.007],["Research: handwriting and recall",0,"R",0,-0.167,-0.1,0.158],["Idea: forgetting as a filter",0,"N",0,-0.305,-0.298,0.19],["Reading before bed",0,"N",0,-0.206,-0.39,0.146],["Trees cool a street",1,"S",1,0.064,0.01,0.025],["Green roofs",1,"S",1,0.056,0.122,0.14],["Green roofs, second copy",1,"S",1,0.053,0.032,0.111],["Rain gardens",1,"S",1,0.063,0.167,0.183],["Neighbourhood gardens",1,"S",1,0.106,0.27,0.261],["Research: cooling a paved square",1,"R",1,-0.048,0.006,0.146],["Compost in small spaces",1,"N",1,0.257,0.68,0.522],["How a canal lock works",2,"S",2,-0.227,0.267,-0.477],["Building the old canals",2,"S",2,-0.083,0.131,-0.171],["Polders and pumping",2,"S",1,-0.041,0.029,-0.017],["Storm surge and dikes",2,"S",1,0.043,0.116,-0.052],["Research: where rain water goes",2,"R",1,-0.043,0.126,0.063],["Note: the lock keeper",2,"N",2,-0.364,0.447,-0.817],["Sourdough starter",3,"S",3,0.73,-0.322,-0.309],["Baking with steam",3,"S",3,0.265,-0.125,-0.101],["Rye bread",3,"N",3,0.599,-0.232,-0.179],["Tuning an old guitar",3,"N",2,0.048,0.014,-0.126]];
+  var E=[[14,19,"S",0.48],[14,15,"S",0.09],[18,16,"S",0.18],[18,9,"S",0.17],[18,12,"S",0.23],[18,8,"S",0.23],[18,4,"S",0.2],[16,17,"S",0.14],[15,19,"S",0.1],[15,23,"S",0.19],[22,21,"S",0.16],[22,20,"S",0.16],[9,12,"S",0.11],[9,8,"S",0.75],[12,8,"S",0.15],[12,4,"S",0.19],[7,12,"S",0.16],[7,8,"S",0.09],[10,18,"S",0.44],[10,9,"S",0.16],[10,11,"S",0.32],[10,8,"S",0.21],[13,11,"S",0.08],[0,6,"S",0.16],[0,1,"S",0.21],[0,5,"S",0.12],[3,0,"S",0.12],[3,6,"S",0.08],[1,6,"S",0.08],[1,4,"S",0.27],[1,2,"S",0.18],[1,5,"S",0.1],[2,4,"S",0.24],[12,8,"D",1],[4,2,"D",1]];
+  var PAL=["15,118,110","43,108,176","180,83,9","190,58,99"], THEMES=["recall, attention, sleep","rain, gardens, compost","lock, old, keeper","starter, bread, rye"];
+  function folioMap(cv) {
+    var theta=cv.dataset.theme===undefined?-.5:.62, phi=1.2, zoom=1, last=null, sel=cv.dataset.select===undefined?-1:+cv.dataset.select, th=cv.dataset.theme===undefined?-1:+cv.dataset.theme, by=cv.dataset.colour==="theme"?3:1;
+    var near=new Set(E.filter(function(e){return e[0]===sel||e[1]===sel;}).map(function(e){return e[0]===sel?e[1]:e[0];}));
+    function lit(i){return sel>=0?(i===sel||near.has(i)):th>=0?N[i][3]===th:true;}
+    function draw() {
+      var W=cv.clientWidth,H=cv.clientHeight,r=devicePixelRatio||1; if(!W)return; cv.width=W*r; cv.height=H*r;
+      var c=cv.getContext("2d"); c.scale(r,r);
+      var bg=c.createRadialGradient(W/2,H*.45,0,W/2,H*.45,Math.max(W,H)*.7); bg.addColorStop(0,"#ffffff"); bg.addColorStop(1,"#e9edf1"); c.fillStyle=bg; c.fillRect(0,0,W,H);
+      var P=N.map(function(n){var x=n[4],y=n[5],z=n[6],a=x*Math.cos(theta)-z*Math.sin(theta),b=x*Math.sin(theta)+z*Math.cos(theta),t=Math.PI/2-phi,v=y*Math.cos(t)-b*Math.sin(t),d=y*Math.sin(t)+b*Math.cos(t),k=2.6/(2.6-d);return{x:a*k,y:-v*k,k:k};});
+      var xs=P.map(function(p){return p.x;}),ys=P.map(function(p){return p.y;}),x0=Math.min.apply(0,xs),x1=Math.max.apply(0,xs),y0=Math.min.apply(0,ys),y1=Math.max.apply(0,ys);
+      var s=Math.min((W-190)/(x1-x0),(H-230)/(y1-y0))*zoom;
+      P.forEach(function(p){p.x=W/2+(p.x-(x0+x1)/2)*s;p.y=H/2-14+(p.y-(y0+y1)/2)*s;});
+      P.forEach(function(p,i){var R=74*p.k,g=c.createRadialGradient(p.x,p.y,0,p.x,p.y,R),q=PAL[N[i][by]];g.addColorStop(0,"rgba("+q+","+(lit(i)?.1:.03)+")");g.addColorStop(1,"rgba("+q+",0)");c.fillStyle=g;c.beginPath();c.arc(p.x,p.y,R,0,7);c.fill();});
+      E.forEach(function(e){var a=P[e[0]],b=P[e[1]],on=sel>=0?(e[0]===sel||e[1]===sel):lit(e[0])&&lit(e[1]),any=sel<0&&th<0,al=on?(any?.2+e[3]*.6:.4+e[3]*.6):.09;
+        c.strokeStyle=e[2]==="D"?"rgba(91,58,140,"+(on?.75:.1)+")":on&&!any?"rgba(15,118,110,"+al+")":"rgba(70,84,102,"+al+")";c.setLineDash(e[2]==="D"?[5,4]:[]);c.lineWidth=1.3;c.beginPath();c.moveTo(a.x,a.y);c.lineTo(b.x,b.y);c.stroke();});
+      c.setLineDash([]);
+      P.map(function(p,i){return i;}).sort(function(a,b){return P[a].k-P[b].k;}).forEach(function(i){
+        var p=P[i],q=PAL[N[i][by]],R=(i===sel?12:8.5)*p.k*(N[i][2]==="R"?1.2:1); c.globalAlpha=lit(i)?1:.2;
+        var g=c.createRadialGradient(p.x-R*.35,p.y-R*.4,R*.1,p.x,p.y,R*1.25);g.addColorStop(0,"rgba("+q.split(",").map(function(v){return Math.round(+v+(255-v)*.5);})+",1)");g.addColorStop(1,"rgb("+q+")");
+        c.fillStyle=g;c.beginPath();if(N[i][2]==="R"){c.moveTo(p.x,p.y-R);c.lineTo(p.x+R,p.y);c.lineTo(p.x,p.y+R);c.lineTo(p.x-R,p.y);c.closePath();}else if(N[i][2]==="N"){c.roundRect(p.x-R*.82,p.y-R*.82,R*1.64,R*1.64,2);}else c.arc(p.x,p.y,R,0,7);
+        c.fill();c.strokeStyle="#fff";c.lineWidth=1.5;c.stroke();
+        if(i===sel){c.strokeStyle="rgb("+q+")";c.lineWidth=2;c.beginPath();c.arc(p.x,p.y,R+6,0,7);c.stroke();}c.globalAlpha=1;});
+      var boxes=P.map(function(p){return[p.x-9,p.y-9,18,18];});
+      function text(t,x,y,bold,col,must){c.font=(bold?"600 13px":"12px")+' "Segoe UI Variable Text","Segoe UI"';var w=c.measureText(t).width,tries=[[16,4],[-w-16,4],[-w/2,-18],[-w/2,28],[14,-14],[14,22],[-w-14,-14],[-w-14,22],[-w/2,-36],[-w/2,46]];
+        for(var k=0;k<tries.length;k++){var X=x+tries[k][0],Y=y+tries[k][1],b=[X-3,Y-13,w+6,18];if(X<8||X+w>W-8||Y<62||Y>H-20)continue;if(boxes.some(function(o){return b[0]<o[0]+o[2]&&o[0]<b[0]+b[2]&&b[1]<o[1]+o[3]&&o[1]<b[1]+b[3];}))continue;
+          boxes.push(b);c.lineWidth=4;c.lineJoin="round";c.strokeStyle="rgba(255,255,255,.9)";c.strokeText(t,X,Y);c.fillStyle=col;c.fillText(t,X,Y);return;}}
+      if(sel>=0){text(N[sel][0],P[sel].x+4,P[sel].y,true,"#1a2332");near.forEach(function(i){text(N[i][0],P[i].x,P[i].y,false,"#1a2332");});}
+      if(th>=0)P.forEach(function(p,i){if(N[i][3]===th)text(N[i][0],p.x,p.y,false,"#1a2332");});
+      THEMES.forEach(function(t,k){if(sel>=0&&k===N[sel][3]||k===th)return;var m=P.filter(function(_,i){return N[i][3]===k;}),x=0,y=0;m.forEach(function(p){x+=p.x/m.length;y+=p.y/m.length;});text(t,x,y,true,"rgba(92,102,117,.95)");});
+    }
+    cv.onpointerdown=function(e){last=[e.clientX,e.clientY];cv.setPointerCapture(e.pointerId);};
+    cv.onpointermove=function(e){if(!last)return;theta-=(e.clientX-last[0])*.01;phi=Math.min(2.9,Math.max(.2,phi-(e.clientY-last[1])*.01));last=[e.clientX,e.clientY];draw();};
+    cv.onpointerup=function(){last=null;};
+    cv.addEventListener("wheel",function(e){e.preventDefault();zoom=Math.min(4,Math.max(.5,zoom*(e.deltaY<0?1.1:.9)));draw();},{passive:false});
+    return draw;
+  }
+  var maps=[].map.call(document.querySelectorAll(".map canvas"),folioMap);
+  function show() {
+    var id = location.hash.slice(1);
+    document.body.classList.toggle('single', !!id);
+    document.querySelectorAll('.win').forEach(function (w) { w.classList.toggle('on', w.id === 's-' + id); });
+    maps.forEach(function (draw) { draw(); });
+  }
+  addEventListener('hashchange', show); show();
+</script>
+</body>
+</html>

@@ -26,9 +26,9 @@ Open sources, edit with a live preview, import documents and URLs, then run dual
 | **Quick note** | Jot a short thought without opening a document. Folio stores it in the **Article ideas** library project. Later, **Use as article idea** or **Blog post → Saved note…** fills the unpublished blog brief. Saving a note starts no model |
 | **Blog post** | Human-started unpublished draft in the author's voice: readable for a philosopher, a physicist, and a reader with no prior knowledge. Named people are introduced. Sources stay linked. Add files, URLs, pasted text or Markdown, memory hits, and search links; the draft can offer further reading with those links. If a personal example is missing, the draft asks the author. The Writer slot drafts; the Checker slot reviews tone, claims, and provenance. Nothing is published |
 | **Library projects** | Catalog of Markdown copies, optional linked workspace under Documents, provenance + `agent.json`. The same file or text is stored once; other projects link to that copy |
-| **Geometric memory** | Cross-project term-space index that grows as library items are added; nearby notes can assist Research, Red-team, and the innovation modes. Search memory and add notes, books, and links from the Memory window. Re-adding the same information reuses the stored copy |
+| **Geometric memory** | Local term matching across projects, not understanding. The Memory window shows a rotatable 3D map; the lines carry the similarity, and the positions are an overview. Research receives the matching passage. Hide keeps the library item; Delete moves it to trash until you empty the trash. **Analyze memory…** reports themes, bridges, orphans, near-duplicates, and gaps without a model call. Search memory and add notes, books, and links. Re-adding the same information reuses the stored copy |
 | **Edit selection with AI** | Select text, then right-click (or Edit menu, Ctrl+Shift+E) to rewrite it with Model A, Model B, or optional Model C from your instructions and context. You get an editable draft beside the original and must accept it; Ctrl+Z undoes it. The same dialog can **Research** (Ctrl+Shift+R) or **Red-team** (Ctrl+Shift+T) the selection or your draft, with web search, and feed those notes into the next rewrite. Opening it starts nothing |
-| **Web search** | On by default in Research, Red-team, the innovation modes, Discuss, Blog post, and Edit selection. Tavily and Brave when keyed; if a provider fails, returns nothing, or has no key, Folio falls back to the other key, then keyless DuckDuckGo and Wikipedia. Models may cite only URLs that were provided |
+| **Web search** | On by default in Research, Red-team, the innovation modes, Discuss, Blog post, and Edit selection. Tavily and Brave when keyed; if a provider fails, returns nothing, or has no key, Folio falls back to the other key, then keyless DuckDuckGo and Wikipedia. **Both** also searches scholarly articles in DOAJ, OpenAlex, Crossref, PubMed, Europe PMC, and arXiv. Choose **Articles** to search those indexes only. Models may cite only URLs that were provided |
 | **OCR (optional)** | Image-only PDFs are OCR'd on import when OCRmyPDF and Tesseract are installed (best quality with `tessdata_best`). Folio profiles each PDF and chooses settings (optionally a local Ollama vision model or the Marker/Surya engine for hard layouts). With the Ollama engine, figures and photos are cropped from the scan and linked in the text (saved next to the `.md` on Save As). Output is marked as OCR; the original is never changed |
 | **Global guidance** | Shared `FOLIO.md`, `RULES.md`, and `MORAL.md` (compass, not a fuse). Moral stays on for Research, Red-team, innovation modes, Summarize, Discuss, and Blog post |
 | **Folio skills** | Subject method chosen or generated before a research round. Facts, open discussion, and a red-team angle. Skills cannot override `MORAL.md` |
@@ -43,8 +43,8 @@ Explicit product limits (OCR only via an installed OCRmyPDF, see [docs/OCR-SETUP
 - **Windows** 10/11 (x64)
 - **[.NET 9 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/9.0)** (for framework-dependent builds)
 - Optional: [Pandoc](https://pandoc.org/) for richer DOCX/export paths
-- Optional: Anthropic and/or OpenAI API keys for AI features (Model A, Model B, and optional Model C)
-- Optional: Tavily and/or Brave Search keys (web search also works without keys through DuckDuckGo and Wikipedia)
+- Optional: Anthropic, OpenAI, Gemini, Hugging Face, Guidance AI (company), another OpenAI-compatible server, or local Ollama for AI features (Model A, Model B, and optional Model C). See [docs/MODEL-SETTINGS.md](docs/MODEL-SETTINGS.md)
+- Optional: Tavily and/or Brave Search keys (web search also works without keys through DuckDuckGo, Wikipedia, and scholarly article indexes such as DOAJ)
 - Optional: [OCRmyPDF](https://ocrmypdf.readthedocs.io/), Tesseract, and Ghostscript for scanned PDFs — see [docs/OCR-SETUP.md](docs/OCR-SETUP.md)
 
 ---
@@ -84,12 +84,12 @@ The setup file is written to `dist/Folio-Setup-1.1.1.exe`.
 ## Quick start
 
 1. Launch **Folio** → **New Markdown file** or **Open**.
-2. Open **Edit → Settings…** and configure Model A / Model B API keys. Tick **Add a third model (Model C)** and configure that slot if you want to switch models, for example Research with one pair and Red-team with another.
+2. Open **Edit → Settings…**. On **Connections**, add keys or a local Ollama address. On **Models**, pick the connection and model for A / B, and tick **Add a third model (Model C)** if you want to switch models, for example Research with one pair and Red-team with another. **Answers** sets temperature per activity and shows what will be sent.
 3. Use **File → Quick note…** (or **Ctrl+Shift+N**) to jot an article idea. Later open **Research → Blog post…** and choose **Saved note…**, or press **Use as article idea** on the note. Use **Research → Research document…**, **Continue previous research…**, **Red-team…**, **Gap map…**, **Prior art…**, **Contradiction hunt…**, **Cross-project transfer…**, **Hypothesis sheet…**, **Synthesis draft…**, **Summarize…**, **Discuss document…**, or **Blog post…** on the current tab. The toolbar offers the same common actions. Blog post can also start from a brief when the tab is empty. In Research or Blog, add files, URLs, pasted text or Markdown, memory hits, or searched links before or during the session.
    To change just one passage: select it, **right-click → Edit selection with AI…**, choose Model A, B, or C, say what should change, and press **Rewrite**. Review the draft, optionally **Research** or **Red-team** it, rewrite again, then **Accept and replace selection**. Nothing changes until you accept.
 4. In Research, Red-team, or an innovation mode, pick the **Primary** and **Partner** model slots, check the **Folio skill** line, then press **Start**. Summarize uses **Summarize** and **Fact-check** slots; Blog post uses **Writer** and **Checker**. Research can use one pair and Red-team another. Open **Folio skill…** to view or edit the method. If no stored skill fits, the session Primary slot first writes one for you to review; press Start again for the round. Follow-up buttons need a typed question.
 5. Open **Library → Library…** to create a project, **Link folder…** to a Documents path, and save notes back into the project.
-6. Open **Library → Guidance, rules, and moral…** to edit the shared compass and Folio skills. **Library → Geometric memory…** shows the cross-project map.
+6. Open **Library → Guidance, rules, and moral…** to edit the shared compass and Folio skills. **Library → Geometric memory…** shows the cross-project 3D map. Drag to rotate, scroll to zoom, and open **Analyze memory…** for a local report. Research and Blog can open the same map and add selected nodes to the session.
 7. **Save** / **Save As** can register the file into a library project and write into its linked workspace.
 
 ### Research, red-team, innovation modes, and Folio skills
@@ -133,7 +133,7 @@ Do **not** dump every Markdown file into an agent prompt. Prefer `agent.json`, t
 
 The library root also keeps a common memory and a shared compass:
 
-- `memory/memory.json` and `memory/brief.md` — geometric memory across projects
+- `memory/memory.json` and `memory/brief.md` — geometric memory across projects, including passage ranges used for retrieval
 - `guidance/FOLIO.md` — global instruction
 - `guidance/RULES.md` — standing rules
 - `guidance/MORAL.md` — ethics compass, after [Een zekering, geen geweten](https://juliuskeijzer.nl/een-zekering-geen-geweten/)
@@ -157,6 +157,7 @@ Tests: [`src/Folio.Tests`](src/Folio.Tests)
 
 Manual smoke checklist: [`docs/SMOKE-MULTI-SOURCE.md`](docs/SMOKE-MULTI-SOURCE.md).  
 Product limits: [`docs/LIMITATIONS.md`](docs/LIMITATIONS.md).  
+Model connections and answer settings: [`docs/MODEL-SETTINGS.md`](docs/MODEL-SETTINGS.md).  
 OCR setup: [`docs/OCR-SETUP.md`](docs/OCR-SETUP.md).  
 Research-for-innovation orchestrator: [`docs/ORCHESTRATOR-RESEARCH-INNOVATION.md`](docs/ORCHESTRATOR-RESEARCH-INNOVATION.md).
 
@@ -164,10 +165,12 @@ Research-for-innovation orchestrator: [`docs/ORCHESTRATOR-RESEARCH-INNOVATION.md
 
 ## Settings overview
 
-- **Model A / Model B / optional Model C** — independent provider + model slots (Anthropic / OpenAI). Research, Red-team, Blog, and Summarize can switch which two slots fill the A/B roles. Discuss and Edit selection can ask Model C when it is enabled.
-- **Max input characters** — budget for Research / Red-team / Combine AI (and Summarize chunking)
+- **Connections** — Anthropic, OpenAI, Gemini, Hugging Face, Ollama, Guidance AI (company), or another OpenAI-compatible server. A saved key is never shown
+- **Model A / Model B / optional Model C** — each slot picks a connection and model, plus effort, output size, and (for Ollama) context size. Research, Red-team, Blog, and Summarize can switch which two slots fill the A/B roles. Discuss and Edit selection can ask Model C when it is enabled
+- **Answers** — temperature per activity. The preview shows what the chosen model will actually receive
+- **Max input characters** — budget for Research / Red-team / Combine AI (and Summarize chunking). Local slots may use a smaller budget so the model receives the whole text
 - **Library root** — default `%AppData%\Folio\Library`, or a custom folder
-- **Web search** — on by default. Tavily / Brave when keyed; falls back to the other key, then keyless DuckDuckGo and Wikipedia when a provider fails or has no key. Used by Research, Red-team, the innovation modes, Discuss, Blog post, and Edit selection. Untick it per session if you do not want it
+- **Web search** — on by default. Tavily / Brave when keyed; falls back to the other key, then keyless DuckDuckGo and Wikipedia when a provider fails or has no key. **Both** also searches scholarly articles (DOAJ, OpenAlex, Crossref, PubMed, Europe PMC, arXiv). Choose **Articles** in the provider list to search those indexes only. Used by Research, Red-team, the innovation modes, Discuss, Blog post, Edit selection, and Search links. Untick it per session if you do not want it
 - **OCR** — optional keys in `settings.json`: `OcrLanguages` (default `nld+eng`), `OcrEngine` (`auto`, `ocrmypdf`, `marker`, `ollama`), `OllamaUrl`, `OllamaVisionModel` (default `qwen2.5vl:7b`), `OcrmypdfPath`, `MarkerPath`, `OcrTessdataPath`. Folio profiles each scanned PDF and picks the engine and settings itself. See [docs/OCR-SETUP.md](docs/OCR-SETUP.md)
 
 Keys can be stored via Windows DPAPI in Settings, or supplied as environment variables (`TAVILY_API_KEY`, `BRAVE_API_KEY`, and your provider keys as configured in-app).

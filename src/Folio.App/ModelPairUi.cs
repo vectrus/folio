@@ -72,12 +72,12 @@ internal static class ModelPairUi
 
         if (!settings.CanUseSlot(pair.Primary))
         {
-            return $"Configure an API key for Model {pair.Primary.Letter()} under Edit → Settings…";
+            return settings.DescribeSlotBlocker(pair.Primary);
         }
 
         if (!settings.CanUseSlot(pair.Partner))
         {
-            return $"Configure an API key for Model {pair.Partner.Letter()} under Edit → Settings…";
+            return settings.DescribeSlotBlocker(pair.Partner);
         }
 
         return DualModelNeedKeysMessage("This round");

@@ -24,7 +24,7 @@ public sealed class BlogPostService
     private readonly string _guidanceContext;
     private string _sessionSourcesContext;
     private string _furtherReadingContext;
-    private readonly AiClientFactory _factory;
+    private readonly AiClientFactory? _legacyFactory;
     private readonly ModelPair _pair;
     private readonly List<RedTeamTurn> _turns = new();
 
@@ -63,7 +63,7 @@ public sealed class BlogPostService
         _guidanceContext = string.IsNullOrWhiteSpace(guidanceContext)
             ? GlobalGuidanceDefaults.Moral
             : guidanceContext.Trim();
-        _factory = factory ?? ((provider, modelId) => AiCoherenceService.CreateClient(_settings, provider, modelId));
+        _legacyFactory = factory;
 
         string? refuse = RefuseIfCannotStart(_documentMarkdown, _brief);
         if (refuse is not null)
@@ -71,7 +71,7 @@ public sealed class BlogPostService
             throw new InvalidOperationException(refuse);
         }
 
-        int maxInput = _settings.ClampMaxInputCharacters();
+        int maxInput = _settings.InputLimitForPair(_pair);
         if (_documentMarkdown.Length > maxInput)
         {
             throw new InvalidOperationException(
@@ -145,8 +145,8 @@ public sealed class BlogPostService
     public async Task<RedTeamTurn> RunPrimaryDraftAsync(CancellationToken cancellationToken = default)
     {
         string reply = await CompleteAsync(
-            _settings.ProviderOf(_pair.Primary),
-            _settings.ModelIdOf(_pair.Primary),
+            _pair.Primary,
+            AiActivity.Write,
             BuildSystem("Model A", verifier: false),
             BuildPrimaryUserPrompt(),
             cancellationToken);
@@ -159,8 +159,8 @@ public sealed class BlogPostService
     {
         string priorA = _turns.LastOrDefault(t => t.Speaker == RedTeamSpeaker.ModelA)?.Text ?? "(none yet)";
         string reply = await CompleteAsync(
-            _settings.ProviderOf(_pair.Partner),
-            _settings.ModelIdOf(_pair.Partner),
+            _pair.Partner,
+            AiActivity.CheckAndCritique,
             BuildSystem("Model B", verifier: true),
             BuildVerificationUserPrompt(priorA),
             cancellationToken);
@@ -208,8 +208,8 @@ public sealed class BlogPostService
             FitOptionalDigest(_furtherReadingContext));
 
         string reply = await CompleteAsync(
-            isA ? _settings.ProviderOf(_pair.Primary) : _settings.ProviderOf(_pair.Partner),
-            isA ? _settings.ModelIdOf(_pair.Primary) : _settings.ModelIdOf(_pair.Partner),
+            isA ? _pair.Primary : _pair.Partner,
+            isA ? AiActivity.Write : AiActivity.CheckAndCritique,
             BuildSystem(isA ? "Model A" : "Model B", verifier: !isA),
             user,
             cancellationToken);
@@ -290,8 +290,8 @@ public sealed class BlogPostService
         var sb = new StringBuilder();
         sb.AppendLine($"# Blog draft: {_documentTitle}");
         sb.AppendLine();
-        sb.AppendLine($"- Model A: {_settings.DisplayOf(_pair.Primary)}");
-        sb.AppendLine($"- Model B: {_settings.DisplayOf(_pair.Partner)}");
+        sb.AppendLine($"- Model A: {_settings.DisplayOf(_pair.Primary)} · {_settings.DescribeSentParameters(_pair.Primary, AiActivity.Write)}");
+        sb.AppendLine($"- Model B: {_settings.DisplayOf(_pair.Partner)} · {_settings.DescribeSentParameters(_pair.Partner, AiActivity.CheckAndCritique)}");
         sb.AppendLine($"- Generated: {DateTimeOffset.Now:yyyy-MM-dd HH:mm}");
         sb.AppendLine("- Mode: Blog draft");
         sb.AppendLine($"- Language: {(BlogVoice.IsDutch(_language) ? "Dutch" : "English")}");
@@ -428,7 +428,7 @@ public sealed class BlogPostService
             return string.Empty;
         }
 
-        int maxInput = _settings.ClampMaxInputCharacters();
+        int maxInput = _settings.InputLimitForPair(_pair);
         int budget = Math.Min(12_000, Math.Max(0, maxInput / 5));
         if (digest.Length <= budget)
         {
@@ -445,7 +445,7 @@ public sealed class BlogPostService
             return string.Empty;
         }
 
-        int maxInput = _settings.ClampMaxInputCharacters();
+        int maxInput = _settings.InputLimitForPair(_pair);
         int budget = Math.Min(40_000, Math.Max(8_000, maxInput / 3));
         if (digest.Length <= budget)
         {
@@ -474,13 +474,13 @@ public sealed class BlogPostService
     }
 
     private Task<string> CompleteAsync(
-        AiProvider provider,
-        string modelId,
+        ModelSlot slot,
+        AiActivity activity,
         string system,
         string user,
         CancellationToken cancellationToken)
     {
-        IAiClient client = _factory(provider, modelId);
+        IAiClient client = SlotClient.Create(_settings, slot, activity, _legacyFactory);
         return client.CompleteAsync(system, user, cancellationToken);
     }
 }

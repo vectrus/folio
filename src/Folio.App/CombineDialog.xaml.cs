@@ -52,7 +52,7 @@ public partial class CombineDialog : Window
         {
             AiCheck.IsChecked = false;
             AiHint.Text =
-                $"No key for Model {slot.Letter()} ({settings.ProviderOf(slot)}). Set env key or Edit → Settings…";
+                settings.DescribeSlotBlocker(slot);
         }
         else
         {

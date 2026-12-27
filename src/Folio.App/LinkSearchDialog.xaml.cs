@@ -39,6 +39,7 @@ public partial class LinkSearchDialog : Window
             ProviderCombo.Items.Add(WebSearchProviderKind.Brave);
         }
 
+        ProviderCombo.Items.Add(WebSearchProviderKind.Articles);
         ProviderCombo.Items.Add(WebSearchProviderKind.Both);
         ProviderCombo.SelectedIndex = ProviderCombo.Items.Count - 1;
     }

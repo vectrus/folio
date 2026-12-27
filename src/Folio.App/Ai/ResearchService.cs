@@ -28,7 +28,7 @@ public sealed class ResearchService
     private readonly string _attachedNotes;
     private bool _memoryWasEmpty;
     private readonly IReadOnlyList<string> _sourceItemIds;
-    private readonly AiClientFactory _factory;
+    private readonly AiClientFactory? _legacyFactory;
     private readonly ModelPair _pair;
     private readonly List<RedTeamTurn> _turns = new();
     private string? _humanEditedA;
@@ -73,7 +73,7 @@ public sealed class ResearchService
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList()
             ?? (IReadOnlyList<string>)Array.Empty<string>();
-        _factory = factory ?? ((provider, modelId) => AiCoherenceService.CreateClient(_settings, provider, modelId));
+        _legacyFactory = factory;
 
         string? refuse = RefuseIfCannotStart(_mode, _documentMarkdown, _constraintBrief);
         if (refuse is not null)
@@ -81,7 +81,7 @@ public sealed class ResearchService
             throw new InvalidOperationException(refuse);
         }
 
-        int maxInput = _settings.ClampMaxInputCharacters();
+        int maxInput = _settings.InputLimitForPair(_pair);
         if (_documentMarkdown.Length > maxInput)
         {
             throw new InvalidOperationException(
@@ -199,7 +199,7 @@ public sealed class ResearchService
         string system = BuildResearchSystem("Model A", verifier: false);
         string user = BuildPrimaryUserPrompt();
 
-        string reply = await CompleteAsync(_settings.ProviderOf(_pair.Primary), _settings.ModelIdOf(_pair.Primary), system, user, cancellationToken);
+        string reply = await CompleteAsync(_pair.Primary, PrimaryActivity(), system, user, cancellationToken);
         var turn = new RedTeamTurn(RedTeamSpeaker.ModelA, ModelALabel, reply, DateTimeOffset.Now);
         RecordTurn(turn);
         return turn;
@@ -215,7 +215,7 @@ public sealed class ResearchService
         string system = BuildResearchSystem("Model B", verifier: true);
         string user = BuildVerificationUserPrompt(priorA);
 
-        string reply = await CompleteAsync(_settings.ProviderOf(_pair.Partner), _settings.ModelIdOf(_pair.Partner), system, user, cancellationToken);
+        string reply = await CompleteAsync(_pair.Partner, AiActivity.CheckAndCritique, system, user, cancellationToken);
         var turn = new RedTeamTurn(RedTeamSpeaker.ModelB, ModelBLabel, reply, DateTimeOffset.Now);
         RecordTurn(turn);
         return turn;
@@ -267,7 +267,7 @@ public sealed class ResearchService
             FitSessionSources(_sessionSourcesContext),
             FitOptionalDigest(_furtherReadingContext));
 
-        string reply = await CompleteAsync(provider, modelId, system, user, cancellationToken);
+        string reply = await CompleteAsync(slot, isA ? PrimaryActivity() : AiActivity.CheckAndCritique, system, user, cancellationToken);
         var turn = new RedTeamTurn(speaker, label, reply, DateTimeOffset.Now);
         RecordTurn(turn);
         return turn;
@@ -288,8 +288,8 @@ public sealed class ResearchService
         var sb = new StringBuilder();
         sb.AppendLine(ResearchModeInfo.NotesHeading(_mode, _documentTitle));
         sb.AppendLine();
-        sb.AppendLine($"- Model A: {_settings.DisplayOf(_pair.Primary)}");
-        sb.AppendLine($"- Model B: {_settings.DisplayOf(_pair.Partner)}");
+        sb.AppendLine($"- Model A: {_settings.DisplayOf(_pair.Primary)} · {_settings.DescribeSentParameters(_pair.Primary, PrimaryActivity())}");
+        sb.AppendLine($"- Model B: {_settings.DisplayOf(_pair.Partner)} · {_settings.DescribeSentParameters(_pair.Partner, AiActivity.CheckAndCritique)}");
         sb.AppendLine($"- Generated: {DateTimeOffset.Now:yyyy-MM-dd HH:mm}");
         if (_mode != ResearchMode.Research)
         {
@@ -402,7 +402,7 @@ public sealed class ResearchService
             return string.Empty;
         }
 
-        int maxInput = _settings.ClampMaxInputCharacters();
+        int maxInput = _settings.InputLimitForPair(_pair);
         // Keep follow-up digests short so transcript + document still fit.
         int budget = Math.Min(12_000, Math.Max(0, maxInput / 5));
         if (digest.Length <= budget)
@@ -420,7 +420,7 @@ public sealed class ResearchService
             return string.Empty;
         }
 
-        int maxInput = _settings.ClampMaxInputCharacters();
+        int maxInput = _settings.InputLimitForPair(_pair);
         int budget = Math.Min(40_000, Math.Max(8_000, maxInput / 3));
         if (digest.Length <= budget)
         {
@@ -853,14 +853,19 @@ public sealed class ResearchService
         return current.TrimEnd() + "\n\n---\n\n" + addition;
     }
 
+    private AiActivity PrimaryActivity() =>
+        _mode is ResearchMode.HypothesisSheet or ResearchMode.Transfer or ResearchMode.Synthesis
+            ? AiActivity.Ideas
+            : AiActivity.Research;
+
     private Task<string> CompleteAsync(
-        AiProvider provider,
-        string modelId,
+        ModelSlot slot,
+        AiActivity activity,
         string system,
         string user,
         CancellationToken cancellationToken)
     {
-        IAiClient client = _factory(provider, modelId);
+        IAiClient client = SlotClient.Create(_settings, slot, activity, _legacyFactory);
         return client.CompleteAsync(system, user, cancellationToken);
     }
 }

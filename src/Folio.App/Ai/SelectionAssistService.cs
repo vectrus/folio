@@ -37,7 +37,7 @@ public sealed class SelectionAssistService
     private readonly string _before;
     private readonly string _after;
     private readonly string _guidanceContext;
-    private readonly AiClientFactory _factory;
+    private readonly AiClientFactory? _legacyFactory;
 
     public SelectionAssistService(
         AppSettings settings,
@@ -71,7 +71,7 @@ public sealed class SelectionAssistService
         _after = doc.Substring(afterStart, afterLength);
 
         _guidanceContext = guidanceContext?.Trim() ?? string.Empty;
-        _factory = factory ?? ((provider, modelId) => AiCoherenceService.CreateClient(_settings, provider, modelId));
+        _legacyFactory = factory;
     }
 
     public string Selection => _selection;
@@ -104,7 +104,8 @@ public sealed class SelectionAssistService
             model,
             BuildRewriteSystem(),
             BuildRewritePrompt(instruction, researchNotes, redTeamNotes, previousDraft, webSearchMarkdown),
-            cancellationToken);
+            cancellationToken,
+            SelectionAssistAction.Edit);
 
         string cleaned = CleanRewrite(raw);
         if (string.IsNullOrWhiteSpace(cleaned))
@@ -192,7 +193,8 @@ public sealed class SelectionAssistService
             "appear in the provided web results or document. Be concise and use short Markdown sections. " +
             "Do not rewrite the passage; the human decides what to change.",
             BuildResearchPrompt(question, webSearchMarkdown),
-            cancellationToken);
+            cancellationToken,
+            SelectionAssistAction.Research);
 
         return RedactToAllowed(raw, webSearchMarkdown, out _);
     }
@@ -236,7 +238,8 @@ public sealed class SelectionAssistService
             "concrete fix. Credit what is solid in one line. Never invent sources or URLs. " +
             "Do not rewrite the whole passage.",
             BuildRedTeamPrompt(textToReview, focus, webSearchMarkdown),
-            cancellationToken);
+            cancellationToken,
+            SelectionAssistAction.RedTeam);
 
         return RedactToAllowed(raw, webSearchMarkdown, out _);
     }
@@ -440,7 +443,8 @@ public sealed class SelectionAssistService
         RedTeamSpeaker model,
         string system,
         string user,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        SelectionAssistAction action = SelectionAssistAction.Edit)
     {
         if (!model.IsModelSpeaker())
         {
@@ -453,7 +457,13 @@ public sealed class SelectionAssistService
         }
 
         ModelSlot slot = model.SlotOf();
-        IAiClient client = _factory(_settings.ProviderOf(slot), _settings.ModelIdOf(slot));
+        AiActivity activity = action switch
+        {
+            SelectionAssistAction.Research => AiActivity.Research,
+            SelectionAssistAction.RedTeam => AiActivity.CheckAndCritique,
+            _ => AiActivity.Write,
+        };
+        IAiClient client = SlotClient.Create(_settings, slot, activity, _legacyFactory);
         return client.CompleteAsync(system, user, cancellationToken);
     }
 }

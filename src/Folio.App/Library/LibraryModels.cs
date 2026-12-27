@@ -100,6 +100,9 @@ public sealed class LibraryItem
     /// <summary>Canonical item id this link points at.</summary>
     public string? LinkedItemId { get; set; }
 
+    /// <summary>When true, the item stays in its project but memory ignores it.</summary>
+    public bool HiddenFromMemory { get; set; }
+
     [JsonIgnore]
     public bool IsLink =>
         !string.IsNullOrWhiteSpace(LinkedProjectId) &&
@@ -117,6 +120,10 @@ public sealed class LibraryItem
         get
         {
             string suffix = IsLink ? ", linked" : string.Empty;
+            if (HiddenFromMemory)
+            {
+                suffix += ", hidden from memory";
+            }
             if (string.Equals(Audience, LibraryAudience.Human, StringComparison.OrdinalIgnoreCase))
             {
                 return $"{Title} ({Kind}, human{suffix})";
@@ -130,6 +137,14 @@ public sealed class LibraryItem
             return $"{Title} ({Kind}{suffix})";
         }
     }
+}
+
+public sealed class TrashRecord
+{
+    public string ProjectId { get; set; } = string.Empty;
+    public string ProjectName { get; set; } = string.Empty;
+    public LibraryItem Item { get; set; } = new();
+    public string? TrashDirectory { get; set; }
 }
 
 public sealed record LibraryAddResult(

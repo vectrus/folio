@@ -14,7 +14,7 @@ public sealed class SummarizeService
     private const int PromptHeadroomChars = 4_000;
 
     private readonly AppSettings _settings;
-    private readonly AiClientFactory _factory;
+    private readonly AiClientFactory? _legacyFactory;
     private readonly bool _requireApiKeys;
     private readonly ModelPair _pair;
     private int _callCount;
@@ -24,7 +24,7 @@ public sealed class SummarizeService
     {
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
         _requireApiKeys = factory is null;
-        _factory = factory ?? ((provider, modelId) => AiCoherenceService.CreateClient(_settings, provider, modelId));
+        _legacyFactory = factory;
         _pair = pair ?? ModelPair.Default;
     }
 
@@ -60,10 +60,17 @@ public sealed class SummarizeService
                 "Document is empty or has no usable text to summarize. Import a capable source first.");
         }
 
-        int maxInput = maxInputCharacters ?? _settings.ClampMaxInputCharacters();
+        int maxInput = maxInputCharacters ?? _settings.InputLimitForPair(_pair);
         if (maxInput < 500)
         {
             throw new ArgumentOutOfRangeException(nameof(maxInputCharacters), "Max input must be at least 500 characters for tests/chunking.");
+        }
+
+        string? guidanceRefuse = _settings.RefuseIfGuidanceDoesNotFit(_pair.Primary, _moralMarkdown)
+            ?? _settings.RefuseIfGuidanceDoesNotFit(_pair.Partner, _moralMarkdown);
+        if (guidanceRefuse is not null)
+        {
+            throw new InvalidOperationException(guidanceRefuse);
         }
 
         string summaryBody;
@@ -111,7 +118,7 @@ public sealed class SummarizeService
             source;
 
         user = FitKeepingMoral(user, maxInput);
-        return await CompleteAsync(_settings.ProviderOf(_pair.Primary), _settings.ModelIdOf(_pair.Primary), system, user, cancellationToken);
+        return await CompleteAsync(_pair.Primary, AiActivity.SummarizeAndCombine, system, user, cancellationToken);
     }
 
     private async Task<(string Summary, int ChunkCount)> SummarizeChunkedAsync(
@@ -151,7 +158,7 @@ public sealed class SummarizeService
 
             user = FitKeepingMoral(user, maxInput);
 
-            partials.Add(await CompleteAsync(_settings.ProviderOf(_pair.Primary), _settings.ModelIdOf(_pair.Primary), mapSystem, user, cancellationToken));
+            partials.Add(await CompleteAsync(_pair.Primary, AiActivity.SummarizeAndCombine, mapSystem, user, cancellationToken));
         }
 
         progress?.Report("Model A reducing chunk summaries…");
@@ -167,8 +174,8 @@ public sealed class SummarizeService
         reduceUser = FitKeepingMoral(reduceUser, maxInput);
 
         string finalSummary = await CompleteAsync(
-            _settings.ProviderOf(_pair.Primary),
-            _settings.ModelIdOf(_pair.Primary),
+            _pair.Primary,
+            AiActivity.SummarizeAndCombine,
             reduceSystem,
             reduceUser,
             cancellationToken);
@@ -213,7 +220,7 @@ public sealed class SummarizeService
 
         string user = FitKeepingMoral(sb.ToString(), maxInput);
 
-        return await CompleteAsync(_settings.ProviderOf(_pair.Partner), _settings.ModelIdOf(_pair.Partner), system, user, cancellationToken);
+        return await CompleteAsync(_pair.Partner, AiActivity.CheckAndCritique, system, user, cancellationToken);
     }
 
     private string BuildNotesMarkdown(
@@ -226,8 +233,8 @@ public sealed class SummarizeService
         var sb = new StringBuilder();
         sb.AppendLine($"# Summary: {title}");
         sb.AppendLine();
-        sb.AppendLine($"- Model A: {_settings.DisplayOf(_pair.Primary)}");
-        sb.AppendLine($"- Model B: {_settings.DisplayOf(_pair.Partner)}");
+        sb.AppendLine($"- Model A: {_settings.DisplayOf(_pair.Primary)} · {_settings.DescribeSentParameters(_pair.Primary, AiActivity.SummarizeAndCombine)}");
+        sb.AppendLine($"- Model B: {_settings.DisplayOf(_pair.Partner)} · {_settings.DescribeSentParameters(_pair.Partner, AiActivity.CheckAndCritique)}");
         sb.AppendLine(usedChunking
             ? $"- Mode: chunked map-reduce ({chunkCount} chunks)"
             : "- Mode: single-pass");
@@ -264,13 +271,13 @@ public sealed class SummarizeService
     }
 
     private async Task<string> CompleteAsync(
-        AiProvider provider,
-        string modelId,
+        ModelSlot slot,
+        AiActivity activity,
         string system,
         string user,
         CancellationToken cancellationToken)
     {
-        IAiClient client = _factory(provider, modelId);
+        IAiClient client = SlotClient.Create(_settings, slot, activity, _legacyFactory);
         _callCount++;
         return await client.CompleteAsync(system, user, cancellationToken);
     }

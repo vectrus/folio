@@ -15,6 +15,17 @@ public partial class App : Application
         // One-way MDReader → Folio AppData copy (never deletes legacy data).
         LegacyDataMigrator.MigrateIfNeeded();
 
+        _ = AppSettings.Load();
+        string? settingsWarning = AppSettings.ConsumeLoadWarning();
+        if (!string.IsNullOrWhiteSpace(settingsWarning))
+        {
+            MessageBox.Show(
+                settingsWarning,
+                "Folio settings",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+        }
+
         // Needed so Encoding.GetEncoding(1252) (legacy Windows-1252 fallback
         // for markdown files without a BOM that aren't valid UTF-8) resolves
         // - .NET no longer ships legacy code pages built in.

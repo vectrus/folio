@@ -1,0 +1,11 @@
+{
+  "model": "claude-sonnet-5-5",
+  "max_tokens": 32768,
+  "system": "system-snapshot",
+  "messages": [
+    {
+      "role": "user",
+      "content": "user-snapshot"
+    }
+  ]
+}
