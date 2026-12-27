@@ -198,7 +198,7 @@ public sealed class BlogArticleFlowTests : IDisposable
         });
     }
 
-    private static void RunWithDispatcher(Func<Task> test) => WpfTestHost.RunSta(() =>
+    internal static void RunWithDispatcher(Func<Task> test) => WpfTestHost.RunSta(() =>
     {
         SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
         var frame = new DispatcherFrame();

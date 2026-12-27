@@ -299,9 +299,12 @@ Each skill is Markdown with **When to use**, **Evidence standard**, **Method**, 
 
 **Blog post** waits for **Start blog draft**. Opening the window starts nothing. To check a text that you wrote yourself, choose **Edit this text as the article**; that starts no model either. The voice profile follows the book and the published notes: first person, everyday analogies, named people introduced, sources linked, humble claims, humour that may ridicule the author. If you did not supply a personal example, the draft asks you instead of inventing one. The result is an unpublished draft. Empty follow-up starts nothing. `MORAL.md` stays on.
 
+**Your library comes along.** When your research, your brief, or a question names a document in your library, Blog post adds it to **Sources**, also from another project. You see it in the list before you press Start, and a document that you remove stays away. Related passages come from memory. Clear **Use my library and memory** to switch both off for later questions. Private projects are left out.
+
 **After the draft** the article is on the left and yours to edit. On the right:
 
-- **Discuss**: ask about the article or a selected passage. A model can propose changes. Each one shows the old and the new text, and your article changes only when you press **Accept**. Ctrl+Z undoes it.
+- **Discuss**: ask about the article or a selected passage. A model can propose changes. Each one shows the old and the new text, and your article changes only when you press **Accept**. Not quite right? **5 other versions** rewrites only that change, and **Use this** puts the version you choose in the article. Ctrl+Z undoes it.
+- **Right-click a selected passage** in the article to discuss only that part, or to get five versions of it to choose from.
 - **Checks**: each check reads the article as it is now, and you can run it again after every edit.
 
 | Check | Compares your article with |
@@ -312,6 +315,8 @@ Each skill is Markdown with **When to use**, **Evidence standard**, **Method**, 
 | How I think | Your notes, articles, and discussions in memory and the library. Private projects and texts that a model made are left out |
 
 Each remark names the passage in your article and quotes the text it rests on. Folio looks both quotes up and says so when one does not exist. A check that has nothing to compare with says that, and asks no model. The writer does the checks, or the second model if you chose one.
+
+**A remark comes with help.** **Find a source or solution** under a remark about facts looks in your library, and on the web when Web search is on. The search words go to the search services. The writer then proposes up to three solutions, with the source and the quote it rests on, and Folio checks that the quote is really there. A solution that you accept also adds its source to **Sources**. Other remarks have **Help me solve this**.
 
 </details>
 
@@ -330,7 +335,7 @@ In Research and Blog post, a model can get your material in two ways:
 
 | | What the model gets | When to use it |
 |---|---|---|
-| **Source** | The text of the documents you add yourself | The model has to read this document |
+| **Source** | The text of the documents you add, and in Blog post also of library documents that your text names | The model has to read this document |
 | **Memory** | Short passages from your library that match the subject | You want related work to come along by itself |
 
 <details>
@@ -451,7 +456,7 @@ The Memory window draws the same data in 3D. Positions are an overview, because 
 <summary><b>Privacy</b></summary>
 
 - The index is one readable file on your computer. It holds titles, short descriptions, and words from **all** projects, private ones included. When you hide or delete an item it leaves the index, but the previous version stays in `memory.json.bak` until the next change.
-- **Passages that match are sent to the models in your session**, together with the title and project name. If those are online models, that text leaves your computer. Turn off **Include geometric memory** to prevent this.
+- **Passages that match are sent to the models in your session**, together with the title and project name. If those are online models, that text leaves your computer. Turn off **Include geometric memory** (in Blog post: **Use my library and memory**) to prevent this.
 - Projects that you set to private are never added to a session by memory itself, and `brief.md` does not name them. You can still add their items yourself.
 
 </details>

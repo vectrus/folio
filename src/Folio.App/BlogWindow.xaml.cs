@@ -91,6 +91,7 @@ public partial class BlogWindow : Window
         _documentFile = documentFile;
         _article = null;
         _inputItemIds = input.SourceItemIds;
+        _dismissedItemIds.Clear();
         foreach (string id in _recoveredSourceIds)
         {
             // They belonged to the document that was chosen before.
@@ -105,6 +106,14 @@ public partial class BlogWindow : Window
 
         _sources.AddFurtherReading(input.Links);
         string message = RecoverSources(documentItem, documentFile, researchSessionId);
+        string fromLibrary = AttachNamedDocuments(FindNamedDocuments(_documentMarkdown)());
+        if (fromLibrary.Length > 0)
+        {
+            // What is attached matters more than what an old record lacks.
+            message = _recoveredFromRecord ? message + " " + fromLibrary : fromLibrary;
+            SourcesNote.Text = message;
+        }
+
         SearchQueriesBox.Text = _documentTitle;
         FurtherReadingExpander.IsExpanded = _sources.FurtherReading.Count > 0;
         RefreshHeader();
@@ -137,6 +146,7 @@ public partial class BlogWindow : Window
             }
         }
 
+        _recoveredFromRecord = found.Sources.Count > 0;
         foreach (SessionSource source in found.Sources.Where(_sources.TryAdd))
         {
             _recoveredSourceIds.Add(source.Id);
@@ -146,6 +156,70 @@ public partial class BlogWindow : Window
         SourcesNote.Text = found.Message;
         SourcesNote.Visibility = found.Message.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         return found.Message;
+    }
+
+    /// <summary>Sources that the person removed. Folio does not add them again for this document.</summary>
+    private readonly HashSet<string> _dismissedItemIds = new(StringComparer.OrdinalIgnoreCase);
+    private bool _recoveredFromRecord;
+
+    /// <summary>
+    /// Library documents that this text names and that are not attached yet. Research often names a book or
+    /// a letter that is saved in another project. Safe to call away from the window's thread.
+    /// </summary>
+    private Func<IReadOnlyList<SessionSource>> FindNamedDocuments(string text)
+    {
+        if (MemoryCheck.IsChecked != true)
+        {
+            return () => [];
+        }
+
+        List<string> skip = [.. InputItemIds(), .. _dismissedItemIds, .. new[] { _documentItem?.ItemId, _article?.ItemId }.OfType<string>()];
+        string title = _documentTitle;
+        string document = _documentMarkdown;
+        string? project = _documentItem?.ProjectId;
+        return () =>
+        {
+            try
+            {
+                return LibraryMentionFinder.FindForArticle(LibraryStore.FromSettings(), text, skip, title, document, project);
+            }
+            catch (Exception ex)
+            {
+                CrashLog.Write("BlogWindow.FindNamedDocuments", ex);
+                return [];
+            }
+        };
+    }
+
+    private string AttachNamedDocuments(IReadOnlyList<SessionSource> found)
+    {
+        List<SessionSource> added = found.Where(_sources.TryAdd).ToList();
+        if (added.Count == 0)
+        {
+            return string.Empty;
+        }
+
+        _recoveredSourceIds.AddRange(added.Select(s => s.Id));
+        RefreshSourceUi();
+        PushSourcesToSession();
+        string note = "Added from your library, because the text names it: " +
+                      string.Join(", ", added.Select(s => $"\"{Shorten(s.Title, 60)}\"")) + ".";
+        // The status line changes during a round; this stays above the list.
+        SourcesNote.Text = note;
+        SourcesNote.Visibility = Visibility.Visible;
+        return note;
+    }
+
+    /// <summary>Items that the prompt already holds in full need no passages from memory as well.</summary>
+    private MemoryReach ReachForArticle(int sourceBudget)
+    {
+        IEnumerable<string?> known = [_documentItem?.ItemId, _article?.ItemId];
+        if (_sources.CountShortened(sourceBudget) == 0)
+        {
+            known = known.Concat(_sources.Sources.Select(s => s.LibraryItemId));
+        }
+
+        return MemoryReach.ForArticle(known.OfType<string>().ToList());
     }
 
     private void RefreshBasedOn()
@@ -645,6 +719,10 @@ public partial class BlogWindow : Window
         foreach (var source in selected)
         {
             _sources.Remove(source.Id);
+            if (source.LibraryItemId is not null)
+            {
+                _dismissedItemIds.Add(source.LibraryItemId);
+            }
         }
 
         RefreshSourceUi();
@@ -743,6 +821,10 @@ public partial class BlogWindow : Window
         PreferLocalCheck.Visibility = LocalCheckSource.IsAttached(_sources) ? Visibility.Visible : Visibility.Collapsed;
     }
 
+    /// <summary>The room that a question has, so that every source keeps a share and the last one is not cut off.</summary>
+    private int SourceBudgetAfterStart(AppSettings settings) =>
+        BlogPostService.SourceBudgetForQuestion(settings, _session?.Pair ?? SelectedPair());
+
     private void PushSourcesToSession()
     {
         if (_session is null)
@@ -750,8 +832,7 @@ public partial class BlogWindow : Window
             return;
         }
 
-        var settings = AppSettings.Load();
-        int budget = Math.Max(2_000, settings.ClampMaxInputCharacters() / 3);
+        int budget = SourceBudgetAfterStart(AppSettings.Load());
         _session.UpdateAssistContext(
             sessionSourcesContext: _sources.FormatSourcesMarkdown(budget),
             furtherReadingContext: _sources.FormatFurtherReadingMarkdown(),
@@ -968,6 +1049,9 @@ public partial class BlogWindow : Window
     {
         string brief = (BriefBox.Text ?? string.Empty).Trim();
         string document = LocalOnlyText.ForPrompt(_documentItem, _documentMarkdown);
+        string fromLibrary = AttachNamedDocuments(await Task.Run(
+            FindNamedDocuments(string.Join("\n\n", _documentMarkdown, brief, ExamplesBox.Text)), cancellation));
+        int sourceBudget = SessionWindowSupport.SourceBudget(settings);
         var packed = await RoundContextBuilder.BuildAsync(
             settings,
             _documentTitle,
@@ -988,8 +1072,9 @@ public partial class BlogWindow : Window
             packDocumentMarkdown: string.IsNullOrWhiteSpace(_documentMarkdown) ? (brief.Length == 0 ? "brief" : brief) : document,
             includeWebSearchWarnings: false,
             onStatus: status => StatusText.Text = status,
-            sessionSourcesMarkdown: _sources.FormatSourcesMarkdown(SessionWindowSupport.SourceBudget(settings)),
-            furtherReadingMarkdown: _sources.FormatFurtherReadingMarkdown());
+            sessionSourcesMarkdown: _sources.FormatSourcesMarkdown(sourceBudget),
+            furtherReadingMarkdown: _sources.FormatFurtherReadingMarkdown(),
+            memoryReach: ReachForArticle(sourceBudget));
         if (packed.WebHits is { Count: > 0 })
         {
             _sources.AddFurtherReading(packed.WebHits);
@@ -997,7 +1082,7 @@ public partial class BlogWindow : Window
         }
 
         RefreshSourceUi();
-        StatusText.Text = packed.StatusSummary;
+        StatusText.Text = (fromLibrary + " " + packed.StatusSummary).Trim();
         return new BlogPostService(
             settings,
             _documentTitle,
@@ -1110,14 +1195,18 @@ public partial class BlogWindow : Window
         await RunBusyAsync(async cancellation =>
         {
             session.SetDraft(DraftBox.Text);
+            string fromLibrary = AttachNamedDocuments(await Task.Run(
+                FindNamedDocuments(string.Join("\n\n", message, selection, _documentMarkdown, DraftBox.Text)), cancellation));
             if (MemoryCheck.IsChecked == true)
             {
+                AppSettings settings = AppSettings.Load();
                 string memory = await SessionWindowSupport.RefreshMemoryMarkdownAsync(
-                    AppSettings.Load(),
+                    settings,
                     _sources.CombinedSearchText(_documentTitle, _documentMarkdown) + "\n\n" + message,
                     message,
                     includeMemory: true,
-                    cancellation);
+                    cancellation,
+                    ReachForArticle(SourceBudgetAfterStart(settings)));
                 session.UpdateAssistContext(memoryContext: memory);
             }
             else
@@ -1148,6 +1237,7 @@ public partial class BlogWindow : Window
             StatusText.Text = changes == 0
                 ? "Answered. Your text did not change."
                 : $"{changes} proposed {(changes == 1 ? "change" : "changes")}. Your text changes only when you accept one.";
+            StatusText.Text = (StatusText.Text + " " + fromLibrary).Trim();
         });
     }
 
@@ -1282,6 +1372,7 @@ public partial class BlogWindow : Window
         SetBusyUi(busy);
     }
 
+    internal void AddSourceForTests(SessionSource source) => AddSources([source], null);
     internal CancellationTokenSource? TokenForTests => _cts;
     internal string BriefForTests => BriefBox.Text;
     internal void StopForTests() => Stop_Click(this, new RoutedEventArgs());

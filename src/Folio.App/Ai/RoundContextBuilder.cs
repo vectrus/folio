@@ -39,7 +39,8 @@ public static class RoundContextBuilder
         LibraryStore? libraryStore = null,
         WebSearchRunner? webSearchRunner = null,
         string? sessionSourcesMarkdown = null,
-        string? furtherReadingMarkdown = null)
+        string? furtherReadingMarkdown = null,
+        MemoryReach? memoryReach = null)
     {
         string? web = null;
         IReadOnlyList<WebSearchHit>? webHits = null;
@@ -58,7 +59,8 @@ public static class RoundContextBuilder
                 includeGuidance,
                 webSearchEnabled,
                 libraryStore,
-                packDocumentMarkdown?.Length),
+                packDocumentMarkdown?.Length,
+                memoryReach),
             cancellationToken).ConfigureAwait(true);
         notes.AddRange(assist.Notes);
 

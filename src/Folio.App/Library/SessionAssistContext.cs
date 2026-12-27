@@ -1,5 +1,23 @@
 namespace Folio.App.Library;
 
+/// <summary>How much memory gives a session, and which items it already has in full.</summary>
+public sealed record MemoryReach(int Passages, int PassageCharacters, IReadOnlyCollection<string> KnownItemIds)
+{
+    /// <summary>For writing: enough of each passage to use what it says.</summary>
+    public static MemoryReach ForArticle(IReadOnlyCollection<string> knownItemIds) => new(8, 1_200, knownItemIds);
+
+    /// <summary>The known items, and every link to them in another project.</summary>
+    public IReadOnlyCollection<string> NodesToSkip(LibraryStore store)
+    {
+        var known = new HashSet<string>(KnownItemIds, StringComparer.OrdinalIgnoreCase);
+        return store.ListProjects()
+            .SelectMany(p => p.Items
+                .Where(i => known.Contains(i.Id) || (i.LinkedItemId is not null && known.Contains(i.LinkedItemId)))
+                .Select(i => GeometricMemoryMath.NodeId(p.Id, i.Id)))
+            .ToList();
+    }
+}
+
 public sealed record SessionAssistResult(
     string? LibraryMarkdown,
     string? MemoryMarkdown,
@@ -23,7 +41,8 @@ public static class SessionAssistContext
         bool includeGuidance,
         bool webSearchEnabled,
         LibraryStore? libraryStore = null,
-        int? packedDocumentLength = null)
+        int? packedDocumentLength = null,
+        MemoryReach? memoryReach = null)
     {
         var notes = new List<string>();
         var store = libraryStore ?? LibraryStore.FromSettings(settings);
@@ -103,12 +122,19 @@ public static class SessionAssistContext
                 }
             }
 
+            if (memoryReach is not null)
+            {
+                excludeNodes = [.. excludeNodes ?? [], .. memoryReach.NodesToSkip(store)];
+            }
+
             var query = GeometricMemoryStore.ForLibrary(store).Query(
                 store,
                 queryText,
                 slot,
+                topK: memoryReach?.Passages ?? GeometricMemoryStore.DefaultTopK,
                 excludeNodeIds: excludeNodes,
-                excludeProjectIds: excludeProjects);
+                excludeProjectIds: excludeProjects,
+                excerptChars: memoryReach?.PassageCharacters ?? 420);
             memory = string.IsNullOrWhiteSpace(query.Markdown) ? null : query.Markdown;
             notes.Add(query.Summary);
             if (memory is not null)

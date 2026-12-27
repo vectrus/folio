@@ -68,7 +68,8 @@ internal static class SessionWindowSupport
         AppSettings settings,
         string queryText,
         string? mentionText,
-        bool includeMemory)
+        bool includeMemory,
+        MemoryReach? reach = null)
     {
         if (!includeMemory)
         {
@@ -80,8 +81,11 @@ internal static class SessionWindowSupport
             store,
             queryText,
             Math.Max(2_000, settings.ClampMaxInputCharacters() / 4),
+            topK: reach?.Passages ?? GeometricMemoryStore.DefaultTopK,
+            excludeNodeIds: reach?.NodesToSkip(store),
             excludeProjectIds: store.ListPrivateProjectIds(),
-            mentionText: mentionText);
+            mentionText: mentionText,
+            excerptChars: reach?.PassageCharacters ?? 420);
         return query.Markdown ?? string.Empty;
     }
 
@@ -90,9 +94,10 @@ internal static class SessionWindowSupport
         string queryText,
         string? mentionText,
         bool includeMemory,
-        CancellationToken cancellationToken = default) =>
+        CancellationToken cancellationToken = default,
+        MemoryReach? reach = null) =>
         Task.Run(
-            () => RefreshMemoryMarkdown(settings, queryText, mentionText, includeMemory),
+            () => RefreshMemoryMarkdown(settings, queryText, mentionText, includeMemory, reach),
             cancellationToken);
 
     public static void OpenFurtherReading(Window owner, ListBox list)
