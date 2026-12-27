@@ -41,7 +41,7 @@ function Find-Exe($names, $globs) {
 }
 
 function Add-UserPath($dir) {
-    $current = [Environment]::GetEnvironmentVariable('Path', 'User')
+    $current = [string][Environment]::GetEnvironmentVariable('Path', 'User')
     if (($current -split ';') -notcontains $dir) {
         [Environment]::SetEnvironmentVariable('Path', ($current.TrimEnd(';') + ';' + $dir), 'User')
         $env:Path += ';' + $dir
@@ -126,7 +126,7 @@ if ($DownloadBestData) {
         $backup = "$settingsPath.bak-$(Get-Date -Format yyyyMMdd-HHmmss)"
         Copy-Item $settingsPath $backup
         Say 'INFO' "Backed up settings to $backup"
-        $json = Get-Content $settingsPath -Raw | ConvertFrom-Json
+        $json = Get-Content $settingsPath -Raw -Encoding UTF8 | ConvertFrom-Json
     } else {
         $json = [pscustomobject]@{}
     }

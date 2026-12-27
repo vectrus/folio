@@ -51,6 +51,7 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 [Files]
 Source: "{#MyPublishDir}\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#MyPublishDir}\Assets\*"; DestDir: "{app}\Assets"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#MyPublishDir}\Science\*"; DestDir: "{app}\Science"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
@@ -62,7 +63,7 @@ Name: "desktopicon"; Description: "Create a &desktop shortcut"; GroupDescription
 Name: "fileassoc"; Description: "Open &.md files with Folio by default"; GroupDescription: "File associations:"; Flags: checkedonce
 
 [Run]
-Filename: "{app}\{#MyAppExeName}"; Description: "Launch {#MyAppName}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\{#MyAppExeName}"; Parameters: "{code:LaunchParameters}"; Description: "Launch {#MyAppName}"; Flags: nowait postinstall skipifsilent
 
 ; ---------------------------------------------------------------------------
 ; Registry: all HKCU (per-user, no admin required).
@@ -114,3 +115,160 @@ Root: HKCU; Subkey: "Software\Classes\.markdown"; ValueType: string; ValueName: 
 ; per-tab render temp files created at runtime.
 Type: filesandordirs; Name: "{localappdata}\Folio"
 Type: filesandordirs; Name: "{app}"
+
+; ---------------------------------------------------------------------------
+; Extra programs page: shows which optional programs are already installed.
+; It only looks; installing them happens in Folio (Help > Setup check).
+; Folio's own check (src\Folio.App\Help\SetupCheck.cs) is more thorough.
+; ---------------------------------------------------------------------------
+[Code]
+var
+  OpenSetupCheck: TNewCheckBox;
+
+function OnPath(const Exe: String): Boolean;
+begin
+  Result := FileSearch(Exe, GetEnv('PATH')) <> '';
+end;
+
+{ Is Base\<folder that matches Mask>\Rest there? For folders with a version number in the name. }
+function InVersionFolder(const Base, Mask, Rest: String): Boolean;
+var
+  Found: TFindRec;
+begin
+  Result := False;
+  if FindFirst(Base + '\' + Mask, Found) then
+  try
+    repeat
+      if ((Found.Attributes and FILE_ATTRIBUTE_DIRECTORY) <> 0) and
+         FileExists(Base + '\' + Found.Name + '\' + Rest) then
+        Result := True;
+    until Result or not FindNext(Found);
+  finally
+    FindClose(Found);
+  end;
+end;
+
+function HasTesseract: Boolean;
+begin
+  Result := OnPath('tesseract.exe') or
+    FileExists(ExpandConstant('{commonpf64}\Tesseract-OCR\tesseract.exe')) or
+    FileExists(ExpandConstant('{commonpf32}\Tesseract-OCR\tesseract.exe')) or
+    FileExists(ExpandConstant('{localappdata}\Programs\Tesseract-OCR\tesseract.exe'));
+end;
+
+function HasGhostscript: Boolean;
+begin
+  Result := OnPath('gswin64c.exe') or OnPath('gswin32c.exe') or
+    InVersionFolder(ExpandConstant('{commonpf64}\gs'), 'gs*', 'bin\gswin64c.exe') or
+    InVersionFolder(ExpandConstant('{commonpf32}\gs'), 'gs*', 'bin\gswin32c.exe') or
+    InVersionFolder(ExpandConstant('{localappdata}\Programs\gs'), 'gs*', 'bin\gswin64c.exe');
+end;
+
+function HasOcrmypdf: Boolean;
+begin
+  Result := OnPath('ocrmypdf.exe') or
+    InVersionFolder(ExpandConstant('{userappdata}\Python'), 'Python3*', 'Scripts\ocrmypdf.exe') or
+    InVersionFolder(ExpandConstant('{localappdata}\Programs\Python'), 'Python3*', 'Scripts\ocrmypdf.exe') or
+    InVersionFolder(ExpandConstant('{commonpf64}'), 'Python3*', 'Scripts\ocrmypdf.exe') or
+    InVersionFolder(ExpandConstant('{sd}'), 'Python3*', 'Scripts\ocrmypdf.exe');
+end;
+
+function HasOllama: Boolean;
+begin
+  Result := OnPath('ollama.exe') or
+    FileExists(ExpandConstant('{localappdata}\Programs\Ollama\ollama.exe'));
+end;
+
+function HasPandoc: Boolean;
+begin
+  Result := OnPath('pandoc.exe') or
+    FileExists(ExpandConstant('{localappdata}\Pandoc\pandoc.exe')) or
+    FileExists(ExpandConstant('{commonpf64}\Pandoc\pandoc.exe'));
+end;
+
+function HasWebView2: Boolean;
+var
+  Version: String;
+begin
+  Result :=
+    (RegQueryStringValue(HKLM32, 'SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}', 'pv', Version) or
+     RegQueryStringValue(HKCU, 'SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}', 'pv', Version)) and
+    (Version <> '') and (Version <> '0.0.0.0');
+end;
+
+function AddRow(const Page: TWizardPage; const Top: Integer; const Name, Purpose: String; const Installed: Boolean): Integer;
+var
+  NameText, StateText, PurposeText: TNewStaticText;
+begin
+  NameText := TNewStaticText.Create(Page);
+  NameText.Parent := Page.Surface;
+  NameText.Caption := Name;
+  NameText.Font.Style := [fsBold];
+  NameText.Top := Top;
+
+  StateText := TNewStaticText.Create(Page);
+  StateText.Parent := Page.Surface;
+  if Installed then
+    StateText.Caption := 'Installed'
+  else
+    StateText.Caption := 'Not found';
+  StateText.Left := ScaleX(104);
+  StateText.Top := Top;
+
+  PurposeText := TNewStaticText.Create(Page);
+  PurposeText.Parent := Page.Surface;
+  PurposeText.Caption := Purpose;
+  PurposeText.Left := ScaleX(176);
+  PurposeText.Top := Top;
+
+  Result := Top + ScaleY(20);
+end;
+
+procedure InitializeWizard;
+var
+  Page: TWizardPage;
+  Intro: TNewStaticText;
+  Top: Integer;
+  Ocr: Boolean;
+begin
+  Page := CreateCustomPage(wpInfoAfter, 'Extra programs',
+    'Folio is installed. It can do more with these free programs.');
+
+  Intro := TNewStaticText.Create(Page);
+  Intro.Parent := Page.Surface;
+  Intro.AutoSize := False;
+  Intro.WordWrap := True;
+  Intro.Width := Page.SurfaceWidth;
+  Intro.Height := ScaleY(34);
+  Intro.Caption := 'You need none of them to write, or to import PDFs that already contain text. ' +
+    'Folio does not include them, but it helps you install them.';
+
+  Ocr := HasTesseract and HasGhostscript and HasOcrmypdf;
+  Top := ScaleY(42);
+  Top := AddRow(Page, Top, 'Tesseract', 'Scanned PDFs: recognises the letters', HasTesseract);
+  Top := AddRow(Page, Top, 'Ghostscript', 'Scanned PDFs: turns pages into images', HasGhostscript);
+  Top := AddRow(Page, Top, 'OCRmyPDF', 'Scanned PDFs: drives the two above', HasOcrmypdf);
+  Top := AddRow(Page, Top, 'Ollama', 'AI models on this computer', HasOllama);
+  Top := AddRow(Page, Top, 'Pandoc', 'Export to Word, PDF and more', HasPandoc);
+  Top := AddRow(Page, Top, 'WebView2', 'The preview beside the editor', HasWebView2);
+
+  OpenSetupCheck := TNewCheckBox.Create(Page);
+  OpenSetupCheck.Parent := Page.Surface;
+  OpenSetupCheck.Top := Top + ScaleY(12);
+  OpenSetupCheck.Width := Page.SurfaceWidth;
+  OpenSetupCheck.Height := ScaleY(20);
+  OpenSetupCheck.Caption := 'Help me install what is missing when Folio starts';
+  OpenSetupCheck.Checked := not (Ocr and HasOllama and HasPandoc and HasWebView2);
+
+  Intro := TNewStaticText.Create(Page);
+  Intro.Parent := Page.Surface;
+  Intro.Top := OpenSetupCheck.Top + ScaleY(26);
+  Intro.Caption := 'You can open this later in Folio: Help > Setup check.';
+end;
+
+function LaunchParameters(Param: String): String;
+begin
+  Result := '';
+  if OpenSetupCheck.Checked then
+    Result := '--setup-check';
+end;

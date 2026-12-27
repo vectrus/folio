@@ -44,6 +44,7 @@
                 <MenuItem Header="Edit selection with _AI..." Click="AiEditSelectionMenuItem_Click" InputGestureText="Ctrl+Shift+E" />
                 <MenuItem Header="Research se_lection..." Click="AiResearchSelectionMenuItem_Click" InputGestureText="Ctrl+Shift+R" />
                 <MenuItem Header="Red-team selec_tion..." Click="AiRedTeamSelectionMenuItem_Click" InputGestureText="Ctrl+Shift+T" />
+                <MenuItem Header="Chec_k science..." Click="ScienceCheckMenuItem_Click" InputGestureText="Ctrl+Shift+K" />
                 <Separator />
                 <MenuItem Header="_Settings..." Click="SettingsMenuItem_Click" />
             </MenuItem>
@@ -77,6 +78,16 @@
                 <MenuItem Header="_Combine documents..." Click="CombineMenuItem_Click" />
                 <MenuItem Header="Con_vert / Export..." Click="ConvertMenuItem_Click" />
             </MenuItem>
+            <MenuItem Header="_Help">
+                <MenuItem Header="Folio _help" Click="HelpMenuItem_Click" InputGestureText="F1" />
+                <MenuItem Header="_Setup check (OCR, Ollama, Pandoc)..." Click="HelpMenuItem_Click" Tag="setup" />
+                <Separator />
+                <MenuItem Header="S_canned PDFs (OCR)" Click="HelpMenuItem_Click" Tag="ocr" />
+                <MenuItem Header="_Local AI with Ollama" Click="HelpMenuItem_Click" Tag="ollama" />
+                <MenuItem Header="_Keyboard shortcuts" Click="HelpMenuItem_Click" Tag="shortcuts" />
+                <Separator />
+                <MenuItem Header="_About Folio" Click="HelpMenuItem_Click" Tag="about" />
+            </MenuItem>
         </Menu>
 
         <Grid>
@@ -108,6 +119,17 @@
                     </StackPanel>
                 </Button>
 
+                <Button DockPanel.Dock="Bottom"
+                        Style="{StaticResource FolioSidebarItem}"
+                        Click="HelpMenuItem_Click"
+                        Margin="0,6,0,0"
+                        ToolTip="Help (F1)"
+                        AutomationProperties.Name="Help">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE897;" Style="{StaticResource FolioIcon}" Width="16" />
+                        <TextBlock Text="Help" Margin="12,0,0,0" VerticalAlignment="Center" Tag="SidebarLabel" />
+                    </StackPanel>
+                </Button>
 
                 <Border DockPanel.Dock="Bottom" Height="1" Background="{StaticResource LineBrush}" Margin="0,6,0,0" />
 

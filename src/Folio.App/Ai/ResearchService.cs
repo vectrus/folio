@@ -22,6 +22,7 @@ public sealed class ResearchService
     private readonly string _guidanceContext;
     private string _sessionSourcesContext;
     private string _furtherReadingContext;
+    private string _localCheckInstruction;
     private readonly FolioSkill? _skill;
     private readonly ResearchMode _mode;
     private readonly string _constraintBrief;
@@ -51,7 +52,8 @@ public sealed class ResearchService
         AiClientFactory? factory = null,
         ModelPair? pair = null,
         string? sessionSourcesContext = null,
-        string? furtherReadingContext = null)
+        string? furtherReadingContext = null,
+        string? localCheckInstruction = null)
     {
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
         _pair = pair ?? ModelPair.Default;
@@ -67,6 +69,7 @@ public sealed class ResearchService
         _attachedNotes = attachedNotes?.Trim() ?? string.Empty;
         _sessionSourcesContext = sessionSourcesContext?.Trim() ?? string.Empty;
         _furtherReadingContext = furtherReadingContext?.Trim() ?? string.Empty;
+        _localCheckInstruction = localCheckInstruction?.Trim() ?? string.Empty;
         _memoryWasEmpty = memoryWasEmpty || string.IsNullOrWhiteSpace(_memoryContext);
         _sourceItemIds = sourceItemIds?
             .Where(id => !string.IsNullOrWhiteSpace(id))
@@ -165,8 +168,14 @@ public sealed class ResearchService
         string? webSearchContext = null,
         string? memoryContext = null,
         string? sessionSourcesContext = null,
-        string? furtherReadingContext = null)
+        string? furtherReadingContext = null,
+        string? localCheckInstruction = null)
     {
+        if (localCheckInstruction is not null)
+        {
+            _localCheckInstruction = localCheckInstruction.Trim();
+        }
+
         if (libraryContext is not null)
         {
             _libraryContext = libraryContext.Trim();
@@ -244,6 +253,11 @@ public sealed class ResearchService
         if (_mode == ResearchMode.HypothesisSheet)
         {
             sb.AppendLine("The human may keep, kill, or rewrite a hypothesis. Label every hypothesis as a hypothesis.");
+        }
+
+        if (_localCheckInstruction.Length > 0)
+        {
+            sb.AppendLine(_localCheckInstruction);
         }
 
         sb.AppendLine();
@@ -444,7 +458,7 @@ public sealed class ResearchService
         };
 
         return PromptContextPacker.AppendOptionalSections(
-            user, _libraryContext, _webSearchContext, MemorySection(), _guidanceContext,
+            LocalCheckBlock() + user, _libraryContext, _webSearchContext, MemorySection(), _guidanceContext,
             _sessionSourcesContext, _furtherReadingContext);
     }
 
@@ -462,9 +476,12 @@ public sealed class ResearchService
         };
 
         return PromptContextPacker.AppendOptionalSections(
-            user, _libraryContext, _webSearchContext, MemorySection(), _guidanceContext,
+            LocalCheckBlock() + user, _libraryContext, _webSearchContext, MemorySection(), _guidanceContext,
             _sessionSourcesContext, _furtherReadingContext);
     }
+
+    private string LocalCheckBlock() =>
+        _localCheckInstruction.Length == 0 ? string.Empty : _localCheckInstruction + "\n\n";
 
     private string BuildResearchPrimaryPrompt() =>
         "Read the Markdown document below. Identify the real subject(s). Produce honest research notes:\n" +

@@ -89,6 +89,12 @@
                                         <MenuItem Header="Memory map…" Click="MemoryMap_Click" />
                                         <MenuItem Header="Search links…" Click="SearchLinks_Click" />
                                         <Separator />
+                                        <MenuItem x:Name="CheckEditorSelectionMenuItem" Header="Check science in the selection…"
+                                                  Click="CheckEditorSelection_Click" IsEnabled="False"
+                                                  ToolTipService.ShowOnDisabled="True"
+                                                  ToolTip="Uses the text that was selected in the editor when this window opened" />
+                                        <MenuItem Header="Check science in this document…" Click="CheckDocument_Click" />
+                                        <Separator />
                                         <MenuItem Header="Library…" Click="Library_Click" />
                                         <MenuItem Header="Continue…" Click="Continue_Click" />
                                     </ContextMenu>
@@ -105,6 +111,9 @@
                             <ListBox x:Name="SourceList" MinHeight="88" Height="88" SelectionMode="Extended" SelectionChanged="SourceList_SelectionChanged" />
                             <Button x:Name="RemoveSourceButton" Content="Remove" Click="RemoveSource_Click" Visibility="Collapsed" Margin="0,8,0,0" HorizontalAlignment="Left" />
                             <CheckBox x:Name="SaveSourcesToMemoryCheck" Content="Also save to memory" ToolTip="Added sources are kept in memory as well" IsChecked="True" Margin="0,8,0,0" />
+                            <CheckBox x:Name="PreferLocalCheck" Content="Use the science check for numbers" IsChecked="True"
+                                      Click="PreferLocalCheck_Click" Visibility="Collapsed" Margin="0,8,0,0"
+                                      ToolTip="Tells the models not to recalculate what the local check already covers" />
                         </StackPanel>
                     </Expander>
 
@@ -221,6 +230,9 @@
                         <DockPanel>
                             <Button x:Name="AddModelASelectionButton" DockPanel.Dock="Right" Content="Add selection to chat"
                                     Click="AddModelASelection_Click" IsEnabled="False" Margin="8,0,0,0" />
+                            <Button x:Name="CheckModelASelectionButton" DockPanel.Dock="Right" Content="Check science"
+                                    Click="CheckModelASelection_Click" IsEnabled="False" Margin="8,0,0,0"
+                                    ToolTip="Checks the selected numbers, units, and formulas on this computer. No model is used." />
                             <TextBlock x:Name="ModelAResultHeader" FontWeight="SemiBold" VerticalAlignment="Center"
                                        Foreground="{StaticResource RoleAInkBrush}" Text="Model A result" TextWrapping="Wrap" />
                         </DockPanel>
@@ -241,6 +253,9 @@
                         <DockPanel>
                             <Button x:Name="AddModelBSelectionButton" DockPanel.Dock="Right" Content="Add selection to chat"
                                     Click="AddModelBSelection_Click" IsEnabled="False" Margin="8,0,0,0" />
+                            <Button x:Name="CheckModelBSelectionButton" DockPanel.Dock="Right" Content="Check science"
+                                    Click="CheckModelBSelection_Click" IsEnabled="False" Margin="8,0,0,0"
+                                    ToolTip="Checks the selected numbers, units, and formulas on this computer. No model is used." />
                             <TextBlock x:Name="ModelBResultHeader" FontWeight="SemiBold" VerticalAlignment="Center"
                                        Foreground="{StaticResource RoleBInkBrush}" Text="Model B result" TextWrapping="Wrap" />
                         </DockPanel>

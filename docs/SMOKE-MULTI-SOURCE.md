@@ -113,6 +113,23 @@ Work on a **copy** of `%AppData%\Folio`. Do not upgrade the live settings until 
 | 52 | Add a custom connection, assign it to a slot, Remove it | Folio names the slot and asks for another connection. The slot is never left empty | |
 | 53 | Open the upgraded copy with the previous Folio version | Anthropic and OpenAI keys still load | |
 
+## M11 — Check science
+
+Works without any model configured. Turn the network off for these rows if you can.
+
+| # | Step | Expected | Pass? |
+|---|---|---|---|
+| 54 | Type `The box needs 3 kg * 4 m/s^2 = 15 N of force.`, select it, press Ctrl+Shift+K | `disagrees`, local result `12 N`. The document is unchanged | |
+| 55 | Check `The speed of light is 3×10^8 m/s.` | `rounded agreement`, with 299792458 m/s as the local result | |
+| 56 | Check `Newton was born in 1643.` | `not checked locally`. Research the unchecked claims… is enabled | |
+| 57 | Press Insert report after selection, answer No, then again with Yes, then Ctrl+Z in the editor | No changes nothing. Yes adds the report below the paragraph. Ctrl+Z removes it | |
+| 58 | Open as notes tab | A new tab holds the report. The source tab is unchanged | |
+| 59 | Research → Add → Check science in this document… → Add as session source. Do not press Start | The source list shows `local check`. No model call | |
+| 60 | The same in Blog post | The source list shows `local check`. No model call | |
+| 61 | After a research round, select a sentence in the Model A result and press Check science | A local report opens. No new answer is requested | |
+| 62 | Discuss: quote a calculation and press Check science | A local report opens. Nothing is sent | |
+| 63 | Row 56, then Research the unchecked claims… | Research selection opens with the claim filled in. Nothing runs until Research is pressed | |
+
 ## Sign-off
 
 | | |

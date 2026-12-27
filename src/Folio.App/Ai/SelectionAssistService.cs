@@ -21,6 +21,8 @@ public sealed class SelectionAssistService
     public delegate IAiClient AiClientFactory(AiProvider provider, string modelId);
 
     internal const int ContextWindowCharacters = 2_500;
+    internal const int MaxLocalCheckCharacters = 20_000;
+    private const int MaxClaimsInQuestion = 25;
 
     private static readonly Regex FenceRegex = new(
         @"^\s*```[a-zA-Z0-9_-]*\s*\r?\n(?<body>.*?)\r?\n\s*```\s*$",
@@ -38,6 +40,7 @@ public sealed class SelectionAssistService
     private readonly string _after;
     private readonly string _guidanceContext;
     private readonly AiClientFactory? _legacyFactory;
+    private readonly string _localCheck;
 
     public SelectionAssistService(
         AppSettings settings,
@@ -46,7 +49,8 @@ public sealed class SelectionAssistService
         int selectionStart,
         int selectionLength,
         string? guidanceContext = null,
-        AiClientFactory? factory = null)
+        AiClientFactory? factory = null,
+        string? localCheckMarkdown = null)
     {
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
         _documentTitle = string.IsNullOrWhiteSpace(documentTitle) ? "Untitled" : documentTitle.Trim();
@@ -72,6 +76,11 @@ public sealed class SelectionAssistService
 
         _guidanceContext = guidanceContext?.Trim() ?? string.Empty;
         _legacyFactory = factory;
+        _localCheck = localCheckMarkdown?.Trim() ?? string.Empty;
+        if (_localCheck.Length > MaxLocalCheckCharacters)
+        {
+            _localCheck = _localCheck[..MaxLocalCheckCharacters].TrimEnd() + "\n…(truncated)";
+        }
     }
 
     public string Selection => _selection;
@@ -210,6 +219,16 @@ public sealed class SelectionAssistService
         sb.AppendLine();
         AppendPassage(sb);
 
+        if (_localCheck.Length > 0)
+        {
+            sb.AppendLine("## Local science check (calculated by Folio, not by a model)");
+            sb.AppendLine();
+            sb.AppendLine("Prefer it for numbers, units, and named constants, and do not recompute those values. A numerical check is not a proof.");
+            sb.AppendLine();
+            sb.AppendLine(_localCheck);
+            sb.AppendLine();
+        }
+
         sb.AppendLine("## Web search results");
         sb.AppendLine();
         sb.AppendLine(string.IsNullOrWhiteSpace(webSearchMarkdown)
@@ -218,6 +237,24 @@ public sealed class SelectionAssistService
         sb.AppendLine();
         AppendGuidance(sb);
         return sb.ToString();
+    }
+
+    /// <summary>A research question the person can still edit, for what a local check left open.</summary>
+    public static string UncheckedClaimsQuestion(IReadOnlyList<string> claims)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine("Look into these claims, which the local science check could not check:");
+        foreach (string claim in claims.Take(MaxClaimsInQuestion))
+        {
+            sb.AppendLine("- " + claim.ReplaceLineEndings(" ").Trim());
+        }
+
+        if (claims.Count > MaxClaimsInQuestion)
+        {
+            sb.AppendLine($"- and {claims.Count - MaxClaimsInQuestion} more, listed in the report");
+        }
+
+        return sb.ToString().TrimEnd();
     }
 
     // ---- Red team ----
@@ -332,13 +369,13 @@ public sealed class SelectionAssistService
     /// <summary>URLs in the text that are not in the original document context or the supplied sources.</summary>
     public IReadOnlyList<string> FindUnlistedUrls(string? text, string? webSearchMarkdown = null)
     {
-        var allowed = ResearchProvenance.CollectAllowedUrls(_selection, _before, _after, webSearchMarkdown);
+        var allowed = ResearchProvenance.CollectAllowedUrls(_selection, _before, _after, webSearchMarkdown, _localCheck);
         return ResearchProvenance.FindUnlistedUrls(text, allowed);
     }
 
     private string RedactToAllowed(string text, string? webSearchMarkdown, out IReadOnlyList<string> unlisted)
     {
-        var allowed = ResearchProvenance.CollectAllowedUrls(_selection, _before, _after, webSearchMarkdown);
+        var allowed = ResearchProvenance.CollectAllowedUrls(_selection, _before, _after, webSearchMarkdown, _localCheck);
         return ResearchProvenance.RedactUnlistedUrls(text, allowed, out unlisted);
     }
 

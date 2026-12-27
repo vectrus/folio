@@ -50,6 +50,9 @@
                 <Button x:Name="ClearQuoteButton" DockPanel.Dock="Right" Content="Clear quote" Click="ClearQuote_Click" Margin="8,0,0,0" />
                 <Button x:Name="QuoteButton" DockPanel.Dock="Right" Content="Quote selection" Click="Quote_Click" Margin="8,0,0,0"
                         ToolTip="Quote the selected text from the editor so the agent answers that part." />
+                <Button x:Name="ScienceCheckButton" DockPanel.Dock="Right" Content="Check science"
+                        Click="ScienceCheck_Click" Margin="8,0,0,0"
+                        ToolTip="Checks the quote, or the editor selection, on this computer. Nothing is sent." />
                 <TextBox x:Name="QuoteBox" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="40" MaxHeight="72" VerticalScrollBarVisibility="Auto"
                          ToolTip="Quoted passage (optional)" />
             </DockPanel>

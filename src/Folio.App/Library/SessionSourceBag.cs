@@ -124,6 +124,12 @@ public sealed class SessionSourceBag
         sb.AppendLine(documentMarkdown ?? string.Empty);
         foreach (var source in _sources)
         {
+            if (source.Kind == SessionSourceKind.LocalCheck)
+            {
+                // It repeats the document and names catalog sources, which would steer the search.
+                continue;
+            }
+
             sb.AppendLine(source.Title);
             sb.AppendLine(source.Markdown);
         }
@@ -143,10 +149,12 @@ public sealed class SessionSourceBag
         sb.AppendLine("Use their contents. Do not say a referenced book is missing when its text is here.");
         sb.AppendLine();
 
-        foreach (var source in _sources)
+        // A local check is short and saves recalculation, so a long book must not push it out.
+        foreach (var source in _sources.OrderBy(s => s.Kind == SessionSourceKind.LocalCheck ? 0 : 1))
         {
             var section = new StringBuilder();
-            section.AppendLine($"### {source.Title} ({source.Kind})");
+            string kind = source.Kind == SessionSourceKind.LocalCheck ? "local check" : source.Kind.ToString();
+            section.AppendLine($"### {source.Title} ({kind})");
             if (!string.IsNullOrWhiteSpace(source.Url))
             {
                 section.AppendLine($"URL: {source.Url}");

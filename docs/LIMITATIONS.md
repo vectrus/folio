@@ -1,6 +1,6 @@
 # Folio multi-source ingest — limitations
 
-This document records what multi-source ingest supports in v1 and what is explicitly excluded. Related: [SMOKE-MULTI-SOURCE.md](SMOKE-MULTI-SOURCE.md), [ORCHESTRATOR-MULTI-SOURCE.md](ORCHESTRATOR-MULTI-SOURCE.md), [ORCHESTRATOR-RESEARCH-INNOVATION.md](ORCHESTRATOR-RESEARCH-INNOVATION.md).
+This document records what multi-source ingest supports in v1 and what is explicitly excluded. Related: [SMOKE-MULTI-SOURCE.md](SMOKE-MULTI-SOURCE.md), [ORCHESTRATOR-MULTI-SOURCE.md](ORCHESTRATOR-MULTI-SOURCE.md), [ORCHESTRATOR-RESEARCH-INNOVATION.md](ORCHESTRATOR-RESEARCH-INNOVATION.md), [SCIENCE-CHECK-CONTRACT.md](SCIENCE-CHECK-CONTRACT.md).
 
 ## Supported (v1)
 
@@ -8,7 +8,8 @@ This document records what multi-source ingest supports in v1 and what is explic
 |---|---|
 | Markdown (`.md` / `.markdown`) | Open, edit, preview as before |
 | Word (`.docx`) | Import/open → editable Markdown/plain text tab (Pandoc when available, otherwise Open XML extract) |
-| PDF with text layer | Import/open → extracted text as a workspace tab |
+| PDF with text layer | Import/open → text as a workspace tab. Words, paragraphs, headings, lists, and contents entries are rebuilt from letter positions, so PDFs without space characters (LaTeX, InDesign) read normally. Page numbers and repeated running heads are left out. Tables become plain lines; pictures are not imported; a heading in body size stays a normal line |
+| Help | **Help** menu or **F1**: offline pages, plus a setup check for OCR tools, Ollama, Pandoc, MiKTeX, and WebView2. The check only reads. An install command runs only after you confirm it, in a visible PowerShell window |
 | Public HTML URL | Fetch main text → tab / Research / Summarize input |
 | YouTube **with** accessible captions/transcript | Transcript → tab / Research / Summarize |
 | Combine (local) | Ordered merge of `.md` + `.docx` + text-layer `.pdf` into one Markdown tab |
@@ -22,6 +23,7 @@ This document records what multi-source ingest supports in v1 and what is explic
 | Quick note | Short notes saved as library items in the **Article ideas** project. A selected passage can seed the note. Saving starts no model. A saved note can later fill a Blog post brief. Folio does not publish the note or the draft |
 | Blog post | Human-started unpublished draft from the current tab, a brief, and/or a saved quick note. Writer slot drafts in the author's voice; Checker slot reviews introductions, sources, and tone. Named people are introduced. Missing personal examples become questions for the author. Folio does not publish the post |
 | Edit selection with AI | Select text, right-click (or Edit menu) to rewrite, research, or red-team just that passage with Model A, Model B, or optional Model C. Produces an editable draft that only replaces the selection after you accept; Ctrl+Z undoes it. Opening it starts nothing. URLs not in your text or the search results are flagged or removed |
+| Check science | Select text, right-click (or Edit menu, Ctrl+Shift+K). Folio checks numbers, units, named constants, and known formulas from the bundled pack. No model, no web search, no tokens. The same check is available in Research results, Discuss, and a blog draft. Inserting the report needs a confirmation. Research and Blog post can add the report as a session source |
 | Convert / Export | Existing Pandoc/Edge convert still works on summary notes and other MD tabs |
 
 Before ingest or AI work, **CapabilityGate** checks the source. If it cannot be used, the UI shows a clear reason (never a silent empty tab or silent AI run).
@@ -66,6 +68,11 @@ Every item below is out of scope unless a later release says otherwise.
 | **Synthesis is a draft** | A synthesis draft is a proposal with provenance and open questions. It is not a finished decision and is not auto-published |
 | **Summarize has no web search** | Optional web search is on Research, Red-team, the innovation modes, and Discuss, not on Summarize |
 | **Discuss waits for a question** | Opening Discuss does not start a model. Empty send says `Type a research question or instruction first.` |
+| **Check science covers numbers, not papers** | It checks calculations, units, named constants, and formulas in the bundled pack. It does not read papers and does not judge qualitative claims; those stay `not checked locally` |
+| **A numerical check is not a proof** | `agrees` means the numbers fit. It does not prove a theorem, and it does not show that a formula was the right one to use |
+| **Check science can miss part of a sentence** | A sentence counts as checked when one part of it was checked. Another number in that sentence may have been skipped without a line in the report |
+| **Check science is local** | It spends no model tokens and works offline. The pack is small and has a version, which the report names. Folio ships only this bundled pack; a larger optional pack does not exist yet |
+| **A very long report can be cut** | A local check goes first among the session sources, and web results shrink before it does. A report longer than the space for session sources (a third of Max input characters) is still cut, with `(truncated)` at the end |
 | **Blog draft is unpublished** | Opening Blog post does not call a model. Start needs a document or a brief. Empty follow-up starts nothing. The draft is not posted to the website |
 
 ## Capability matrix (quick)

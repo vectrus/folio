@@ -513,6 +513,7 @@ public partial class BlogWindow : Window
     {
         SessionWindowSupport.RefreshSourceList(SourceList, _sources);
         SessionWindowSupport.RefreshFurtherReadingList(FurtherReadingList, _sources);
+        PreferLocalCheck.Visibility = LocalCheckSource.IsAttached(_sources) ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void PushSourcesToSession()
@@ -526,7 +527,62 @@ public partial class BlogWindow : Window
         int budget = Math.Max(2_000, settings.ClampMaxInputCharacters() / 3);
         _session.UpdateAssistContext(
             sessionSourcesContext: _sources.FormatSourcesMarkdown(budget),
-            furtherReadingContext: _sources.FormatFurtherReadingMarkdown());
+            furtherReadingContext: _sources.FormatFurtherReadingMarkdown(),
+            localCheckInstruction: LocalCheckInstruction);
+    }
+
+    internal ScienceCheckRequest? DraftScienceRequest(TextBox source, string label) =>
+        ScienceRequest(source.SelectedText, $"Selection in the draft by {label}", "Select part of the draft first.");
+
+    /// <summary>Text selected in the editor when this window opened.</summary>
+    internal string EditorSelection
+    {
+        get => _editorSelection;
+        set
+        {
+            _editorSelection = value ?? string.Empty;
+            CheckEditorSelectionMenuItem.IsEnabled = !string.IsNullOrWhiteSpace(_editorSelection);
+        }
+    }
+
+    private string _editorSelection = string.Empty;
+
+    private string LocalCheckInstruction =>
+        LocalCheckSource.InstructionFor(_sources, PreferLocalCheck.IsChecked == true);
+
+    private void PreferLocalCheck_Click(object sender, RoutedEventArgs e) => PushSourcesToSession();
+
+    private void CheckEditorSelection_Click(object sender, RoutedEventArgs e) =>
+        ShowScienceCheck(ScienceRequest(_editorSelection, "Selection", "Select text in the editor before opening this window."));
+
+    private void CheckDocument_Click(object sender, RoutedEventArgs e) =>
+        ShowScienceCheck(ScienceRequest(_documentMarkdown, "Current document", "This document is empty."));
+
+    private void ShowScienceCheck(ScienceCheckRequest? request)
+    {
+        if (_busy || request is null)
+        {
+            return;
+        }
+
+        new ScienceCheckWindow(request) { Owner = this }.ShowDialog();
+    }
+
+    /// <summary>Null, with the reason in the status line, when there is no text.</summary>
+    internal ScienceCheckRequest? ScienceRequest(string? text, string scope, string emptyMessage)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            StatusText.Text = emptyMessage;
+            return null;
+        }
+
+        return new ScienceCheckRequest(_documentTitle, scope, text)
+        {
+            AddAsSource = report => AddSources(
+                [LocalCheckSource.From(report)],
+                "Added the local science check to this session. Nothing was started."),
+        };
     }
 
     private void AppendTurn(RedTeamTurn turn)
@@ -540,13 +596,7 @@ public partial class BlogWindow : Window
         };
 
         var stack = new StackPanel();
-        stack.Children.Add(new TextBlock
-        {
-            Text = $"{turn.Label} · {turn.At:HH:mm:ss}",
-            FontWeight = FontWeights.SemiBold,
-            Margin = new Thickness(0, 0, 0, 6),
-        });
-        stack.Children.Add(new TextBox
+        var body = new TextBox
         {
             Text = turn.Text,
             TextWrapping = TextWrapping.Wrap,
@@ -554,7 +604,28 @@ public partial class BlogWindow : Window
             BorderThickness = new Thickness(0),
             Background = Brushes.Transparent,
             Padding = new Thickness(0),
+        };
+        var header = new DockPanel { Margin = new Thickness(0, 0, 0, 6) };
+        if (turn.Speaker.IsModelSpeaker())
+        {
+            var check = new Button
+            {
+                Content = "Check science",
+                ToolTip = "Checks the selected numbers, units, and formulas on this computer. No model is used.",
+            };
+            check.Click += (_, _) => ShowScienceCheck(DraftScienceRequest(body, turn.Label));
+            DockPanel.SetDock(check, Dock.Right);
+            header.Children.Add(check);
+        }
+
+        header.Children.Add(new TextBlock
+        {
+            Text = $"{turn.Label} · {turn.At:HH:mm:ss}",
+            FontWeight = FontWeights.SemiBold,
+            VerticalAlignment = VerticalAlignment.Center,
         });
+        stack.Children.Add(header);
+        stack.Children.Add(body);
         block.Child = stack;
         TranscriptPanel.Children.Add(block);
         TranscriptScroll.ScrollToEnd();
@@ -642,7 +713,8 @@ public partial class BlogWindow : Window
                 packed.GuidanceMarkdown,
                 pair: pair,
                 sessionSourcesContext: packed.SessionSourcesMarkdown,
-                furtherReadingContext: packed.FurtherReadingMarkdown);
+                furtherReadingContext: packed.FurtherReadingMarkdown,
+                localCheckInstruction: LocalCheckInstruction);
 
             StatusText.Text = packed.StatusSummary + " Model A writing the draft…";
             AppendTurn(await _session.RunPrimaryDraftAsync(_cts.Token));

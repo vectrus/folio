@@ -5,6 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using Folio.App.Ai;
+using Folio.App.Help;
 using Folio.App.Ingest;
 using Folio.App.Library;
 using Folio.App.Theme;
@@ -232,9 +233,16 @@ public partial class MainWindow : Window
 
         if (!result.Success)
         {
+            string message = result.ErrorMessage ?? "This document cannot be imported.";
+            if (message.Contains("OCR", StringComparison.Ordinal))
+            {
+                OfferSetupCheck(message);
+                return;
+            }
+
             MessageBox.Show(
                 this,
-                result.ErrorMessage ?? "This document cannot be imported.",
+                message,
                 "Folio",
                 MessageBoxButton.OK,
                 MessageBoxImage.Warning);
@@ -256,6 +264,7 @@ public partial class MainWindow : Window
         view.TitleChanged += (_, _) => UpdateHeaderText(tabItem, view.TitleForUi);
         view.OpenMarkdownPathRequested += (_, requestedPath) => OpenFileInNewTab(requestedPath);
         view.SelectionAssistRequested += (_, action) => OpenSelectionAssist(view, action);
+        view.ScienceCheckRequested += (_, _) => OpenScienceCheck(view);
 
         _views[tabItem] = view;
         Tabs.Items.Add(tabItem);
@@ -668,6 +677,7 @@ public partial class MainWindow : Window
             mode)
         {
             Owner = this,
+            EditorSelection = view.SelectedMarkdown,
         };
 
         if (mode == ResearchMode.Synthesis)
@@ -766,16 +776,24 @@ public partial class MainWindow : Window
             return;
         }
 
+        RunSelectionAssist(view, action, view.SelectionStart, view.SelectionLength, localCheck: null);
+    }
+
+    private void RunSelectionAssist(
+        MarkdownTabView view,
+        Ai.SelectionAssistAction action,
+        int start,
+        int length,
+        Science.ScienceCheckReport? localCheck)
+    {
         // Capture the exact range now so the replacement lands on the same text.
-        int start = view.SelectionStart;
-        int length = view.SelectionLength;
         string markdown = view.MarkdownText;
         string original = markdown.Substring(start, length);
 
         SelectionAssistWindow dialog;
         try
         {
-            dialog = new SelectionAssistWindow(view.DisplayName, markdown, start, length, action)
+            dialog = new SelectionAssistWindow(view.DisplayName, markdown, start, length, action, localCheck)
             {
                 Owner = this,
             };
@@ -802,6 +820,65 @@ public partial class MainWindow : Window
                 MessageBoxButton.OK,
                 MessageBoxImage.Warning);
         }
+    }
+
+    private void ScienceCheckMenuItem_Click(object sender, RoutedEventArgs e) => OpenScienceCheckForCurrentTab();
+
+    private void OpenScienceCheckForCurrentTab()
+    {
+        var view = GetSelectedView();
+        if (view is null)
+        {
+            MessageBox.Show(
+                this,
+                "Open a document and select some text first.",
+                "Folio",
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
+            return;
+        }
+
+        OpenScienceCheck(view);
+    }
+
+    private void OpenScienceCheck(MarkdownTabView view)
+    {
+        if (!view.HasSelection)
+        {
+            MessageBox.Show(
+                this,
+                "Select some text in the editor first, then right-click it or use Edit → Check science.",
+                "Folio",
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
+            return;
+        }
+
+        int start = view.SelectionStart;
+        int length = view.SelectionLength;
+        var dialog = new ScienceCheckWindow(BuildScienceCheckRequest(view)) { Owner = this };
+        dialog.ShowDialog();
+        if (dialog.ResearchRequested)
+        {
+            RunSelectionAssist(view, Ai.SelectionAssistAction.Research, start, length, dialog.Report);
+            return;
+        }
+
+        view.FocusEditor();
+    }
+
+    /// <summary>The selection as it is now. The document changes only through the confirmed insert.</summary>
+    internal ScienceCheckRequest BuildScienceCheckRequest(MarkdownTabView view)
+    {
+        int start = view.SelectionStart;
+        int length = view.SelectionLength;
+        string original = view.MarkdownText.Substring(start, length);
+        return new ScienceCheckRequest(view.DisplayName, "Selection", original)
+        {
+            OpenNotes = markdown => OpenUntitledWithText(markdown, "Science check"),
+            InsertAfterSelection = markdown => view.InsertBelowRange(start, length, original, markdown),
+            CanResearchUnchecked = true,
+        };
     }
 
     private void DiscussMenuItem_Click(object sender, RoutedEventArgs e)
@@ -842,10 +919,10 @@ public partial class MainWindow : Window
         var view = GetSelectedView();
         string title = view?.DisplayName ?? "Untitled";
         string markdown = view?.MarkdownText ?? string.Empty;
-        OpenBlogDraft(title, markdown, initialBrief: null);
+        OpenBlogDraft(title, markdown, initialBrief: null, view?.SelectedMarkdown);
     }
 
-    private void OpenBlogDraft(string title, string markdown, string? initialBrief)
+    private void OpenBlogDraft(string title, string markdown, string? initialBrief, string? editorSelection = null)
     {
         var dialog = new BlogWindow(
             title,
@@ -854,6 +931,7 @@ public partial class MainWindow : Window
             initialBrief)
         {
             Owner = this,
+            EditorSelection = editorSelection ?? string.Empty,
         };
         dialog.ShowDialog();
     }
@@ -979,6 +1057,26 @@ public partial class MainWindow : Window
         dialog.ShowDialog();
     }
 
+    /// <summary>Opens help. The menu item's Tag names the page; without one, the first page opens.</summary>
+    private void HelpMenuItem_Click(object sender, RoutedEventArgs e) =>
+        ShowHelp((sender as FrameworkElement)?.Tag as string ?? HelpContent.FirstId);
+
+    public void ShowHelp(string topicId) => HelpWindow.Open(this, topicId);
+
+    private void OfferSetupCheck(string message)
+    {
+        MessageBoxResult answer = MessageBox.Show(
+            this,
+            message + "\n\nOpen the setup check? It shows what is installed and helps you install the rest.",
+            "Folio",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Warning);
+        if (answer == MessageBoxResult.Yes)
+        {
+            ShowHelp(HelpContent.SetupId);
+        }
+    }
+
     private void ConvertMenuItem_Click(object sender, RoutedEventArgs e)
     {
         var view = GetSelectedView();
@@ -995,12 +1093,7 @@ public partial class MainWindow : Window
 
         if (!PandocConverter.IsAvailable())
         {
-            MessageBox.Show(
-                this,
-                "Pandoc was not found on PATH.\n\nInstall Pandoc from https://pandoc.org/installing.html and restart Folio.",
-                "Folio",
-                MessageBoxButton.OK,
-                MessageBoxImage.Warning);
+            OfferSetupCheck("Convert / Export needs Pandoc, and Pandoc was not found on this computer.");
             return;
         }
 
@@ -1069,6 +1162,11 @@ public partial class MainWindow : Window
         else if (Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && e.Key == Key.T)
         {
             OpenSelectionAssistForCurrentTab(Ai.SelectionAssistAction.RedTeam);
+            e.Handled = true;
+        }
+        else if (Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && e.Key == Key.K)
+        {
+            OpenScienceCheckForCurrentTab();
             e.Handled = true;
         }
     }

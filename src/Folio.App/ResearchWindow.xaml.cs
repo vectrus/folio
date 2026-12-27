@@ -374,7 +374,8 @@ public partial class ResearchWindow : Window
                 sourceItemIds: CombinedSourceIds(),
                 pair: SelectedPair(),
                 sessionSourcesContext: _sources.FormatSourcesMarkdown(budget),
-                furtherReadingContext: _sources.FormatFurtherReadingMarkdown());
+                furtherReadingContext: _sources.FormatFurtherReadingMarkdown(),
+                localCheckInstruction: LocalCheckInstruction);
             _session.RestorePriorNotes(_priorNotes);
             TranscriptPanel.Children.Clear();
             foreach (var turn in _session.Turns)
@@ -418,6 +419,12 @@ public partial class ResearchWindow : Window
 
             foreach (var source in _sources.Sources)
             {
+                if (source.Kind == SessionSourceKind.LocalCheck)
+                {
+                    // A check goes to the library only when the person saves the research.
+                    continue;
+                }
+
                 if (!string.IsNullOrWhiteSpace(source.LibraryItemId) &&
                     string.Equals(source.LibraryProjectId, _attachProjectId, StringComparison.OrdinalIgnoreCase))
                 {
@@ -635,6 +642,8 @@ public partial class ResearchWindow : Window
         ModelBResultBox.IsReadOnly = !canEdit;
         AddModelASelectionButton.IsEnabled = canEdit;
         AddModelBSelectionButton.IsEnabled = canEdit;
+        CheckModelASelectionButton.IsEnabled = canEdit;
+        CheckModelBSelectionButton.IsEnabled = canEdit;
         if (_session is null)
         {
             ModelAResultHeader.Text = "Model A result";
@@ -690,6 +699,67 @@ public partial class ResearchWindow : Window
 
     private void AddModelBSelection_Click(object sender, RoutedEventArgs e) =>
         AddResultSelectionToChat(ModelBResultBox, "Model B");
+
+    private void CheckModelASelection_Click(object sender, RoutedEventArgs e) =>
+        ShowScienceCheck(ResultScienceRequest(ModelAResultBox, "Model A"));
+
+    private void CheckModelBSelection_Click(object sender, RoutedEventArgs e) =>
+        ShowScienceCheck(ResultScienceRequest(ModelBResultBox, "Model B"));
+
+    internal ScienceCheckRequest? ResultScienceRequest(TextBox source, string which) =>
+        ScienceRequest(source.SelectedText, $"Selection in the {which} result", $"Select part of the {which} result first.");
+
+    /// <summary>Text selected in the editor when this window opened.</summary>
+    internal string EditorSelection
+    {
+        get => _editorSelection;
+        set
+        {
+            _editorSelection = value ?? string.Empty;
+            CheckEditorSelectionMenuItem.IsEnabled = !string.IsNullOrWhiteSpace(_editorSelection);
+        }
+    }
+
+    private string _editorSelection = string.Empty;
+
+    private string LocalCheckInstruction =>
+        LocalCheckSource.InstructionFor(_sources, PreferLocalCheck.IsChecked == true);
+
+    private void PreferLocalCheck_Click(object sender, RoutedEventArgs e) => PushSourcesToSession();
+
+    private void CheckEditorSelection_Click(object sender, RoutedEventArgs e) =>
+        ShowScienceCheck(ScienceRequest(_editorSelection, "Selection", "Select text in the editor before opening this window."));
+
+    private void CheckDocument_Click(object sender, RoutedEventArgs e) =>
+        ShowScienceCheck(ScienceRequest(_documentMarkdown, "Current document", "This document is empty."));
+
+    private void ShowScienceCheck(ScienceCheckRequest? request)
+    {
+        if (_busy || request is null)
+        {
+            return;
+        }
+
+        new ScienceCheckWindow(request) { Owner = this }.ShowDialog();
+    }
+
+    /// <summary>Null, with the reason in the status line, when there is no text.</summary>
+    internal ScienceCheckRequest? ScienceRequest(string? text, string scope, string emptyMessage)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            StatusText.Text = emptyMessage;
+            return null;
+        }
+
+        return new ScienceCheckRequest(_documentTitle, scope, text)
+        {
+            OpenNotes = _openNotesTab,
+            AddAsSource = report => AddSources(
+                [LocalCheckSource.From(report)],
+                "Added the local science check to this session. Nothing was started."),
+        };
+    }
 
     private void AddResultSelectionToChat(TextBox source, string which)
     {
@@ -912,6 +982,7 @@ public partial class ResearchWindow : Window
     {
         SessionWindowSupport.RefreshSourceList(SourceList, _sources);
         SessionWindowSupport.RefreshFurtherReadingList(FurtherReadingList, _sources);
+        PreferLocalCheck.Visibility = LocalCheckSource.IsAttached(_sources) ? Visibility.Visible : Visibility.Collapsed;
         UpdateContextStatus();
     }
 
@@ -926,7 +997,8 @@ public partial class ResearchWindow : Window
         int budget = Math.Max(2_000, settings.ClampMaxInputCharacters() / 3);
         _session.UpdateAssistContext(
             sessionSourcesContext: _sources.FormatSourcesMarkdown(budget),
-            furtherReadingContext: _sources.FormatFurtherReadingMarkdown());
+            furtherReadingContext: _sources.FormatFurtherReadingMarkdown(),
+            localCheckInstruction: LocalCheckInstruction);
     }
 
     private IReadOnlyList<string> MemoryTerms()
@@ -1170,7 +1242,8 @@ public partial class ResearchWindow : Window
                 CombinedSourceIds(),
                 pair: pair,
                 sessionSourcesContext: packed.SessionSourcesMarkdown,
-                furtherReadingContext: packed.FurtherReadingMarkdown);
+                furtherReadingContext: packed.FurtherReadingMarkdown,
+                localCheckInstruction: LocalCheckInstruction);
 
             StatusText.Text = packed.StatusSummary + " Model A researching…";
             AppendTurn(await _session.RunPrimaryResearchAsync(_cts.Token));

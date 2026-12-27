@@ -496,6 +496,31 @@ public partial class DiscussWindow : Window
         StatusText.Text = "Quoted passage attached. Ask about that part of the document.";
     }
 
+    private void ScienceCheck_Click(object sender, RoutedEventArgs e)
+    {
+        if (BuildScienceRequest() is { } request)
+        {
+            new ScienceCheckWindow(request) { Owner = this }.ShowDialog();
+        }
+    }
+
+    /// <summary>The quote if there is one, otherwise the editor selection.</summary>
+    internal ScienceCheckRequest? BuildScienceRequest()
+    {
+        bool quoted = !string.IsNullOrWhiteSpace(QuoteBox.Text);
+        string text = quoted ? QuoteBox.Text : CurrentSelection();
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            StatusText.Text = "Select a passage in the editor or quote one first, then Check science.";
+            return null;
+        }
+
+        return new ScienceCheckRequest(_documentTitle, quoted ? "Quoted passage" : "Selection", text)
+        {
+            OpenNotes = markdown => _openMarkdownTab(markdown, "Science check"),
+        };
+    }
+
     private void ClearQuote_Click(object sender, RoutedEventArgs e)
     {
         QuoteBox.Clear();
@@ -848,6 +873,7 @@ public partial class DiscussWindow : Window
         SourceCombo.IsEnabled = !busy;
         QuoteBox.IsEnabled = !busy;
         QuoteButton.IsEnabled = !busy;
+        ScienceCheckButton.IsEnabled = !busy;
         ClearQuoteButton.IsEnabled = !busy;
         SetAskEnabled(!busy);
         UserInput.IsEnabled = !busy;

@@ -1,36 +1,45 @@
-using System.Text;
 using UglyToad.PdfPig;
+using UglyToad.PdfPig.Content;
 
 namespace Folio.App.Ingest;
 
 /// <summary>
-/// Extracts the PDF text layer only (no OCR).
+/// Extracts the PDF text layer only (no OCR). Words, paragraphs, and headings are rebuilt from the glyph
+/// positions, because many PDFs contain no space characters (see <see cref="PdfLayoutReader"/>).
 /// </summary>
 public static class PdfTextExtractor
 {
     public static string Extract(string path)
     {
-        var builder = new StringBuilder();
+        var pages = new List<List<PdfTextLine>>();
 
         using var document = PdfDocument.Open(path);
-        foreach (var page in document.GetPages())
+        foreach (Page page in document.GetPages())
         {
-            string pageText = page.Text ?? string.Empty;
-            if (pageText.Length == 0)
-            {
-                continue;
-            }
-
-            if (builder.Length > 0)
-            {
-                builder.AppendLine();
-                builder.AppendLine();
-            }
-
-            builder.Append(pageText.TrimEnd());
+            pages.Add(PdfLayoutReader.BuildLines(page.Letters.Select(ToGlyph)));
         }
 
-        return builder.ToString().Trim();
+        return PdfLayoutReader.ToMarkdown(pages).Trim();
+    }
+
+    /// <summary>Turns the page so that every glyph reads left to right, also for rotated text.</summary>
+    private static PdfGlyph ToGlyph(Letter letter)
+    {
+        double x = letter.StartBaseLine.X, y = letter.StartBaseLine.Y;
+        double endX = letter.EndBaseLine.X, endY = letter.EndBaseLine.Y;
+        double size = letter.PointSize > 0 ? letter.PointSize : Math.Max(letter.GlyphRectangle.Height, 1);
+        double dx = endX - x, dy = endY - y;
+
+        if (Math.Abs(dy) > Math.Abs(dx))
+        {
+            return dy > 0
+                ? new PdfGlyph(letter.Value, y, endY, -x, size)
+                : new PdfGlyph(letter.Value, -y, -endY, x, size);
+        }
+
+        return dx < 0
+            ? new PdfGlyph(letter.Value, -x, -endX, -y, size)
+            : new PdfGlyph(letter.Value, x, endX, y, size);
     }
 
     public static int CountNonWhitespace(string text)

@@ -7,6 +7,7 @@ public enum SessionSourceKind
     Library,
     Memory,
     Text,
+    LocalCheck,
 }
 
 /// <summary>
@@ -54,6 +55,7 @@ public sealed class SessionSource
                 SessionSourceKind.Library => "library",
                 SessionSourceKind.Memory => "memory",
                 SessionSourceKind.Text => "text",
+                SessionSourceKind.LocalCheck => "local check",
                 _ => "source",
             };
             return $"{Title} ({kind})";

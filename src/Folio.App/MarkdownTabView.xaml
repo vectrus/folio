@@ -53,6 +53,11 @@
                               Header="Red-team selection…"
                               InputGestureText="Ctrl+Shift+T"
                               Click="AiRedTeamMenuItem_Click" />
+                    <Separator />
+                    <MenuItem x:Name="ScienceCheckMenuItem"
+                              Header="Check science…"
+                              InputGestureText="Ctrl+Shift+K"
+                              Click="ScienceCheckMenuItem_Click" />
                 </ContextMenu>
             </TextBox.ContextMenu>
         </TextBox>

@@ -56,6 +56,9 @@ public partial class MarkdownTabView : UserControl
     /// <summary>Raised from the editor context menu to edit, research, or red-team the selection.</summary>
     public event EventHandler<Ai.SelectionAssistAction>? SelectionAssistRequested;
 
+    /// <summary>Raised from the editor context menu to check the selection locally, without a model.</summary>
+    public event EventHandler? ScienceCheckRequested;
+
     private readonly string _renderDir;
     private string? _sourceDir;
 
@@ -181,13 +184,37 @@ public partial class MarkdownTabView : UserControl
         return true;
     }
 
+    /// <summary>
+    /// Adds a block below the paragraph where [start, start+length) ends, only if the text there
+    /// still equals <paramref name="expectedOriginal"/>. Nothing is replaced, and Ctrl+Z undoes it.
+    /// </summary>
+    public bool InsertBelowRange(int start, int length, string expectedOriginal, string block)
+    {
+        string current = MarkdownText;
+        if (start < 0 || length < 0 || start + length > current.Length ||
+            !string.Equals(current.Substring(start, length), expectedOriginal, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        // The next blank line, so a wrapped paragraph or a table stays in one piece.
+        int end = start + expectedOriginal.TrimEnd().Length;
+        var blankLine = System.Text.RegularExpressions.Regex.Match(current[end..], @"\r?\n[ \t]*(\r?\n|$)");
+        int at = blankLine.Success ? end + blankLine.Index : current.Length;
+        return ReplaceRange(at, 0, string.Empty, Environment.NewLine + Environment.NewLine + block.Trim());
+    }
+
     private void Editor_ContextMenuOpening(object sender, ContextMenuEventArgs e)
     {
         bool enabled = HasSelection;
         AiEditMenuItem.IsEnabled = enabled;
         AiResearchMenuItem.IsEnabled = enabled;
         AiRedTeamMenuItem.IsEnabled = enabled;
+        ScienceCheckMenuItem.IsEnabled = enabled;
     }
+
+    private void ScienceCheckMenuItem_Click(object sender, RoutedEventArgs e) =>
+        ScienceCheckRequested?.Invoke(this, EventArgs.Empty);
 
     private void AiEditMenuItem_Click(object sender, RoutedEventArgs e) =>
         SelectionAssistRequested?.Invoke(this, Ai.SelectionAssistAction.Edit);

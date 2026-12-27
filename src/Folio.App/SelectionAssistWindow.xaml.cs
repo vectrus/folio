@@ -30,7 +30,8 @@ public partial class SelectionAssistWindow : Window
         string documentMarkdown,
         int selectionStart,
         int selectionLength,
-        SelectionAssistAction initialAction)
+        SelectionAssistAction initialAction,
+        Science.ScienceCheckReport? localCheck = null)
     {
         InitializeComponent();
         Folio.App.Theme.FolioDialogTheme.Apply(this);
@@ -52,7 +53,8 @@ public partial class SelectionAssistWindow : Window
             documentMarkdown,
             selectionStart,
             selectionLength,
-            guidance);
+            guidance,
+            localCheckMarkdown: localCheck?.ToMarkdown());
         _original = _service.Selection;
 
         Title = $"Edit selection with AI · {documentTitle}";
@@ -67,6 +69,14 @@ public partial class SelectionAssistWindow : Window
         SearchQueriesBox.Text = string.Join(
             Environment.NewLine,
             SelectionAssistService.SuggestQueries(_original));
+        if (localCheck is { OpenClaims.Count: > 0 })
+        {
+            InstructionBox.Text = SelectionAssistService.UncheckedClaimsQuestion(localCheck.OpenClaims);
+            SearchQueriesBox.Text = string.Join(
+                Environment.NewLine,
+                SelectionAssistService.SuggestQueries(
+                    string.Join(' ', localCheck.OpenClaims.Select(c => c.TrimEnd('.', ' ') + "."))));
+        }
 
         _uiReady = true;
 
@@ -77,6 +87,13 @@ public partial class SelectionAssistWindow : Window
                 WebSearchCheck.IsChecked = true;
                 StatusText.Text =
                     "Press Research to check this selection. Web search is on; edit the queries first if you like.";
+                if (localCheck is not null)
+                {
+                    StatusText.Text =
+                        "The claims that were not checked locally are listed above, and the report goes along. " +
+                        "Press Research to start. Web search is on; untick it if you do not want that.";
+                }
+
                 Loaded += (_, _) => ResearchButton.Focus();
                 break;
             case SelectionAssistAction.RedTeam:

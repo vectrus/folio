@@ -189,7 +189,7 @@ public static class LibraryMentionFinder
     public static SessionSource ToSource(string projectId, LibraryItem item, string markdown) =>
         new(
             item.Title,
-            SessionSourceKind.Library,
+            LocalCheckSource.IsLocalCheckHint(item.SourceHint) ? SessionSourceKind.LocalCheck : SessionSourceKind.Library,
             markdown,
             url: item.SourceHint is not null && item.SourceHint.StartsWith("http", StringComparison.OrdinalIgnoreCase)
                 ? item.SourceHint

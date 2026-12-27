@@ -48,6 +48,17 @@
       <!-- WebView2 reads these from disk. Without this, single-file publish packs three.module.min.js into the exe. -->
       <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
     </None>
+    <None Update="Science\pack\*.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+      <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
+    </None>
+    <None Include="..\..\docs\check-ocr.ps1" Link="Assets\setup\check-ocr.ps1">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+      <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
+    </None>
+    <EmbeddedResource Include="Help\Topics\*.md" LogicalName="Folio.Help.%(Filename).md" />
   </ItemGroup>
 
 </Project>

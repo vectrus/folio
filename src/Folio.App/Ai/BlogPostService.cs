@@ -24,6 +24,7 @@ public sealed class BlogPostService
     private readonly string _guidanceContext;
     private string _sessionSourcesContext;
     private string _furtherReadingContext;
+    private string _localCheckInstruction;
     private readonly AiClientFactory? _legacyFactory;
     private readonly ModelPair _pair;
     private readonly List<RedTeamTurn> _turns = new();
@@ -43,7 +44,8 @@ public sealed class BlogPostService
         AiClientFactory? factory = null,
         ModelPair? pair = null,
         string? sessionSourcesContext = null,
-        string? furtherReadingContext = null)
+        string? furtherReadingContext = null,
+        string? localCheckInstruction = null)
     {
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
         _pair = pair ?? ModelPair.Default;
@@ -60,6 +62,7 @@ public sealed class BlogPostService
         _memoryContext = memoryContext?.Trim() ?? string.Empty;
         _sessionSourcesContext = sessionSourcesContext?.Trim() ?? string.Empty;
         _furtherReadingContext = furtherReadingContext?.Trim() ?? string.Empty;
+        _localCheckInstruction = localCheckInstruction?.Trim() ?? string.Empty;
         _guidanceContext = string.IsNullOrWhiteSpace(guidanceContext)
             ? GlobalGuidanceDefaults.Moral
             : guidanceContext.Trim();
@@ -114,8 +117,14 @@ public sealed class BlogPostService
         string? webSearchContext = null,
         string? memoryContext = null,
         string? sessionSourcesContext = null,
-        string? furtherReadingContext = null)
+        string? furtherReadingContext = null,
+        string? localCheckInstruction = null)
     {
+        if (localCheckInstruction is not null)
+        {
+            _localCheckInstruction = localCheckInstruction.Trim();
+        }
+
         if (libraryContext is not null)
         {
             _libraryContext = libraryContext.Trim();
@@ -383,6 +392,12 @@ public sealed class BlogPostService
 
     private void AppendCoreSections(StringBuilder sb)
     {
+        if (_localCheckInstruction.Length > 0)
+        {
+            sb.AppendLine(_localCheckInstruction);
+            sb.AppendLine();
+        }
+
         sb.AppendLine("## Voice profile");
         sb.AppendLine();
         sb.AppendLine(_voiceProfile);
