@@ -10,6 +10,7 @@ Folio contains these components. Each keeps its own licence; follow the link for
 | [PdfPig](https://github.com/UglyToad/PdfPig) | Reading PDF text | Apache-2.0 |
 | [Open XML SDK](https://github.com/dotnet/Open-XML-SDK) | Reading Word files | MIT |
 | [YoutubeExplode](https://github.com/Tyrrrz/YoutubeExplode) | Captions of YouTube videos | MIT |
+| [NAudio](https://github.com/naudio/NAudio) (Core and Wasapi) | Recording from the microphone | MIT |
 | [.NET runtime and libraries](https://github.com/dotnet/runtime) | The program itself | MIT |
 | [highlight.js](https://github.com/highlightjs/highlight.js) | Colours in code blocks | BSD-3-Clause |
 | [Mermaid](https://github.com/mermaid-js/mermaid) | Diagrams | MIT |

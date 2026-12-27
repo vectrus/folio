@@ -32,26 +32,49 @@ public partial class MyVoicePanel : UserControl
         public string Text => Clip.Text;
     }
 
+    /// <summary>A microphone in the list. Without a device it is the chosen one that is not connected.</summary>
+    private sealed record MicrophoneRow(string? Id, string Label, Microphone? Device);
+
     /// <summary>Tests set this to a pretend microphone.</summary>
     internal static Func<IVoiceRecorder>? RecorderFactoryForTests { get; set; }
 
+    private static bool SilentForTests => RecorderFactoryForTests is not null;
+
     private readonly IVoiceRecorder _recorder = RecorderFactoryForTests?.Invoke() ?? new MicrophoneRecorder();
     private readonly SoundPlayer _player = new();
-    private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(200) };
+    private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(60) };
+    private readonly DispatcherTimer _deviceTimer = new() { Interval = TimeSpan.FromSeconds(2) };
     private readonly VoiceProfileStore _samples = VoiceProfileStore.FromSettings();
-    private DateTime _recordingStarted;
     private Reading? _reading;
     private IReadOnlyList<string> _passages = [];
     private int _passage;
     private bool _filling;
+    private MicrophoneSettings _microphone = MicrophoneSettings.Load();
+    private IReadOnlyList<Microphone>? _microphones;
+    private string? _microphoneProblem;
+    private string? _openedId;
+    private (string Id, double Value)? _levelBefore;
+    private (string Id, double Value)? _levelSeen;
+
+    /// <summary>A test recording lives only here, until the person leaves the page.</summary>
+    private byte[]? _test;
+    private bool _testing;
+    private double _heldDb = -120;
+    private long _heldAt;
 
     public MyVoicePanel()
     {
         InitializeComponent();
         ConsentText.Text = VoiceRecording.ConsentStatement;
+        TestText.Text = TestIntro;
+        RawCheck.IsChecked = _microphone.WithoutWindowsProcessing;
+        SilenceCheck.IsChecked = _microphone.CutSilence;
+        LoudnessCheck.IsChecked = _microphone.EvenLoudness;
+        RumbleCheck.IsChecked = _microphone.CutRumble;
         ServerBox.Text = AppSettings.Load().SpeechServerUrl;
         ServerText.Text = "Folio works with Chatterbox TTS Server, a separate, free program. Press Save to keep a changed address.";
-        _timer.Tick += Timer_Tick;
+        _timer.Tick += (_, _) => Tick();
+        _deviceTimer.Tick += (_, _) => RefreshMicrophones();
         _filling = true;
         VoiceLanguageCombo.Items.Add("Nederlands");
         VoiceLanguageCombo.Items.Add("English");
@@ -232,7 +255,338 @@ public partial class MyVoicePanel : UserControl
         GoTo(next);
     });
 
+    // ---- Microphone ----
+
+    private MicrophoneRow? ChosenMicrophone => MicrophoneCombo.SelectedItem as MicrophoneRow;
+
+    private void Panel_Loaded(object sender, RoutedEventArgs e)
+    {
+        RefreshMicrophones();
+        _deviceTimer.Start();
+    }
+
+    /// <summary>Looks which microphones there are now, and at the level of the chosen one. Opens nothing.</summary>
+    internal void RefreshMicrophones()
+    {
+        try
+        {
+            IReadOnlyList<Microphone> found = _recorder.Microphones();
+            if (_microphones is null || !found.SequenceEqual(_microphones))
+            {
+                _microphones = found;
+                _microphoneProblem = null;
+                FillMicrophones();
+                RefreshButtons();
+            }
+
+            ShowMicrophone();
+        }
+        catch (Exception ex)
+        {
+            CrashLog.Write("MyVoicePanel", ex);
+            ShowMicrophoneText(ex.Message);
+        }
+    }
+
+    private void FillMicrophones()
+    {
+        Microphone? standard = _microphones!.FirstOrDefault(m => m.IsDefault);
+        var rows = new List<MicrophoneRow>
+        {
+            new(null, standard is null ? "Windows default" : $"Windows default ({standard.Name})", standard),
+        };
+        rows.AddRange(_microphones!.Select(m => new MicrophoneRow(m.Id, m.Name, m)));
+        if (_microphone.Id is not null && rows.All(r => r.Id != _microphone.Id))
+        {
+            rows.Add(new MicrophoneRow(_microphone.Id, $"{_microphone.Name ?? "Chosen microphone"} (not connected)", null));
+        }
+
+        _filling = true;
+        MicrophoneCombo.ItemsSource = rows;
+        MicrophoneCombo.SelectedItem = rows.First(r => r.Id == _microphone.Id);
+        _filling = false;
+
+        // Another default microphone while the level is checked: follow it. A recording goes on with its own.
+        if (_recorder.IsListening && !_recorder.IsRecording && ChosenMicrophone?.Device is { } device && device.Id != _openedId)
+        {
+            StartListening();
+        }
+    }
+
+    private void ShowMicrophone()
+    {
+        Microphone? device = ChosenMicrophone?.Device;
+        MicrophoneLevel? level = device is null ? null : _recorder.LevelOf(device.Id);
+        LevelSlider.IsEnabled = level is not null;
+        LevelValueText.Text = level is { } known ? $"{known.Value * 100:0} of 100" : string.Empty;
+
+        // Only when it changed in Windows. Some microphones have few steps, and the slider would jump back.
+        if (level is { } now && _levelSeen != (device!.Id, now.Value))
+        {
+            _levelSeen = (device.Id, now.Value);
+            _filling = true;
+            LevelSlider.Value = now.Value * 100;
+            _filling = false;
+        }
+
+        PutBackButton.Visibility = _levelBefore is { } before && before.Id == device?.Id ? Visibility.Visible : Visibility.Collapsed;
+        ShowMicrophoneText(
+            _microphoneProblem is not null ? _microphoneProblem
+            : ChosenMicrophone is { Device: null, Id: null } ? "Windows finds no microphone. Connect one, or turn it on in Windows."
+            : device is null ? $"{_microphone.Name ?? "The chosen microphone"} is not connected. Connect it, or choose another one."
+            : level is { IsMuted: true } ? "This microphone is muted in Windows. Turn the sound on there, or on the microphone itself."
+            : device.IsTelephoneQuality ? "This microphone delivers telephone quality, as many Bluetooth headsets do. A wired or built-in one sounds better."
+            : null);
+    }
+
+    private void ShowMicrophoneText(string? text)
+    {
+        if (MicrophoneText.Text != (text ?? string.Empty))
+        {
+            MicrophoneText.Text = text ?? string.Empty;
+        }
+
+        MicrophoneText.Visibility = text is null ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void MicrophoneCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_filling || ChosenMicrophone is not { } row)
+        {
+            return;
+        }
+
+        Remember(_microphone with { Id = row.Id, Name = row.Id is null ? null : row.Device?.Name ?? _microphone.Name });
+    }
+
+    /// <summary>Keeps a choice at once, and uses it for the open microphone too.</summary>
+    private void Remember(MicrophoneSettings settings)
+    {
+        _microphone = settings;
+        _microphoneProblem = null;
+        Try(_microphone.Save);
+        if (_recorder.IsListening && !_recorder.IsRecording)
+        {
+            StartListening();
+        }
+
+        RefreshMicrophones();
+        RefreshButtons();
+    }
+
+    private void Listen_Click(object sender, RoutedEventArgs e)
+    {
+        if (_recorder.IsListening)
+        {
+            CloseMicrophone();
+        }
+        else
+        {
+            StartListening();
+        }
+
+        RefreshMicrophones();
+        RefreshButtons();
+    }
+
+    private void StartListening()
+    {
+        _microphoneProblem = null;
+        try
+        {
+            _recorder.Cancel();
+            _recorder.Listen(_microphone);
+            _openedId = ChosenMicrophone?.Device?.Id;
+            _heldDb = -120;
+            _timer.Start();
+        }
+        catch (Exception ex)
+        {
+            CrashLog.Write("MyVoicePanel", ex);
+            CloseMicrophone();
+            _microphoneProblem = ex.Message;
+        }
+    }
+
+    private void CloseMicrophone()
+    {
+        _timer.Stop();
+        _recorder.Cancel();
+        ShowLevel(-120, "Not checked");
+    }
+
+    private void LevelSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_filling || ChosenMicrophone?.Device is not { } device)
+        {
+            return;
+        }
+
+        if (_levelBefore?.Id != device.Id)
+        {
+            _levelBefore = (device.Id, e.OldValue / 100);
+        }
+
+        SetLevel(device.Id, e.NewValue / 100);
+    }
+
+    private void PutBack_Click(object sender, RoutedEventArgs e)
+    {
+        if (_levelBefore is { } before)
+        {
+            _levelBefore = null;
+            _levelSeen = null;
+            SetLevel(before.Id, before.Value);
+        }
+    }
+
+    private void SetLevel(string id, double value)
+    {
+        try
+        {
+            _microphoneProblem = null;
+            _recorder.SetLevel(id, value);
+            if (_levelSeen is not null)
+            {
+                _levelSeen = (id, _recorder.LevelOf(id).Value);
+            }
+
+            ShowMicrophone();
+        }
+        catch (Exception ex)
+        {
+            CrashLog.Write("MyVoicePanel", ex);
+            _microphoneProblem = ex.Message;
+            ShowMicrophoneText(ex.Message);
+        }
+    }
+
+    /// <summary>The bar follows the voice. The words follow the loudest moment of the last second and a half, to be readable.</summary>
+    private void FollowLevel()
+    {
+        double db = _recorder.TakePeakDb();
+        long now = Environment.TickCount64;
+        if (db >= _heldDb || now - _heldAt > 1_500)
+        {
+            _heldDb = db;
+            _heldAt = now;
+        }
+
+        ShowLevel(db, VoiceLevels.Words(VoiceLevels.Of(_heldDb)));
+    }
+
+    private void ShowLevel(double db, string words)
+    {
+        VoiceLevel level = VoiceLevels.Of(_heldDb);
+        SetupMeter.Show(db, level);
+        RecordingMeter.Show(db, level);
+        SetupLevelText.Text = words;
+        RecordingLevelText.Text = words;
+    }
+
+    // ---- More sound settings ----
+
+    private void SoundSetting_Click(object sender, RoutedEventArgs e) => Remember(_microphone with
+    {
+        WithoutWindowsProcessing = RawCheck.IsChecked == true,
+        CutSilence = SilenceCheck.IsChecked == true,
+        EvenLoudness = LoudnessCheck.IsChecked == true,
+        CutRumble = RumbleCheck.IsChecked == true,
+    });
+
+    private void HearExample_Click(object sender, RoutedEventArgs e) => Try(() =>
+    {
+        if (VoiceRecording.ExampleFor(SpokenLanguage) is { } example)
+        {
+            Play(ExampleSound.Of(example, _microphone));
+        }
+    });
+
+    // ---- Test recording ----
+
+    private static readonly TimeSpan TestQuiet = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan TestLength = TimeSpan.FromSeconds(8);
+    private const string TestIntro = "A test recording takes 8 seconds, plays by itself, and is not kept.";
+
+    private void TestRecording_Click(object sender, RoutedEventArgs e)
+    {
+        if (_testing)
+        {
+            StopRecordingWithoutKeeping();
+            TestText.Text = "Stopped.";
+            RefreshButtons();
+            return;
+        }
+
+        try
+        {
+            ForgetTest();
+            StartRecording();
+            _testing = true;
+            TestText.Text = "Starting the microphone…";
+        }
+        catch (Exception ex)
+        {
+            CrashLog.Write("MyVoicePanel", ex);
+            CloseMicrophone();
+            TestText.Text = ex.Message;
+        }
+
+        RefreshButtons();
+    }
+
+    private void FollowTest()
+    {
+        TimeSpan length = _recorder.Recorded;
+        if (length >= TestLength)
+        {
+            _test = _recorder.Stop();
+            _testing = false;
+            if (!_recorder.IsListening)
+            {
+                CloseMicrophone();
+            }
+
+            TestText.Text = SoundCheck.AdviceForTest(_test, TestQuiet);
+            RefreshButtons();
+            Play(_test);
+        }
+        else if (length >= TestQuiet)
+        {
+            TestText.Text = $"Now say something in your normal tone… {(TestLength - length).TotalSeconds:0}";
+        }
+        else if (length > TimeSpan.Zero)
+        {
+            TestText.Text = "Stay quiet for a moment…";
+        }
+    }
+
+    private void HearTest_Click(object sender, RoutedEventArgs e)
+    {
+        if (_test is not null)
+        {
+            Play(_test);
+        }
+    }
+
+    private void ForgetTest()
+    {
+        _player.Stop();
+        _player.Stream = null;
+        _test = null;
+        TestText.Text = TestIntro;
+    }
+
     // ---- Recording ----
+
+    private void StartRecording()
+    {
+        _player.Stop();
+        _recorder.Start(_microphone);
+        _openedId = ChosenMicrophone?.Device?.Id;
+        _heldDb = -120;
+        _timer.Start();
+    }
 
     private void Record_Click(object sender, RoutedEventArgs e)
     {
@@ -244,18 +598,55 @@ public partial class MyVoicePanel : UserControl
 
         Try(() =>
         {
-            _player.Stop();
-            _recorder.Start();
-            _recordingStarted = DateTime.UtcNow;
-            _timer.Start();
+            StartRecording();
             RecordingText.Text = "Recording…";
         });
         RefreshButtons();
     }
 
-    private void Timer_Tick(object? sender, EventArgs e)
+    internal void Tick()
     {
-        TimeSpan length = DateTime.UtcNow - _recordingStarted;
+        if (_recorder.Problem is { } problem)
+        {
+            bool wasTesting = _testing;
+            bool wasRecording = _recorder.IsRecording && !_testing;
+            StopRecordingWithoutKeeping();
+            RefreshAll();
+            if (wasTesting)
+            {
+                TestText.Text = "The test stopped.";
+            }
+
+            if (wasRecording)
+            {
+                RecordingText.Text = problem + " Nothing was kept.";
+            }
+
+            _microphoneProblem = problem;
+            RefreshMicrophones();
+            return;
+        }
+
+        FollowLevel();
+        if (_testing)
+        {
+            FollowTest();
+            return;
+        }
+
+        if (!_recorder.IsRecording)
+        {
+            return;
+        }
+
+        // The time starts at the first sound: a Bluetooth headset can take a second or two.
+        TimeSpan length = _recorder.Recorded;
+        if (length == TimeSpan.Zero)
+        {
+            RecordingText.Text = "Starting the microphone…";
+            return;
+        }
+
         RecordingText.Text = $"Recording… {length.TotalSeconds:0} of at most {VoiceRecording.Longest.TotalSeconds:0} seconds";
         if (length >= VoiceRecording.Longest)
         {
@@ -265,14 +656,12 @@ public partial class MyVoicePanel : UserControl
 
     private void FinishRecording()
     {
-        _timer.Stop();
-        string? path = null;
         string result = string.Empty;
         bool kept = Try(() =>
         {
-            path = _recorder.Stop();
+            byte[] sound = _recorder.Stop();
             string? before = VoiceRecording.ExampleFor(SpokenLanguage)?.Id;
-            VoiceClip clip = VoiceRecording.Keep(path, SpokenLanguage, Passage, _reading?.Title ?? string.Empty);
+            VoiceClip clip = VoiceRecording.Keep(sound, SpokenLanguage, Passage, _reading?.Title ?? string.Empty);
             result = $"Kept, {clip.Seconds:0.#} seconds. " + (clip.Remarks.Count == 0
                 ? "The sound is good. Play it to be sure, or go to the next one."
                 : string.Join(" ", clip.Remarks) + " You can record it again.");
@@ -281,9 +670,9 @@ public partial class MyVoicePanel : UserControl
                 result += " This is now the example for this language.";
             }
         });
-        if (path is not null)
+        if (_recorder.IsRecording || !_recorder.IsListening)
         {
-            Try(() => File.Delete(path));
+            CloseMicrophone();
         }
 
         if (kept)
@@ -300,14 +689,15 @@ public partial class MyVoicePanel : UserControl
     /// <summary>For another text, another page, or closing: a half recording is not worth keeping.</summary>
     internal void StopRecordingWithoutKeeping()
     {
-        _timer.Stop();
-        _recorder.Cancel();
-        _player.Stop();
+        _testing = false;
+        CloseMicrophone();
+        ForgetTest();
     }
 
     private void Panel_Unloaded(object sender, RoutedEventArgs e)
     {
-        if (_recorder.IsRecording)
+        _deviceTimer.Stop();
+        if (_recorder.IsRecording && !_testing)
         {
             StopRecordingWithoutKeeping();
             RefreshAll();
@@ -315,7 +705,8 @@ public partial class MyVoicePanel : UserControl
         }
         else
         {
-            _player.Stop();
+            StopRecordingWithoutKeeping();
+            RefreshButtons();
         }
     }
 
@@ -327,11 +718,18 @@ public partial class MyVoicePanel : UserControl
         }
 
         // From memory, so the file can be replaced or deleted while it plays.
-        Try(() =>
+        Try(() => Play(File.ReadAllBytes(VoiceRecording.FileOf(clip))));
+    }
+
+    private void Play(byte[] wav)
+    {
+        if (SilentForTests)
         {
-            _player.Stream = new MemoryStream(File.ReadAllBytes(VoiceRecording.FileOf(clip)));
-            _player.Play();
-        });
+            return;
+        }
+
+        _player.Stream = new MemoryStream(wav);
+        _player.Play();
     }
 
     private void Play_Click(object sender, RoutedEventArgs e) =>
@@ -417,6 +815,11 @@ public partial class MyVoicePanel : UserControl
             ConsentCheck.IsChecked = VoiceRecording.HasConsent;
         }
 
+        if (ConsentCheck.IsChecked != true)
+        {
+            ForgetTest();
+        }
+
         RefreshPassage();
     }
 
@@ -483,13 +886,26 @@ public partial class MyVoicePanel : UserControl
         bool consent = ConsentCheck.IsChecked == true;
         VoiceClip? current = null;
         bool any = false;
+        bool example = false;
         bool readable = Try(() =>
         {
             current = VoiceRecording.FindClip(SpokenLanguage, Passage);
             any = VoiceRecording.HasClips;
+            example = VoiceRecording.ExampleFor(SpokenLanguage) is not null;
         });
-        RecordButton.IsEnabled = recording || (consent && Passage.Length > 0);
-        RecordButton.Content = recording ? "Stop" : current is null ? "Record" : "Record again";
+        bool connected = _microphones is null || ChosenMicrophone?.Device is not null;
+        RecordButton.IsEnabled = !_testing && (recording || (consent && connected && Passage.Length > 0));
+        RecordingLevel.Visibility = recording && !_testing ? Visibility.Visible : Visibility.Collapsed;
+        ListenButton.Content = _recorder.IsListening && !recording ? "Stop checking" : "Check the level";
+        ListenButton.IsEnabled = !recording && connected;
+        MicrophoneCombo.IsEnabled = !recording;
+        TestRecordingButton.Content = _testing ? "Stop the test" : "Test recording";
+        TestRecordingButton.IsEnabled = _testing || (!recording && consent && connected);
+        HearTestButton.Visibility = _test is null ? Visibility.Collapsed : Visibility.Visible;
+        HearTestButton.IsEnabled = !recording;
+        RawCheck.IsEnabled = !recording;
+        HearExampleButton.IsEnabled = !recording && example;
+        RecordButton.Content = recording && !_testing ? "Stop" : current is null ? "Record" : "Record again";
         PlayButton.IsEnabled = !recording && current is not null;
         PreviousButton.IsEnabled = !recording && _passage > 0;
         NextButton.IsEnabled = !recording && _passage < _passages.Count - 1;

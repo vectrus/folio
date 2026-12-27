@@ -26,10 +26,28 @@ You can always use a voice that Windows has. For your own voice, do the two step
 Open **Edit → Settings… → My voice**.
 
 1. Confirm that it is your own voice.
-2. Choose the language, and a text to read: the short standard text, one of your texts from Writing style, or any document with **Choose a blog…**. Your own blogs work best, because they have your words and your rhythm.
-3. Folio shows one passage at a time. Choose **Record**, read exactly what is written in your normal tone, and choose **Stop**. A recording holds at most 20 seconds.
-4. Folio says when the sound is too loud, too soft, or noisy, or when the length does not fit the text. These are rules of thumb. Play it and judge for yourself. **Record again** replaces the recording.
-5. Go on with **Next not recorded**. You can stop at any time; Folio remembers where you were.
+2. Set up the microphone; see below. You need to do this only once.
+3. Choose the language, and a text to read: the short standard text, one of your texts from Writing style, or any document with **Choose a blog…**. Your own blogs work best, because they have your words and your rhythm.
+4. Folio shows one passage at a time. Choose **Record**, read exactly what is written in your normal tone, and choose **Stop**. A recording holds at most 20 seconds.
+5. Folio says when the sound is too loud, too soft, or noisy, or when the length does not fit the text. These are rules of thumb. Play it and judge for yourself. **Record again** replaces the recording.
+6. Go on with **Next not recorded**. You can stop at any time; Folio remembers where you were.
+
+#### Set up the microphone
+
+- **Which microphone.** Folio uses the default microphone of Windows unless you choose another one. If your choice is not connected, Folio says so and does not record. It never takes another one by itself.
+- **Check the level.** The bar follows your voice. The words beside it say **Too soft**, **Good**, or **Too loud**. The microphone opens only when you choose this, make a test, or record. It closes when you stop or leave the page.
+- **Level.** This is the level in Windows, so it changes for all your programs. Too loud is worse than a little soft: sound that is cut off cannot be repaired. **Put back the level** returns to the level from before.
+- **Test recording.** Be quiet for 2 seconds, so Folio can measure the room, and then talk for 6 seconds. You get advice and hear yourself. The test is not kept.
+
+Many Bluetooth headsets drop to telephone quality while their microphone is on. A wired or built-in microphone often sounds better.
+
+Under **More sound settings**:
+
+- **Record without Windows' sound processing.** Windows can change the loudness and remove noise while you speak, which can make a voice sound thin or uneven. Without it, some microphones are very soft. Make a test recording with and without it, and choose what sounds most like you.
+- **Cut silence at the start and end**, **Even out the loudness**, and **Remove low rumble** change only the copy of the example that Read aloud sends. Your recording stays as it is. The first two are on.
+- **Hear the example as it is sent** plays that copy.
+
+#### Your recordings
 
 Under **Your recordings**, one recording per language is the **example**. That is the one Read aloud uses. The first good recording of 6 seconds or longer becomes the example; choose another with **Use as example**. If a language has no example, Folio uses the other language, which can be heard as an accent.
 
@@ -52,4 +70,4 @@ The speech server must be running when you use your own voice.
 - Folio keeps one voice: yours. Do not record someone else.
 - Before your voice reads a text, you confirm that you have read it.
 - Each audio file says in its own data that the voice is made by AI. If you publish one, tell your listeners too.
-- **Delete…** removes one recording, and **Delete all…** removes every recording and your consent. The speech server keeps a copy in its folder `reference_audio`; delete the files that start with `folio-my-voice` there.
+- **Delete…** removes one recording, and **Delete all…** removes every recording and your consent. The choice of microphone stays; it is in `microphone.json` in `%AppData%\Folio` and holds no sound. The speech server keeps a copy in its folder `reference_audio`; delete the files that start with `folio-my-voice` there.
