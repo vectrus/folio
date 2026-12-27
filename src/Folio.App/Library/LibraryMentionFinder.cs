@@ -66,6 +66,30 @@ public static class LibraryMentionFinder
         return found;
     }
 
+    /// <summary>
+    /// Library documents that an article, its research, or a question names. Notes of an earlier blog session
+    /// stay out: they are drafts, not material.
+    /// </summary>
+    public static IReadOnlyList<SessionSource> FindForArticle(
+        LibraryStore store,
+        string corpus,
+        IReadOnlyCollection<string> skipItemIds,
+        string documentTitle,
+        string documentMarkdown,
+        string? currentProjectId = null) =>
+        string.IsNullOrWhiteSpace(corpus)
+            ? []
+            : FindRelatedSources(store, corpus, skipItemIds, currentProjectId)
+                .Where(s => !string.IsNullOrWhiteSpace(s.Markdown) &&
+                            !s.Markdown.TrimStart().StartsWith("# Blog draft:", StringComparison.Ordinal) &&
+                            !string.Equals(s.Title, documentTitle, StringComparison.OrdinalIgnoreCase) &&
+                            !LibraryContentIdentity.SameContent(s.Markdown, documentMarkdown))
+                .Take(MaxForArticle)
+                .ToList();
+
+    /// <summary>More documents would leave each of them too little room.</summary>
+    public const int MaxForArticle = 6;
+
     public static IReadOnlyList<WebSearchHit> ExtractFurtherReading(string corpus)
     {
         return ResearchProvenance.ExtractUrls(corpus)

@@ -136,7 +136,8 @@
                     <Expander Header="Context" Style="{StaticResource FolioSection}">
                         <StackPanel>
                             <CheckBox x:Name="GuidanceCheck" Content="Include global instruction and rules" IsChecked="True" />
-                            <CheckBox x:Name="MemoryCheck" Content="Include geometric memory" IsChecked="True" />
+                            <CheckBox x:Name="MemoryCheck" Content="Use my library and memory" IsChecked="True"
+                                      ToolTip="Library documents that your text or question names go under Sources in full. Related passages come from memory. Private projects stay out. Documents already under Sources stay there until you remove them." />
                         </StackPanel>
                     </Expander>
                     <Expander Header="Web search" Style="{StaticResource FolioSection}">
@@ -209,7 +210,21 @@
                         <TextBox x:Name="DraftBox" AcceptsReturn="True" AcceptsTab="True" TextWrapping="Wrap" SpellCheck.IsEnabled="False"
                                  VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top" IsUndoEnabled="True"
                                  IsInactiveSelectionHighlightEnabled="True" AutomationProperties.Name="Article text"
-                                 TextChanged="DraftBox_TextChanged" SelectionChanged="DraftBox_SelectionChanged" />
+                                 TextChanged="DraftBox_TextChanged" SelectionChanged="DraftBox_SelectionChanged">
+                            <TextBox.ContextMenu>
+                                <ContextMenu Opened="DraftMenu_Opened">
+                                    <MenuItem x:Name="DiscussPassageItem" Header="Discuss this passage" Click="DiscussPassage_Click" ToolTipService.ShowOnDisabled="True" />
+                                    <MenuItem x:Name="RewritePassageItem" Header="Rewrite this passage (5 versions)" Click="RewritePassage_Click" ToolTipService.ShowOnDisabled="True" />
+                                    <MenuItem x:Name="CheckPassageItem" Header="Check science…" Click="CheckDraftScience_Click" />
+                                    <Separator />
+                                    <MenuItem Command="Undo" />
+                                    <MenuItem Command="Cut" />
+                                    <MenuItem Command="Copy" />
+                                    <MenuItem Command="Paste" />
+                                    <MenuItem Command="SelectAll" />
+                                </ContextMenu>
+                            </TextBox.ContextMenu>
+                        </TextBox>
                     </DockPanel>
                 </Border>
                 <GridSplitter Grid.Column="1" Width="8" HorizontalAlignment="Stretch" Background="Transparent" />
@@ -229,7 +244,7 @@
                             <ScrollViewer x:Name="TranscriptScroll" VerticalScrollBarVisibility="Auto">
                                 <StackPanel>
                                     <TextBlock Style="{StaticResource FolioSecondaryText}" TextWrapping="Wrap" Margin="0,0,0,8"
-                                               Text="Ask about the article, or ask for a change. Select a passage to talk about that part. You accept or reject each proposed change." />
+                                               Text="Ask about the article, or ask for a change. Select a passage and right-click to discuss or rewrite only that part. You accept or reject each proposed change." />
                                     <StackPanel x:Name="TranscriptPanel" />
                                 </StackPanel>
                             </ScrollViewer>

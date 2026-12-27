@@ -65,10 +65,16 @@ public enum BlogChangeState
 public sealed class BlogChange(string old, string @new, string why, string from)
 {
     public string Old { get; } = old;
-    public string New { get; } = @new;
+
+    /// <summary>The proposed text, or another version of it that the person chose.</summary>
+    public string New { get; set; } = @new;
+
     public string Why { get; } = why;
     public string From { get; } = from;
     public BlogChangeState State { get; set; }
+
+    /// <summary>Where the person selected the passage. Null for a passage that a model quoted.</summary>
+    public int? Near { get; init; }
 }
 
 public sealed record BlogReply(RedTeamTurn Turn, IReadOnlyList<BlogChange> Changes);
@@ -218,6 +224,9 @@ public static class BlogReplyParser
 {
     private const RegexOptions Options = RegexOptions.Singleline | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
     private static readonly Regex ChangeBlock = new("<change>(.*?)</change>", Options);
+    private static readonly Regex SolutionBlock = new("<solution>(.*?)</solution>", Options);
+    private static readonly Regex QueryBlock = new("<query>(.*?)</query>", Options);
+    private static readonly Regex VersionBlock = new("<version>(.*?)</version>", Options);
     private static readonly Regex FindingBlock = new("<finding>(.*?)</finding>", Options);
 
     /// <summary>The answer without the change blocks, and the changes.</summary>
@@ -237,6 +246,49 @@ public static class BlogReplyParser
         });
         return (text.Trim(), changes);
     }
+
+    /// <summary>The versions in an answer, without repeats and without texts that are there already.</summary>
+    public static IReadOnlyList<string> Versions(string reply, IEnumerable<string> known)
+    {
+        var seen = new HashSet<string>(known.Select(k => k.Trim()), StringComparer.Ordinal);
+        return VersionBlock.Matches(reply)
+            .Select(m => m.Groups[1].Value.Trim())
+            .Where(v => v.Length > 0 && seen.Add(v))
+            .ToList();
+    }
+
+    /// <summary>The solutions in an answer. Folio looks each quote up in the text that the model names.</summary>
+    public static IReadOnlyList<(string New, string Why, BlogSupport? Support, string Quote, string Warning)> Solutions(
+        string reply, IReadOnlyList<BlogSupport> supports)
+    {
+        var solutions = new List<(string, string, BlogSupport?, string, string)>();
+        foreach (Match match in SolutionBlock.Matches(reply))
+        {
+            string block = match.Groups[1].Value;
+            if (Field(block, "new") is not { } text)
+            {
+                continue;
+            }
+
+            string id = (Field(block, "source") ?? string.Empty).Trim('[', ']', ' ');
+            string quote = Field(block, "source_quote") ?? string.Empty;
+            BlogSupport? support = supports.FirstOrDefault(s => string.Equals(s.Id, id, StringComparison.OrdinalIgnoreCase));
+            string warning = support is null
+                ? id.Length == 0 || id.Equals("none", StringComparison.OrdinalIgnoreCase) ? string.Empty
+                    : "The model named a source that Folio did not give it. Judge this one yourself."
+                : quote.Length == 0 ? "The model gave no quote from this source. Read it before you rely on it."
+                : !PassageFinder.Contains(support.Text, InText(support.Text, quote)) ? "Folio cannot find this quote in the source. Do not rely on it."
+                : string.Empty;
+            solutions.Add((text, Field(block, "why") ?? string.Empty, support, quote, warning));
+        }
+
+        return solutions;
+    }
+
+    public static IReadOnlyList<string> Queries(string reply) =>
+        QueryBlock.Matches(reply).Select(m => m.Groups[1].Value.Trim()).Where(q => q.Length > 0).Take(3).ToList();
+
+    public static string Answer(string reply) => Field(reply, "answer") ?? string.Empty;
 
     /// <summary>Null when the answer holds neither findings nor the agreed sign that there are none.</summary>
     public static IReadOnlyList<BlogFinding>? Findings(string reply, string draft, BlogCheckBasis basis)

@@ -42,12 +42,16 @@ Sources from a private library project stay there. The research remembers which 
 1. Start from any document: **Write article…** in Research or Discuss, **Write article** on a library item, or **Blog post** on the open tab. In the Blog window, **Choose documents…** adds more.
    On research notes, the sources and links of that research are already there. Select one and press **Remove** to leave it out, or use **Add** for more. If Folio does not know which sources older notes used, it says so.
 2. Say what the article is about and press Start. One model is enough. **Edit this text as the article** skips the draft and starts with your own text.
-3. Edit the article on the left. Under **Discuss** you ask about the article or a selected passage. A proposed change enters your text only when you press **Accept**.
+   Library documents that your text or a question names appear under **Sources** by themselves, also from another project. Remove what you do not want to use. **Use my library and memory** switches this off for new documents.
+3. Edit the article on the left. Under **Discuss** you ask about the article or a selected passage. A proposed change enters your text only when you press **Accept**. **5 other versions** gives other wordings of that one change; **Use this** puts one in the article.
+   Select a passage and right-click it to discuss only that part, or to have it rewritten in five versions. Ctrl+Z undoes a change.
 4. Under **Checks**, run the checks you want, and run them again after editing:
    - **Facts**: against the attached sources.
    - **Style**: against your voice profile and your own texts.
    - **Moral**: against MORAL.md.
    - **How I think**: against your own notes, articles, and discussions. Private projects are left out.
+
+   Under a remark, **Find a source or solution** looks in your library, and on the web when Web search is on, and proposes ways to solve it. Folio checks that the quoted words are really in the source. Accept a solution, and its source goes to **Sources** too. Other remarks have **Help me solve this**.
 
    Each remark shows the passage and the text it rests on. If there is nothing to compare with, the check says so. "No remarks" is not proof: a model can miss things.
 5. **Save article draft** puts only the article in the library project **Article drafts** and opens it as a tab. Save in that tab writes to the same article.

@@ -38,8 +38,23 @@ public partial class BlogWindow
         MessageBox.Show(this, question, "Folio", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) ==
         MessageBoxResult.Yes;
 
+    /// <summary>
+    /// After a change of more than one character, WPF can keep drawing old lines, or draw a line twice. The text
+    /// is right but the picture is not. Changing the wrapping makes the text box measure every line again.
+    /// </summary>
+    private void RedrawArticle()
+    {
+        DraftBox.TextWrapping = TextWrapping.NoWrap;
+        DraftBox.TextWrapping = TextWrapping.Wrap;
+    }
+
     private void DraftBox_TextChanged(object sender, TextChangedEventArgs e)
     {
+        if (e.Changes.Any(c => c.AddedLength > 1 || c.RemovedLength > 1))
+        {
+            RedrawArticle();
+        }
+
         if (_session is null)
         {
             return;
@@ -114,7 +129,27 @@ public partial class BlogWindow
     /// </summary>
     internal string? Accept(BlogChange change)
     {
-        switch (PassageFinder.Find(DraftBox.Text, change.Old, out int start, out int length))
+        if (Replace(change.Old, change.New, change.Near) is { } problem)
+        {
+            return problem;
+        }
+
+        change.State = BlogChangeState.Accepted;
+        KeepForRecovery();
+        return null;
+    }
+
+    /// <param name="near">Where the person selected the passage, for text that occurs more than once.</param>
+    private string? Replace(string old, string text, int? near)
+    {
+        PassageMatch match = PassageFinder.Find(DraftBox.Text, old, out int start, out int length);
+        if (match == PassageMatch.Several && near is { } place &&
+            string.CompareOrdinal(DraftBox.Text, place, old, 0, old.Length) == 0)
+        {
+            (match, start, length) = (PassageMatch.Once, place, old.Length);
+        }
+
+        switch (match)
         {
             case PassageMatch.Missing:
                 return "The article no longer has this exact passage, so nothing changed.";
@@ -123,23 +158,30 @@ public partial class BlogWindow
         }
 
         DraftBox.Select(start, length);
-        DraftBox.SelectedText = change.New;
-        DraftBox.Select(start, change.New.Length);
-        change.State = BlogChangeState.Accepted;
-        KeepForRecovery();
+        DraftBox.SelectedText = text;
+        DraftBox.Select(start, text.Length);
         return null;
     }
 
-    private Border ChangeCard(BlogChange change)
+    /// <param name="used">Runs when the change, or another version of it, is in the article.</param>
+    private Border ChangeCard(BlogChange change, UIElement? note = null, Action? used = null)
     {
         var stack = new StackPanel();
         stack.Children.Add(Line(change.Why.Length > 0 ? "Proposed change: " + change.Why : "Proposed change", bold: true));
         stack.Children.Add(Label("Now"));
         stack.Children.Add(Quote(change.Old));
-        stack.Children.Add(Label(change.New.Length == 0 ? "Remove this passage" : "Becomes"));
+        TextBlock becomes = Label(change.New.Length == 0 ? "Remove this passage" : "Becomes");
+        var proposed = new Decorator();
         if (change.New.Length > 0)
         {
-            stack.Children.Add(Quote(change.New));
+            proposed.Child = Quote(change.New);
+        }
+
+        stack.Children.Add(becomes);
+        stack.Children.Add(proposed);
+        if (note is not null)
+        {
+            stack.Children.Add(note);
         }
 
         TextBlock result = Line(string.Empty);
@@ -160,6 +202,7 @@ public partial class BlogWindow
             Decided(problem ?? "Accepted. Ctrl+Z in the editor undoes it.");
             if (problem is null)
             {
+                used?.Invoke();
                 accept.Visibility = reject.Visibility = Visibility.Collapsed;
             }
         };
@@ -170,18 +213,25 @@ public partial class BlogWindow
             accept.Visibility = reject.Visibility = Visibility.Collapsed;
         };
         show.Click += (_, _) => ShowInArticle(change.State == BlogChangeState.Accepted ? change.New : change.Old);
+        var versions = new VersionList(this, change, problem =>
+        {
+            Decided(problem ?? UsedText);
+            if (problem is null)
+            {
+                used?.Invoke();
+                becomes.Text = "Became";
+                proposed.Child = Quote(change.New);
+                accept.Visibility = reject.Visibility = Visibility.Collapsed;
+            }
+        });
         buttons.Children.Add(accept);
         buttons.Children.Add(reject);
         buttons.Children.Add(show);
+        buttons.Children.Add(versions.Button);
         stack.Children.Add(buttons);
         stack.Children.Add(result);
-        return new Border
-        {
-            Style = (Style)FindResource("FolioPanel"),
-            BorderBrush = (Brush)FindResource("AccentBrush"),
-            Margin = new Thickness(0, 0, 0, 12),
-            Child = stack,
-        };
+        stack.Children.Add(versions.Panel);
+        return Card(stack);
     }
 
     // ---- Checks ----
@@ -404,6 +454,12 @@ public partial class BlogWindow
                 buttons.Children.Add(show);
             }
 
+            var help = new HelpPanel(_window, finding, report.Kind);
+            if (finding is { PassageFound: true, Passage.Length: > 0 })
+            {
+                buttons.Children.Add(help.Button);
+            }
+
             buttons.Children.Add(discuss);
             buttons.Children.Add(dismiss);
             if (finding is { Suggestion: { } suggestion, PassageFound: true })
@@ -413,6 +469,7 @@ public partial class BlogWindow
             }
 
             stack.Children.Add(buttons);
+            stack.Children.Add(help.Panel);
             return view;
         }
     }
