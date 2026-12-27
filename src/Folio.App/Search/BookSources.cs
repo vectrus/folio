@@ -68,6 +68,7 @@ public static class BookSources
         GutenbergLibrary.Create(),
         DbnlLibrary.Create(),
         new WikisourceLibrary(),
+        OapenLibrary.Create(),
     ];
 
     /// <summary>A source that does not answer does not stop the others.</summary>
