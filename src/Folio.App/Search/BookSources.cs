@@ -66,6 +66,7 @@ public static class BookSources
     public static IReadOnlyList<IBookSource> Create() =>
     [
         GutenbergLibrary.Create(),
+        new WikisourceLibrary(),
     ];
 
     /// <summary>A source that does not answer does not stop the others.</summary>
