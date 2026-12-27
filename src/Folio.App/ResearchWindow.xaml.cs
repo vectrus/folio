@@ -5,6 +5,7 @@ using System.Windows.Media;
 using Folio.App.Ai;
 using Folio.App.Library;
 using Folio.App.Search;
+using Folio.App.Theme;
 
 namespace Folio.App;
 
@@ -32,6 +33,20 @@ public partial class ResearchWindow : Window
     private bool _suppressPairEvents;
     private bool _suppressResultEvents;
 
+    internal void SetBusyForTests(bool busy)
+    {
+        _busy = busy;
+        _cts = busy ? new CancellationTokenSource() : null;
+        SetBusyUi(busy);
+    }
+
+    internal bool IsBusyForTests => _busy;
+    internal CancellationTokenSource? TokenForTests => _cts;
+    internal System.Windows.Controls.Button StartButtonForTests => StartButton;
+    internal string StatusTextForTests => StatusText.Text;
+    internal void StopForTests() => Stop_Click(this, new RoutedEventArgs());
+    internal void CloseForTests() => Close_Click(this, new RoutedEventArgs());
+
     public ResearchWindow(string documentTitle, string documentMarkdown, Action<string> openNotesTab)
         : this(documentTitle, documentMarkdown, openNotesTab, ResearchMode.Research)
     {
@@ -44,6 +59,7 @@ public partial class ResearchWindow : Window
         ResearchMode mode)
     {
         InitializeComponent();
+        FolioTheme.Apply(this);
         _uiReady = true;
         _documentTitle = documentTitle;
         _documentMarkdown = documentMarkdown;
@@ -601,8 +617,14 @@ public partial class ResearchWindow : Window
     private void RefreshPasteUi()
     {
         bool showPaste = _session is null;
+        BeforeRoundPanel.Visibility = showPaste ? Visibility.Visible : Visibility.Collapsed;
         PasteContextPanel.Visibility = showPaste ? Visibility.Visible : Visibility.Collapsed;
         TranscriptHost.Visibility = showPaste ? Visibility.Collapsed : Visibility.Visible;
+        UserInput.Visibility = showPaste ? Visibility.Collapsed : Visibility.Visible;
+        StartButton.Style = (Style)FindResource(showPaste ? "FolioPrimaryButton" : "FolioQuietButton");
+        AskBothButton.Style = (Style)FindResource(showPaste ? "FolioStandardButton" : "FolioPrimaryButton");
+        ModelAEmptyHint.Visibility = string.IsNullOrWhiteSpace(ModelAResultBox.Text) ? Visibility.Visible : Visibility.Collapsed;
+        ModelBEmptyHint.Visibility = string.IsNullOrWhiteSpace(ModelBResultBox.Text) ? Visibility.Visible : Visibility.Collapsed;
         PasteContextBox.IsEnabled = showPaste && !_busy;
         AddPasteContextButton.IsEnabled = showPaste && !_busy;
         RefreshResultUi();
@@ -1454,13 +1476,85 @@ public partial class ResearchWindow : Window
         }
     }
 
-    private void Close_Click(object sender, RoutedEventArgs e)
+    private void Close_Click(object sender, RoutedEventArgs e) => TryCloseWindow();
+
+    private void Stop_Click(object sender, RoutedEventArgs e)
     {
         if (_busy && _cts is not null)
         {
             _cts.Cancel();
-            StatusText.Text = "Cancelling…";
+            StatusText.Text = "Stopping… The window stays open.";
+        }
+    }
+
+    private void AddMenu_Click(object sender, RoutedEventArgs e)
+    {
+        if (AddMenuButton.ContextMenu is { } menu)
+        {
+            menu.PlacementTarget = AddMenuButton;
+            menu.IsOpen = true;
+        }
+    }
+
+    private void SetupToggle_Click(object sender, RoutedEventArgs e)
+    {
+        bool hide = SetupPanel.Visibility == Visibility.Visible;
+        SetupPanel.Visibility = hide ? Visibility.Collapsed : Visibility.Visible;
+        SetupColumn.Width = hide ? new GridLength(0) : new GridLength(288);
+    }
+
+    private void SourceList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        RemoveSourceButton.Visibility = SourceList.SelectedItems.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void Window_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (_session is not null && e.NewSize.Width < 1180)
+        {
+            SetupPanel.Visibility = Visibility.Collapsed;
+            SetupColumn.Width = new GridLength(0);
+        }
+    }
+
+    private void Window_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == System.Windows.Input.Key.Escape)
+        {
+            e.Handled = true;
+            TryCloseWindow();
+        }
+
+        if (e.Key == System.Windows.Input.Key.Delete && SourceList.IsKeyboardFocusWithin)
+        {
+            RemoveSource_Click(sender, e);
+        }
+    }
+
+    private void Window_Closing(object sender, System.ComponentModel.CancelEventArgs e)
+    {
+        if (_busy && !SessionRoundUi.ConfirmStopAndClose(this))
+        {
+            e.Cancel = true;
             return;
+        }
+
+        if (_busy)
+        {
+            _cts?.Cancel();
+        }
+    }
+
+    private void TryCloseWindow()
+    {
+        if (_busy && !SessionRoundUi.ConfirmStopAndClose(this))
+        {
+            return;
+        }
+
+        if (_busy)
+        {
+            _cts?.Cancel();
         }
 
         Close();
@@ -1493,11 +1587,13 @@ public partial class ResearchWindow : Window
         NotesButton.IsEnabled = !busy && _session is not null && _session.OpeningRoundComplete;
         SaveLibraryButton.IsEnabled = !busy && _session is not null && _session.OpeningRoundComplete;
         UserInput.IsEnabled = !busy && _session is not null;
+        StopButton.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
+        RoundProgress.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
         RefreshPasteUi();
         RefreshResultUi();
         ConstraintBriefBox.IsEnabled = !busy && _session is null;
         AttachedNotesBox.IsEnabled = !busy && _session is null;
         AttachNotesButton.IsEnabled = !busy && _session is null;
-        Cursor = busy ? System.Windows.Input.Cursors.Wait : null;
+        Cursor = null;
     }
 }
