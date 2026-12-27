@@ -59,10 +59,10 @@
 
         <TextBlock x:Name="StatusText" DockPanel.Dock="Bottom" Margin="12,6" TextWrapping="Wrap" Foreground="#5C6675" />
 
-        <Grid>
+        <Grid x:Name="BodyGrid">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition x:Name="ListColumn" Width="248" />
-                <ColumnDefinition Width="*" />
+                <ColumnDefinition x:Name="MapColumn" Width="*" />
                 <ColumnDefinition x:Name="RightColumn" Width="0" />
             </Grid.ColumnDefinitions>
 
@@ -83,15 +83,16 @@
                 </ListBox>
             </DockPanel>
 
-            <DockPanel Grid.Column="1" Margin="0,8,8,8">
-                <Button x:Name="ClearHighlightButton" Click="ClearHighlight_Click"
+            <DockPanel Grid.Column="1" Margin="0,8,8,8" HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
+                <Button x:Name="ClearHighlightButton" Click="ClearHighlight_Click" DockPanel.Dock="Top"
                         HorizontalAlignment="Left" Margin="0,0,0,6" Visibility="Collapsed" />
-                <TextBlock x:Name="MapFallbackReason" TextWrapping="Wrap" Margin="0,0,0,6" Visibility="Collapsed" />
-                <Grid>
-                    <Border x:Name="MapSurface" BorderBrush="#E3E5E8" BorderThickness="1" Background="#FFFFFF" CornerRadius="8">
+                <TextBlock x:Name="MapFallbackReason" DockPanel.Dock="Top" TextWrapping="Wrap" Margin="0,0,0,6" Visibility="Collapsed" />
+                <Grid HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
+                    <Border x:Name="MapSurface" BorderBrush="#E3E5E8" BorderThickness="1" Background="#FFFFFF" CornerRadius="8"
+                            HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
                         <Grid>
                             <Canvas x:Name="MapCanvas" ClipToBounds="True" SizeChanged="MapCanvas_SizeChanged" />
-                            <Grid x:Name="MapHost" />
+                            <Grid x:Name="MapHost" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" />
                         </Grid>
                     </Border>
                     <Border x:Name="EmptyMemoryPanel" Background="#FFFFFF" BorderBrush="#E3E5E8" BorderThickness="1" CornerRadius="8"

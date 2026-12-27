@@ -154,7 +154,35 @@ public partial class MemoryAnalyzePanel : UserControl
         if (LineList.SelectedItem is AnalysisLineChoice choice)
         {
             _selectNodes?.Invoke(choice.Line.NodeIds);
+            ShowDuplicateHideButtons(choice.Line);
+            return;
         }
+
+        ShowDuplicateHideButtons(null);
+    }
+
+    private void ShowDuplicateHideButtons(GeometricMemoryAnalysisLine? line)
+    {
+        bool pair = line is not null
+            && string.Equals(line.Section, "Near-duplicates", StringComparison.Ordinal)
+            && line.NodeIds.Count >= 2;
+        HideThisOneA.Visibility = pair ? Visibility.Visible : Visibility.Collapsed;
+        HideThisOneB.Visibility = pair ? Visibility.Visible : Visibility.Collapsed;
+        if (!pair || line is null)
+        {
+            HideThisOneA.Content = "Hide this one";
+            HideThisOneB.Content = "Hide this one";
+            return;
+        }
+
+        HideThisOneA.Content = "Hide this one: " + TitleOf(line.NodeIds[0]);
+        HideThisOneB.Content = "Hide this one: " + TitleOf(line.NodeIds[1]);
+    }
+
+    private string TitleOf(string nodeId)
+    {
+        var node = _index.Nodes.FirstOrDefault(n => string.Equals(n.Id, nodeId, StringComparison.OrdinalIgnoreCase));
+        return string.IsNullOrWhiteSpace(node?.Title) ? "this item" : node.Title;
     }
 
     private void HideThisOneA_Click(object sender, RoutedEventArgs e) => HideDuplicateAt(0);

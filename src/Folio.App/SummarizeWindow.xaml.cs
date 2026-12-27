@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using Folio.App.Ai;
 using Folio.App.Library;
+using Folio.App.Theme;
 
 namespace Folio.App;
 
@@ -19,6 +20,7 @@ public partial class SummarizeWindow : Window
     public SummarizeWindow(string documentTitle, string documentMarkdown, Action<string> openNotesTab)
     {
         InitializeComponent();
+        FolioTheme.Apply(this);
         _documentTitle = documentTitle;
         _documentMarkdown = documentMarkdown;
         _openNotesTab = openNotesTab;
@@ -139,6 +141,8 @@ public partial class SummarizeWindow : Window
             NotesButton.IsEnabled = true;
             SaveLibraryButton.IsEnabled = true;
             StartButton.Content = "Summarize again";
+            StartButton.Style = (Style)FindResource("FolioStandardButton");
+            NotesButton.Style = (Style)FindResource("FolioPrimaryButton");
         }
         catch (OperationCanceledException)
         {
@@ -192,13 +196,50 @@ public partial class SummarizeWindow : Window
         }
     }
 
-    private void Close_Click(object sender, RoutedEventArgs e)
+    private void Close_Click(object sender, RoutedEventArgs e) => TryCloseWindow();
+
+    private void Stop_Click(object sender, RoutedEventArgs e)
     {
         if (_busy && _cts is not null)
         {
             _cts.Cancel();
-            StatusText.Text = "Cancelling…";
+            StatusText.Text = "Stopping… The window stays open.";
+        }
+    }
+
+    private void Window_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == System.Windows.Input.Key.Escape)
+        {
+            e.Handled = true;
+            TryCloseWindow();
+        }
+    }
+
+    private void Window_Closing(object sender, System.ComponentModel.CancelEventArgs e)
+    {
+        if (_busy && !SessionRoundUi.ConfirmStopAndClose(this))
+        {
+            e.Cancel = true;
             return;
+        }
+
+        if (_busy)
+        {
+            _cts?.Cancel();
+        }
+    }
+
+    private void TryCloseWindow()
+    {
+        if (_busy && !SessionRoundUi.ConfirmStopAndClose(this))
+        {
+            return;
+        }
+
+        if (_busy)
+        {
+            _cts?.Cancel();
         }
 
         Close();
@@ -211,6 +252,8 @@ public partial class SummarizeWindow : Window
         PartnerModelCombo.IsEnabled = !busy;
         NotesButton.IsEnabled = !busy && _result is not null;
         SaveLibraryButton.IsEnabled = !busy && _result is not null;
-        Cursor = busy ? System.Windows.Input.Cursors.Wait : null;
+        StopButton.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
+        RoundProgress.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
+        Cursor = null;
     }
 }

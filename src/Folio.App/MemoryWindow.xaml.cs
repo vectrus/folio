@@ -190,8 +190,20 @@ public partial class MemoryWindow : Window
     {
         try
         {
-            _mapView = new WebView2();
+            _mapView = new WebView2
+            {
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                VerticalAlignment = VerticalAlignment.Stretch,
+                MinWidth = 0,
+                MinHeight = 0,
+                Width = double.NaN,
+                Height = double.NaN,
+            };
             MapHost.Children.Add(_mapView);
+            MapSurface.HorizontalAlignment = HorizontalAlignment.Stretch;
+            MapSurface.VerticalAlignment = VerticalAlignment.Stretch;
+            MapHost.HorizontalAlignment = HorizontalAlignment.Stretch;
+            MapHost.VerticalAlignment = VerticalAlignment.Stretch;
             var environment = await WebViewEnvironment.GetAsync();
             await _mapView.EnsureCoreWebView2Async(environment);
             var core = _mapView.CoreWebView2;
@@ -987,14 +999,25 @@ public partial class MemoryWindow : Window
 
     internal int NodeCountForTests => _index.NodeCount;
 
+    internal string MapCoverageDebugForTests()
+    {
+        UpdateLayout();
+        var parent = MapSurface.Parent as FrameworkElement;
+        var hostParent = parent?.Parent as FrameworkElement;
+        double viewW = _mapView?.ActualWidth ?? -1;
+        double viewH = _mapView?.ActualHeight ?? -1;
+        return $"window {ActualWidth:0}x{ActualHeight:0}; grid {BodyGrid.ActualWidth:0}x{BodyGrid.ActualHeight:0}; mapcol {MapColumn.ActualWidth:0}; map {MapSurface.ActualWidth:0}x{MapSurface.ActualHeight:0} vis={MapSurface.Visibility} align={MapSurface.HorizontalAlignment}; parent {parent?.ActualWidth:0}x{parent?.ActualHeight:0}; dock {hostParent?.ActualWidth:0}x{hostParent?.ActualHeight:0}; host {MapHost.ActualWidth:0}x{MapHost.ActualHeight:0}; view {viewW:0}x{viewH:0}; fallback {MapFallbackReason.Visibility} '{MapFallbackReason.Text}'; empty {EmptyMemoryPanel.Visibility}; list {ListColumn.ActualWidth:0}; right {RightColumn.ActualWidth:0}; nodes {NodeCountForTests}; ready {_mapReady}; usefallback {_useFallbackMap}";
+    }
+
     internal double MapCoverageForTests()
     {
         UpdateLayout();
-        double window = Math.Max(1, ActualWidth * ActualHeight);
-        double map = MapSurface.Visibility == Visibility.Visible
-            ? MapSurface.ActualWidth * MapSurface.ActualHeight
-            : EmptyMemoryPanel.ActualWidth * EmptyMemoryPanel.ActualHeight;
-        return map / window;
+        double windowWidth = ActualWidth > 1 ? ActualWidth : Width;
+        double windowHeight = ActualHeight > 1 ? ActualHeight : Height;
+        double window = Math.Max(1, windowWidth * windowHeight);
+        double mapWidth = Math.Max(MapSurface.ActualWidth, EmptyMemoryPanel.ActualWidth);
+        double mapHeight = Math.Max(MapSurface.ActualHeight, EmptyMemoryPanel.ActualHeight);
+        return (mapWidth * mapHeight) / window;
     }
 
     private sealed class ClosestChoice

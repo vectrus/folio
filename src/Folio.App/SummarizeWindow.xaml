@@ -7,65 +7,58 @@
         WindowStartupLocation="CenterOwner"
         MinHeight="320"
         MinWidth="480"
-        ShowInTaskbar="False">
-    <DockPanel Margin="16">
-        <TextBlock x:Name="HeaderText"
-                   DockPanel.Dock="Top"
-                   FontWeight="SemiBold"
-                   TextWrapping="Wrap"
-                   Margin="0,0,0,8" />
-
-        <Grid DockPanel.Dock="Top" Margin="0,0,0,12">
+        Background="#F3F4F6"
+        ShowInTaskbar="False"
+        PreviewKeyDown="Window_PreviewKeyDown"
+        Closing="Window_Closing">
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/Folio;component/Theme/FolioFluent.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </Window.Resources>
+    <DockPanel>
+        <Border DockPanel.Dock="Top" Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1" Padding="16,12">
+            <DockPanel>
+                <Button x:Name="CloseButton" Content="Close" Click="Close_Click" DockPanel.Dock="Right" />
+                <StackPanel>
+                    <TextBlock x:Name="HeaderText" Style="{StaticResource FolioHeading}" TextWrapping="Wrap" />
+                    <TextBlock Text="A writes the summary. B checks it against the document." Style="{StaticResource FolioSecondaryText}" />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+        <Grid DockPanel.Dock="Top" Margin="16,12,16,0">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="80" />
+                <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="80" />
+                <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
-            <TextBlock Text="Summarize:" VerticalAlignment="Center" />
-            <ComboBox x:Name="PrimaryModelCombo" Grid.Column="1" Height="28" Margin="0,0,12,0"
+            <Border Style="{StaticResource FolioBadge}" Background="{StaticResource RoleABackBrush}">
+                <TextBlock Text="A" Foreground="{StaticResource RoleAInkBrush}" FontWeight="SemiBold" />
+            </Border>
+            <ComboBox x:Name="PrimaryModelCombo" Grid.Column="1" Margin="0,0,12,0"
                       SelectionChanged="ModelPair_Changed"
                       ToolTip="Model slot that writes the summary." />
-            <TextBlock Grid.Column="2" Text="Fact-check:" VerticalAlignment="Center" />
-            <ComboBox x:Name="PartnerModelCombo" Grid.Column="3" Height="28"
+            <Border Grid.Column="2" Style="{StaticResource FolioBadge}" Background="{StaticResource RoleBBackBrush}">
+                <TextBlock Text="B" Foreground="{StaticResource RoleBInkBrush}" FontWeight="SemiBold" />
+            </Border>
+            <ComboBox x:Name="PartnerModelCombo" Grid.Column="3"
                       SelectionChanged="ModelPair_Changed"
                       ToolTip="Model slot that fact-checks the summary." />
         </Grid>
-
-        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
-            <Button x:Name="StartButton"
-                    Content="Summarize"
-                    Width="120" Height="30"
-                    Margin="0,0,8,0"
-                    IsDefault="True"
-                    Click="Start_Click" />
-            <Button x:Name="NotesButton"
-                    Content="Open as notes tab"
-                    Width="140" Height="30"
-                    Margin="0,0,8,0"
-                    IsEnabled="False"
-                    Click="Notes_Click" />
-            <Button x:Name="SaveLibraryButton"
-                    Content="Save to library…"
-                    Width="130" Height="30"
-                    Margin="0,0,8,0"
-                    IsEnabled="False"
-                    Click="SaveLibrary_Click" />
-            <Button x:Name="CloseButton"
-                    Content="Close"
-                    Width="90" Height="30"
-                    IsCancel="True"
-                    Click="Close_Click" />
-        </StackPanel>
-
-        <TextBlock x:Name="StatusText"
-                   DockPanel.Dock="Bottom"
-                   Foreground="#666"
-                   TextWrapping="Wrap"
-                   Margin="0,0,0,8"
-                   MinHeight="40" />
-
-        <Border BorderBrush="#DDD" BorderThickness="1" Background="#FAFAFA" Padding="10">
+        <DockPanel DockPanel.Dock="Bottom" Margin="16,8,16,12">
+            <ProgressBar x:Name="RoundProgress" DockPanel.Dock="Top" Height="4" IsIndeterminate="True" Visibility="Collapsed" Margin="0,0,0,8" />
+            <TextBlock x:Name="StatusText" DockPanel.Dock="Top" TextWrapping="Wrap" Style="{StaticResource FolioSecondaryText}" Margin="0,0,0,8" />
+            <WrapPanel HorizontalAlignment="Right">
+                <Button x:Name="StopButton" Content="Stop" Click="Stop_Click" Visibility="Collapsed" Margin="0,0,8,8" />
+                <Button x:Name="StartButton" Content="Summarize" Style="{StaticResource FolioPrimaryButton}" Click="Start_Click" IsDefault="True" Margin="0,0,8,8" />
+                <Button x:Name="SaveLibraryButton" Content="Save to library…" Click="SaveLibrary_Click" IsEnabled="False" Margin="0,0,8,8" />
+                <Button x:Name="NotesButton" Content="Open as notes tab" Click="Notes_Click" IsEnabled="False" Margin="0,0,0,8" />
+            </WrapPanel>
+        </DockPanel>
+        <Border Margin="16" Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="8" Padding="10">
             <ScrollViewer VerticalScrollBarVisibility="Auto">
                 <TextBox x:Name="PreviewBox"
                          IsReadOnly="True"

@@ -15,8 +15,10 @@
                         ToolTip="Open Discuss with the selected items. The model waits for Start." />
                 <Button x:Name="AddToSessionButton" Content="Add to session" Click="AddToSession_Click" Margin="0,0,8,8" />
                 <Button Content="Hide this one" x:Name="HideThisOneA" Click="HideThisOneA_Click" Margin="0,0,8,8"
+                        Visibility="Collapsed"
                         ToolTip="Hide the first item of a near-duplicate pair. The library item stays." />
                 <Button Content="Hide this one" x:Name="HideThisOneB" Click="HideThisOneB_Click" Margin="0,0,8,8"
+                        Visibility="Collapsed"
                         ToolTip="Hide the second item of a near-duplicate pair. The library item stays." />
                 <Button Content="Hide selected duplicate…" Click="Hide_Click" Margin="0,0,8,8" Visibility="Collapsed"
                         ToolTip="Hide one near-duplicate from memory. The library item stays." />

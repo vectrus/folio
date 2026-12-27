@@ -43,12 +43,18 @@ public class MemoryP6Tests
 
             WpfTestHost.RunSta(() =>
             {
-                var fromMain = new MemoryWindow((_, _) => { }, store);
+                var fromMain = new MemoryWindow((_, _) => { }, store)
+                {
+                    Width = 1280,
+                    Height = 800,
+                };
                 fromMain.Show();
                 WaitForMap(fromMain);
                 Assert.False(fromMain.AddToSessionVisibleForTests);
                 double coverage = fromMain.MapCoverageForTests();
-                Assert.True(coverage >= 0.40, $"Map should cover at least 40% with no selection. Coverage was {coverage:0.00}.");
+                Assert.True(
+                    coverage >= 0.40,
+                    $"Map should cover at least 40% with no selection. Coverage was {coverage:0.00}. {fromMain.MapCoverageDebugForTests()}");
                 fromMain.Close();
 
                 var fromResearch = new MemoryWindow((_, _) => { }, store, _ => { });

@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using Folio.App;
 
 namespace Folio.Tests.Ui;
 
@@ -29,6 +30,7 @@ internal static class WindowScreenshot
         window.Show();
         window.UpdateLayout();
         window.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.Loaded);
+        WaitForAsyncContent(window);
 
         FrameworkElement target = window;
         if (Math.Abs(scale - 1.0) > 0.01)
@@ -51,5 +53,61 @@ internal static class WindowScreenshot
 
         window.Close();
         return path;
+    }
+
+    private static void WaitForAsyncContent(Window window)
+    {
+        if (window is MemoryWindow memory)
+        {
+            PumpUntil(window, () => memory.NodeCountForTests > 0);
+            return;
+        }
+
+        if (window is MemoryAnalyzeWindow)
+        {
+            PumpUntil(window, () =>
+            {
+                var status = FindStatus(window);
+                return status is not null &&
+                       !string.IsNullOrWhiteSpace(status.Text) &&
+                       !status.Text.Contains("Reading memory", StringComparison.Ordinal);
+            });
+        }
+    }
+
+    private static void PumpUntil(Window window, Func<bool> ready)
+    {
+        var start = DateTime.UtcNow;
+        while (DateTime.UtcNow - start < TimeSpan.FromSeconds(8))
+        {
+            window.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.Background);
+            window.UpdateLayout();
+            if (ready())
+            {
+                return;
+            }
+
+            Thread.Sleep(40);
+        }
+    }
+
+    private static System.Windows.Controls.TextBlock? FindStatus(DependencyObject root)
+    {
+        if (root is System.Windows.Controls.TextBlock { Name: "StatusText" } named)
+        {
+            return named;
+        }
+
+        int count = System.Windows.Media.VisualTreeHelper.GetChildrenCount(root);
+        for (int i = 0; i < count; i++)
+        {
+            var found = FindStatus(System.Windows.Media.VisualTreeHelper.GetChild(root, i));
+            if (found is not null)
+            {
+                return found;
+            }
+        }
+
+        return null;
     }
 }

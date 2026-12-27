@@ -5,6 +5,7 @@ using System.Windows.Media;
 using Folio.App.Ai;
 using Folio.App.Library;
 using Folio.App.Search;
+using Folio.App.Theme;
 
 namespace Folio.App;
 
@@ -38,6 +39,8 @@ public partial class DiscussWindow : Window
         DiscussLibraryPin? libraryPin = null)
     {
         InitializeComponent();
+        FolioTheme.Apply(this);
+        ApplyAskLayout(Width);
         _uiReady = true;
         _getHostState = getHostState ?? throw new ArgumentNullException(nameof(getHostState));
         _openNotesTab = openNotesTab ?? throw new ArgumentNullException(nameof(openNotesTab));
@@ -744,16 +747,91 @@ public partial class DiscussWindow : Window
         }
     }
 
-    private void Close_Click(object sender, RoutedEventArgs e)
+    private void Close_Click(object sender, RoutedEventArgs e) => TryCloseWindow();
+
+    private void Stop_Click(object sender, RoutedEventArgs e)
     {
         if (_busy && _cts is not null)
         {
             _cts.Cancel();
-            StatusText.Text = "Cancelling…";
+            StatusText.Text = "Stopping… The window stays open.";
+        }
+    }
+
+    private void SetupToggle_Click(object sender, RoutedEventArgs e)
+    {
+        bool hide = SetupPanel.Visibility == Visibility.Visible;
+        SetupPanel.Visibility = hide ? Visibility.Collapsed : Visibility.Visible;
+        SetupColumn.Width = hide ? new GridLength(0) : new GridLength(288);
+    }
+
+    private void AskMenu_Click(object sender, RoutedEventArgs e)
+    {
+        if (AskMenuButton.ContextMenu is { } menu)
+        {
+            menu.PlacementTarget = AskMenuButton;
+            menu.IsOpen = true;
+        }
+    }
+
+    private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape)
+        {
+            e.Handled = true;
+            TryCloseWindow();
+        }
+    }
+
+    private void Window_Closing(object sender, System.ComponentModel.CancelEventArgs e)
+    {
+        if (_busy && !SessionRoundUi.ConfirmStopAndClose(this))
+        {
+            e.Cancel = true;
             return;
         }
 
+        if (_busy)
+        {
+            _cts?.Cancel();
+        }
+    }
+
+    private void TryCloseWindow()
+    {
+        if (_busy && !SessionRoundUi.ConfirmStopAndClose(this))
+        {
+            return;
+        }
+
+        if (_busy)
+        {
+            _cts?.Cancel();
+        }
+
         Close();
+    }
+
+    private void Window_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        ApplyAskLayout(e.NewSize.Width);
+        if (e.NewSize.Width < 900)
+        {
+            SetupPanel.Visibility = Visibility.Collapsed;
+            SetupColumn.Width = new GridLength(0);
+        }
+    }
+
+    private void ApplyAskLayout(double width)
+    {
+        bool compact = width < 1000;
+        AskAButton.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+        AskBButton.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+        AskBothButton.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+        AskMenuButton.Visibility = compact ? Visibility.Visible : Visibility.Collapsed;
+        var settings = AppSettings.Load();
+        AskCButton.Visibility = !compact && settings.ModelCEnabled ? Visibility.Visible : Visibility.Collapsed;
+        AskCMenuItem.Visibility = settings.ModelCEnabled ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void SetBusyUi(bool busy)
@@ -777,7 +855,9 @@ public partial class DiscussWindow : Window
         NotesButton.IsEnabled = !busy && _session is not null && _session.Turns.Count > 0;
         SaveLibraryButton.IsEnabled = !busy && _session is not null && _session.Turns.Count > 0;
         InsertButton.IsEnabled = !busy && !string.IsNullOrWhiteSpace(_lastAgentReply);
-        Cursor = busy ? Cursors.Wait : null;
+        StopButton.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
+        RoundProgress.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
+        Cursor = null;
     }
 
     private void SetAskEnabled(bool enabled)
