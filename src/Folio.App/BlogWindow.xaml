@@ -172,7 +172,7 @@
                             <StackPanel>
                                 <ComboBox x:Name="LanguageCombo" SelectionChanged="LanguageCombo_SelectionChanged" Margin="0,0,0,8" />
                                 <WrapPanel>
-                                    <Button Content="Style and voice…" Click="StyleAndVoice_Click" Margin="0,0,8,8"
+                                    <Button Content="Writing style…" Click="StyleAndVoice_Click" Margin="0,0,8,8"
                                             ToolTip="Edit and save your profile, and add your own texts as examples" />
                                     <Button Content="Reset voice" Click="ResetVoice_Click" Margin="0,0,0,8" />
                                 </WrapPanel>

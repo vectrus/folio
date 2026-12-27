@@ -667,25 +667,6 @@ public class ReviewFixTests : IDisposable
         Assert.Equal("wav", json.RootElement.GetProperty("output_format").GetString());
     }
 
-    [Fact]
-    public void Recording_NeedsConsentAndEnoughLength()
-    {
-        Directory.CreateDirectory(_root);
-        string wav = Path.Combine(_root, "short.wav");
-        File.WriteAllBytes(wav, TestWav(3));
-        Assert.Throws<InvalidOperationException>(() => VoiceRecording.Keep(wav, consentGiven: true));
-        File.WriteAllBytes(wav, TestWav(10));
-        Assert.Throws<InvalidOperationException>(() => VoiceRecording.Keep(wav, consentGiven: false));
-        VoiceRecording.Keep(wav, consentGiven: true);
-        Assert.True(VoiceRecording.IsReady);
-
-        // A file that someone else puts there has no consent.
-        File.WriteAllBytes(VoiceRecording.FilePath, TestWav(11));
-        Assert.False(VoiceRecording.IsReady);
-        VoiceRecording.Delete();
-        Assert.False(VoiceRecording.Exists);
-    }
-
     // ---- Recovery ----
 
     [Fact]

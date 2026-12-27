@@ -21,6 +21,24 @@ public static class WavFile
         return TimeSpan.FromSeconds(parts.Data.Length / (double)Math.Max(1, parts.BytesPerSecond));
     }
 
+    /// <summary>The samples of a 16-bit recording. With more channels, only the first one.</summary>
+    internal static (short[] Samples, int Rate) Samples(byte[] wav)
+    {
+        Parts parts = Read(wav);
+        if (parts.BitsPerSample != 16)
+        {
+            throw new InvalidDataException("Folio expects a 16-bit recording.");
+        }
+
+        var samples = new short[parts.Data.Length / parts.BlockAlign];
+        for (int i = 0; i < samples.Length; i++)
+        {
+            samples[i] = BitConverter.ToInt16(parts.Data, i * parts.BlockAlign);
+        }
+
+        return (samples, BitConverter.ToInt32(parts.Format, 4));
+    }
+
     /// <summary>
     /// Puts the pieces behind each other with a short silence between them. The file says in its own
     /// information block that the voice is made by AI.

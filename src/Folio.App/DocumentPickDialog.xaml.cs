@@ -187,7 +187,7 @@ public partial class DocumentPickDialog : Window
             var picked = new List<PickedDocument>();
             foreach (string path in dialog.FileNames)
             {
-                picked.Add(await ReadFileAsync(path));
+                picked.Add(await ReadFileAsync(this, path));
             }
 
             Picked = picked;
@@ -208,7 +208,7 @@ public partial class DocumentPickDialog : Window
         }
     }
 
-    private async Task<PickedDocument> ReadFileAsync(string path)
+    internal static async Task<PickedDocument> ReadFileAsync(Window owner, string path)
     {
         if (!DocumentIngestService.IsImportableExtension(path))
         {
@@ -217,7 +217,7 @@ public partial class DocumentPickDialog : Window
         }
 
         DocumentIngestResult result = await ImportProgressWindow.RunAsync(
-            this,
+            owner,
             $"Reading {Path.GetFileName(path)}",
             (progress, token) => DocumentIngestService.IngestAsync(path, progress, token));
         return result.Success && !string.IsNullOrWhiteSpace(result.Markdown)

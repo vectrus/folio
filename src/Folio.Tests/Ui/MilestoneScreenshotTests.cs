@@ -71,7 +71,7 @@ public class MilestoneScreenshotTests
                 });
                 Capture(shots, "dialog-save-with-library", () => new SaveWithLibraryDialog("notes.md", "# Notes"));
                 Capture(shots, "guidance", () => new GuidanceWindow());
-                foreach (string tab in new[] { "Connections", "Models", "Answers", "Limits", "Library and search" })
+                foreach (string tab in new[] { "Connections", "Models", "Answers", "Limits", "Library and search", "My voice" })
                 {
                     Capture(shots, "settings-" + tab.Split((char)32)[0].ToLowerInvariant(), () => new SettingsWindow(),
                         w => ((SettingsWindow)w).SelectTabForTests(tab));

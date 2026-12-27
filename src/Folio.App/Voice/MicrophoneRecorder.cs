@@ -4,11 +4,20 @@ using System.Text;
 
 namespace Folio.App.Voice;
 
+/// <summary>What the recording page needs. Tests put a pretend microphone in its place.</summary>
+public interface IVoiceRecorder : IDisposable
+{
+    bool IsRecording { get; }
+    void Start();
+    string Stop();
+    void Cancel();
+}
+
 /// <summary>
 /// Records from the default microphone with the multimedia commands that every Windows version has.
 /// All calls must come from one thread; the window uses its own.
 /// </summary>
-public sealed class MicrophoneRecorder : IDisposable
+public sealed class MicrophoneRecorder : IVoiceRecorder
 {
     private const string Alias = "folio_voice";
     private bool _open;

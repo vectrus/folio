@@ -62,7 +62,7 @@ public class WindowLoadCoverageTests
                 Close(new DocumentPickDialog("Choose", "Hint", several: true));
                 var articles = new ArticleStore(store);
                 Close(new PublishArticleDialog(articles, articles.SaveDraft("Canal", "# Canal\n\nText."), "Canal", "# Canal\n\nText."));
-                Close(new VoiceWindow("en", showVoice: true));
+                Close(new VoiceWindow("en"));
                 Close(new ReadAloudWindow("Invented notes", "# Notes\n\nA short invented text to read aloud."));
                 Close(new ConvertDialog("# Notes", "notes.md"));
                 Close(new ImportUrlDialog());

@@ -8,6 +8,7 @@ namespace Folio.App;
 
 public partial class SettingsWindow : Window
 {
+    private readonly MyVoicePanel _myVoice = new();
     private bool _syncingSections;
     private readonly AppSettings _settings;
     private bool _suppressEvents;
@@ -24,6 +25,8 @@ public partial class SettingsWindow : Window
     public SettingsWindow()
     {
         InitializeComponent();
+        MyVoiceHost.Content = _myVoice;
+        Closed += (_, _) => _myVoice.StopRecordingWithoutKeeping();
         if (Application.Current is not null)
         {
             FolioTheme.Apply(this);
@@ -64,6 +67,15 @@ public partial class SettingsWindow : Window
             }
         };
     }
+
+    /// <summary>Opens the page where the person records their voice.</summary>
+    public void ShowMyVoice(string language)
+    {
+        SectionList.SelectedIndex = SettingsTabs.Items.IndexOf(MyVoiceTab);
+        _myVoice.ShowLanguage(language);
+    }
+
+    internal MyVoicePanel MyVoiceForTests => _myVoice;
 
     internal void SelectTabForTests(string header)
     {
@@ -1030,6 +1042,7 @@ public partial class SettingsWindow : Window
     internal void PersistFromUi()
     {
         ApplyDraftToSettings();
+        _settings.SpeechServerUrl = _myVoice.ServerAddress;
         foreach (AiConnection connection in _settings.Connections)
         {
             if (!AppSettings.TryValidateConnectionAddress(connection.BaseAddress, out string error, out bool httpWarning))

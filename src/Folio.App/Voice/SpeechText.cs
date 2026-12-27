@@ -71,7 +71,7 @@ public static class SpeechText
         foreach (string paragraph in JoinShort(paragraphs))
         {
             var current = new StringBuilder();
-            foreach (string sentence in Sentence.Split(paragraph).SelectMany(SplitLong))
+            foreach (string sentence in Sentence.Split(paragraph).SelectMany(s => SplitLong(s)))
             {
                 if (current.Length > 0 && current.Length + sentence.Length + 1 > MaxChunk)
                 {
@@ -89,6 +89,35 @@ public static class SpeechText
         }
 
         return chunks;
+    }
+
+    /// <summary>
+    /// Pieces of a text to record one by one. Short sentences go together, because an example needs
+    /// 6 to 10 seconds; long ones are split, because one recording holds at most 20 seconds.
+    /// </summary>
+    public static IReadOnlyList<string> Passages(string markdown)
+    {
+        const int enough = 110;
+        const int most = 200;
+        var passages = new List<string>();
+        string current = string.Empty;
+        foreach (string sentence in Paragraphs(markdown).SelectMany(p => Sentence.Split(p)).SelectMany(s => SplitLong(s, most)))
+        {
+            if (current.Length > 0 && (current.Length >= enough || current.Length + sentence.Length + 1 > most))
+            {
+                passages.Add(current);
+                current = string.Empty;
+            }
+
+            current = current.Length > 0 ? current + " " + sentence : sentence;
+        }
+
+        if (current.Length > 0)
+        {
+            passages.Add(current);
+        }
+
+        return passages.Distinct().ToList();
     }
 
     /// <summary>Speech models stumble over a few loose words, so a heading is read with what follows it.</summary>
@@ -114,20 +143,20 @@ public static class SpeechText
         }
     }
 
-    private static IEnumerable<string> SplitLong(string sentence)
+    private static IEnumerable<string> SplitLong(string sentence, int most = MaxChunk)
     {
         string rest = sentence.Trim();
-        while (rest.Length > MaxChunk)
+        while (rest.Length > most)
         {
-            int cut = rest.LastIndexOfAny([',', ';', ':'], MaxChunk - 1) + 1;
-            if (cut < MaxChunk / 3)
+            int cut = rest.LastIndexOfAny([',', ';', ':'], most - 1) + 1;
+            if (cut < most / 3)
             {
-                cut = rest.LastIndexOf(' ', MaxChunk - 1);
+                cut = rest.LastIndexOf(' ', most - 1);
             }
 
             if (cut <= 0)
             {
-                cut = MaxChunk;
+                cut = most;
             }
 
             yield return rest[..cut].Trim();
