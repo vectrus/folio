@@ -1,5 +1,6 @@
 using System.Text;
 using Folio.App.Library;
+using Folio.App.Search;
 
 namespace Folio.App.Ai;
 
@@ -8,7 +9,7 @@ namespace Folio.App.Ai;
 /// the person edits, discusses, and starts checks. The service proposes changes and never applies them.
 /// A second model is optional. Nothing is published.
 /// </summary>
-public sealed class BlogPostService
+public sealed partial class BlogPostService
 {
     public delegate IAiClient AiClientFactory(AiProvider provider, string modelId);
 
@@ -284,57 +285,95 @@ public sealed class BlogPostService
     public bool IsLocalOnly => _localOnly;
 
     /// <summary>Short search terms for a remark. The remark itself is a poor search.</summary>
-    public async Task<IReadOnlyList<string>> SuggestQueriesAsync(BlogFinding finding, CancellationToken cancellationToken = default)
+    public async Task<(IReadOnlyList<string> Queries, IReadOnlyList<BookWish> Books)> SuggestQueriesAsync(
+        BlogFinding finding, CancellationToken cancellationToken = default)
     {
         var sb = new StringBuilder();
         sb.AppendLine("Give two or three short web searches that can find an original source for or against the claim below: a primary text, a");
         sb.AppendLine("reference work, a study, a publisher, or an official page. Use names and subject words, no sentences. Use the language in which");
-        sb.AppendLine("good sources are likely; one search may be in English. Return only the searches, each as <query>search words</query>.");
+        sb.AppendLine("good sources are likely; one search may be in English. The words go to search services: leave out names of private persons,");
+        sb.AppendLine("addresses, and everything about the author's own life.");
+        sb.AppendLine("When an older book may hold the original text, also name up to three books that are old enough to be free of copyright, for");
+        sb.AppendLine("Project Gutenberg: the author, the title of an edition or translation, and words that the passage in that book probably has, in the language of that book.");
+        sb.AppendLine("Return only the searches, each as <query>search words</query>, and the books, each as <book>author | title | words in the passage</book>.");
         sb.AppendLine();
         sb.AppendLine("## Claim");
-        sb.AppendLine(finding.Passage);
+        sb.AppendLine(finding.Passage.Length > 0 ? finding.Passage : "(not about one passage)");
         sb.AppendLine();
         sb.AppendLine("## Remark about it");
         sb.AppendLine(finding.Problem);
         string reply = await CompleteAsync(
             _pair.Primary, AiActivity.CheckAndCritique, BuildSystem("You help to find sources."), sb.ToString(), cancellationToken);
-        IReadOnlyList<string> queries = BlogReplyParser.Queries(reply);
-        return queries.Count > 0 ? queries : [OneLine(finding.Passage)];
+        List<string> queries = BlogReplyParser.Queries(reply).Select(WithoutPrivateDetails).Where(q => q.Length > 0).ToList();
+        string passage = WithoutPrivateDetails(finding.Passage);
+        if (queries.Count == 0 && passage.Length > 0)
+        {
+            queries.Add(passage.Length > 120 ? passage[..120] : passage);
+        }
+
+        return (queries, BlogReplyParser.Books(reply));
     }
 
     /// <summary>Works out ways to solve a remark with the material that Folio found. Nothing is applied.</summary>
     public async Task<BlogHelp> SolveAsync(
-        BlogFinding finding, BlogCheckKind kind, IReadOnlyList<BlogSupport> supports, CancellationToken cancellationToken = default)
+        BlogFinding finding,
+        BlogCheckKind kind,
+        IReadOnlyList<BlogSupport> supports,
+        CancellationToken cancellationToken = default,
+        OpenPoint? point = null,
+        string said = "")
     {
         string reply = await CompleteAsync(
             _pair.Primary,
             AiActivity.Write,
             BuildSystem("You help the author solve one remark about a blog draft. The author chooses."),
-            BuildSolveUserPrompt(finding, kind, supports),
+            BuildSolveUserPrompt(finding, kind, supports, point, said),
             cancellationToken);
         _foundUrls.UnionWith(supports.Select(s => s.Url).OfType<string>());
         var solutions = BlogReplyParser.Solutions(reply, supports)
-            .Where(s => s.New != finding.Passage)
+            .Select(s => finding.Passage.Length > 0 ? s with { Old = finding.Passage } : s)
+            .Where(s => s.New != s.Old && s.Old.Length > 0)
             .Take(3)
-            .Select(s => new BlogSolution(Propose(finding.Passage, s.New, s.Why, ModelALabel), s.Support, s.Quote, s.Warning))
+            .Select(s => new BlogSolution(Propose(s.Old, s.New, s.Why, ModelALabel), s.Support, s.Quote, s.Warning))
             .ToList();
+        point ??= PointOf(finding);
+        solutions.ForEach(s => s.Change.Point = point);
         string answer = BlogReplyParser.Answer(reply);
         return solutions.Count > 0 || answer.Length > 0
-            ? new BlogHelp(answer, solutions)
+            ? RememberHelp(point, new BlogHelp(answer, solutions))
             : throw new InvalidOperationException("The model gave no usable solution. Your text did not change. Try again, or use Discuss.");
     }
 
-    internal string BuildSolveUserPrompt(BlogFinding finding, BlogCheckKind kind, IReadOnlyList<BlogSupport> supports)
+    private static BlogHelp RememberHelp(OpenPoint? point, BlogHelp help)
     {
+        if (point is not null)
+        {
+            point.Help = help;
+        }
+
+        return help;
+    }
+
+    /// <param name="said">What the author answers or wants for this point.</param>
+    internal string BuildSolveUserPrompt(
+        BlogFinding finding, BlogCheckKind kind, IReadOnlyList<BlogSupport> supports, OpenPoint? point = null, string said = "")
+    {
+        bool research = kind == BlogCheckKind.Facts || supports.Count > 0 || point is { Kind: not OpenPointKind.Remark };
+        bool noPassage = finding.Passage.Length == 0;
         var sb = new StringBuilder();
-        sb.AppendLine("A check made a remark about one passage of the draft. Help the author solve it. Give one to three solutions that really differ,");
-        sb.AppendLine("the best one first. Replace only that passage. Follow the voice profile and MORAL.md, and write in the language of the passage.");
-        if (kind == BlogCheckKind.Facts)
+        sb.AppendLine("There is one open point about the draft. Help the author solve it. Give one to three solutions that really differ,");
+        sb.AppendLine($"the best one first. {(noPassage ? "Change only what this point needs." : "Replace only that passage.")} Follow the voice profile and MORAL.md, and write in the language of the draft.");
+        if (research)
         {
             sb.AppendLine("When a text below truly supports the claim, or a corrected claim, use it: say no more than that text says, and link its URL in");
             sb.AppendLine("Markdown when it has one. Prefer an original source or a reference work over a blog, and a page that was read over a search result.");
             sb.AppendLine("Also give a solution without a source, such as a more careful claim. When no text supports the claim, say so. Never use your own");
             sb.AppendLine("knowledge as a source, and do not invent a URL or a quote.");
+        }
+
+        if (said.Length > 0)
+        {
+            sb.AppendLine("The author said something about this point, see below. Use it, and add nothing to it that the author did not say.");
         }
 
         sb.AppendLine("Do not invent experiences or views of the author. When only the author can solve it, ask for exactly what is needed in the answer.");
@@ -344,19 +383,35 @@ public sealed class BlogPostService
         sb.AppendLine("<why>what this solves, in a few words</why>");
         sb.AppendLine($"<source>the id of the text that supports it{(supports.Count > 0 ? ", such as " + supports[0].Id : string.Empty)}, or none</source>");
         sb.AppendLine("<source_quote>the exact words in that text</source_quote>");
-        sb.AppendLine("<new>the text that replaces the passage; empty to remove it</new>");
+        if (noPassage)
+        {
+            sb.AppendLine("<old>the exact text of the draft that changes, long enough to occur only once; to add text, repeat the sentence next to it here and in new</old>");
+        }
+
+        sb.AppendLine($"<new>the text that replaces {(noPassage ? "old" : "the passage")}; empty to remove it</new>");
         sb.AppendLine("</solution>");
         sb.AppendLine();
         AppendCoreSections(sb, includeDocument: false);
         AppendDraft(sb);
-        sb.AppendLine("## The passage");
-        sb.AppendLine(finding.Passage);
-        sb.AppendLine();
-        sb.AppendLine($"## The remark ({CheckName(kind)})");
+        if (!noPassage)
+        {
+            sb.AppendLine("## The passage");
+            sb.AppendLine(finding.Passage);
+            sb.AppendLine();
+        }
+
+        sb.AppendLine($"## The open point ({point?.Label ?? CheckName(kind)})");
         sb.AppendLine(finding.Problem);
         sb.AppendLine("Based on: " + finding.BasisTitle + (finding.BasisQuote.Length > 0 ? $": \"{OneLine(finding.BasisQuote)}\"" : string.Empty));
         sb.AppendLine();
-        if (kind == BlogCheckKind.Facts)
+        if (said.Length > 0)
+        {
+            sb.AppendLine("## What the author says about it");
+            sb.AppendLine(said);
+            sb.AppendLine();
+        }
+
+        if (research)
         {
             sb.AppendLine("## Texts that Folio found");
             sb.AppendLine(PromptContextPacker.SourceNotice);
@@ -446,7 +501,7 @@ public sealed class BlogPostService
                 findings is null ? BlogCheckStatus.Unreadable : findings.Count == 0 ? BlogCheckStatus.NoFindings : BlogCheckStatus.Findings,
                 findings ?? [],
                 findings is null
-                    ? "The answer was not in the agreed form, so this check has no result. This is what the model said:\n\n" + reply.Trim()
+                    ? "The answer was not in the agreed form, so this check has no result. Press Check to try again, or choose another model under Models. This is what the model said:\n\n" + reply.Trim()
                     : findings.Count == 0
                         ? "The model found nothing to report. It can miss things." + partly
                         : partly.Trim(),
@@ -457,6 +512,7 @@ public sealed class BlogPostService
         }
 
         _reports[kind] = report;
+        TakeOver(report);
         return report;
     }
 
@@ -698,6 +754,7 @@ public sealed class BlogPostService
             _furtherReadingContext,
             string.Join("\n", _turns.Where(t => t.Speaker == RedTeamSpeaker.User).Select(t => t.Text)));
         allowed.UnionWith(_foundUrls);
+        allowed.UnionWith(_points.Select(p => p.SourceUrl).OfType<string>());
         if (includeDraft)
         {
             // An address that the person typed is theirs to use.
@@ -771,6 +828,8 @@ public sealed class BlogPostService
             sb.AppendLine();
         }
 
+        AppendUnusedVersion(sb);
+        AppendPointNotes(sb);
         foreach (BlogCheckReport report in _reports.Values.OrderBy(r => r.Kind))
         {
             AppendReport(sb, report);

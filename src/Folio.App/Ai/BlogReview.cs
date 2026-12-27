@@ -2,6 +2,7 @@ using System.Net;
 using System.Text;
 using System.Text.RegularExpressions;
 using Folio.App.Library;
+using Folio.App.Search;
 
 namespace Folio.App.Ai;
 
@@ -73,8 +74,14 @@ public sealed class BlogChange(string old, string @new, string why, string from)
     public string From { get; } = from;
     public BlogChangeState State { get; set; }
 
-    /// <summary>Where the person selected the passage. Null for a passage that a model quoted.</summary>
-    public int? Near { get; init; }
+    /// <summary>The open point that this change solves.</summary>
+    public OpenPoint? Point { get; set; }
+
+    /// <summary>
+    /// The place in the article when it is known: the person selected the passage there, or put a version
+    /// there. Null for a passage that a model quoted and that is not in the article yet.
+    /// </summary>
+    public int? Near { get; set; }
 }
 
 public sealed record BlogReply(RedTeamTurn Turn, IReadOnlyList<BlogChange> Changes);
@@ -91,25 +98,111 @@ public static class PassageFinder
 {
     public static PassageMatch Find(string text, string? passage, out int start, out int length)
     {
-        start = 0;
-        length = 0;
+        IReadOnlyList<(int Start, int Length)> all = All(text, passage);
+        (start, length) = all.Count > 0 ? all[0] : (0, 0);
+        return all.Count switch { 0 => PassageMatch.Missing, 1 => PassageMatch.Once, _ => PassageMatch.Several };
+    }
+
+    /// <summary>Every place where the passage stands. A piece of a longer word counts only when there is nothing else.</summary>
+    public static IReadOnlyList<(int Start, int Length)> All(string text, string? passage)
+    {
         if (string.IsNullOrWhiteSpace(passage))
         {
-            return PassageMatch.Missing;
+            return [];
         }
 
         string[] words = Plain(passage).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
         var pattern = new Regex(string.Join(@"\s+", words.Select(Regex.Escape)), RegexOptions.CultureInvariant);
-        Match first = pattern.Match(Plain(text));
-        if (!first.Success)
+        List<(int Start, int Length)> all = pattern.Matches(Plain(text)).Select(m => (m.Index, m.Length)).ToList();
+        bool Inside(int place) =>
+            place > 0 && place < text.Length && char.IsLetterOrDigit(text[place - 1]) && char.IsLetterOrDigit(text[place]);
+        List<(int Start, int Length)> whole = all.Where(p => !Inside(p.Start) && !Inside(p.Start + p.Length)).ToList();
+        return whole.Count > 0 ? whole : all;
+    }
+
+    /// <summary>
+    /// The piece of the text that has the most words in common with a passage that is no longer there, such as
+    /// the same sentence after an edit. False when nothing has at least half of the words.
+    /// </summary>
+    public static bool Closest(string text, string? passage, out int start, out int length)
+    {
+        start = length = 0;
+        List<Match> words = Word.Matches(text).ToList();
+        List<string> wanted = Word.Matches(passage ?? string.Empty).Select(m => m.Value.ToLowerInvariant()).ToList();
+        Dictionary<string, int> counts = wanted.GroupBy(w => w).ToDictionary(g => g.Key, g => g.Count());
+        double best = 0.5;
+        int first = -1;
+        int last = -1;
+        for (int i = 0; i < words.Count; i++)
         {
-            return PassageMatch.Missing;
+            if (!counts.ContainsKey(words[i].Value.ToLowerInvariant()))
+            {
+                continue;
+            }
+
+            var left = new Dictionary<string, int>(counts);
+            int common = 0;
+            for (int j = i; j < words.Count && j <= i + wanted.Count * 3 / 2; j++)
+            {
+                string word = words[j].Value.ToLowerInvariant();
+                if (left.GetValueOrDefault(word) == 0)
+                {
+                    continue;
+                }
+
+                left[word]--;
+                common++;
+                double score = 2.0 * common / (wanted.Count + j - i + 1);
+                if (score > best)
+                {
+                    (best, first, last) = (score, i, j);
+                }
+            }
         }
 
-        start = first.Index;
-        length = first.Length;
-        return pattern.Match(Plain(text), first.Index + 1).Success ? PassageMatch.Several : PassageMatch.Once;
+        if (first < 0)
+        {
+            return false;
+        }
+
+        start = words[first].Index;
+        int end = words[last].Index + words[last].Length;
+        string quoted = passage!.Trim();
+        if (WholeSentence.IsMatch(quoted))
+        {
+            // An edited first or last word has nothing in common, but it belongs to the sentence.
+            const int reach = 4;
+            Match before = SentenceStart.Matches(text[..start]).LastOrDefault() ?? Match.Empty;
+            int begin = before.Index + before.Length;
+            if (!Marker.IsMatch(quoted))
+            {
+                begin += Marker.Match(text[begin..]).Length;
+            }
+
+            if (begin <= start && WordsIn(text[begin..start]) <= reach)
+            {
+                start = begin;
+            }
+
+            Match after = SentenceEnd.Match(text, end);
+            if (after.Success && WordsIn(text[end..after.Index]) <= reach)
+            {
+                end = after.Index + after.Length;
+            }
+        }
+
+        length = end - start;
+        return true;
     }
+
+    /// <summary>Without addresses: they look like many words.</summary>
+    private static int WordsIn(string text) => Word.Count(Regex.Replace(text, @"https?://[^\s)]*", string.Empty));
+
+    private static readonly Regex Word = new(@"[\p{L}\p{N}]+", RegexOptions.CultureInvariant);
+    private static readonly Regex WholeSentence = new(@"\A[^\p{Ll}].*[.!?\u2026][""'\u2019\u201D)*_]*\z", RegexOptions.Singleline);
+    private static readonly Regex SentenceStart = new(@"\n\s*|[.!?\u2026][""'\u2019\u201D)*_]*\s+");
+    private static readonly Regex SentenceEnd = new(@"[.!?\u2026][""'\u2019\u201D)*_]*(?=\s|\z)|(?=\r?\n)|\z");
+    private static readonly Regex Marker = new(@"\A(?:[#>*+-]+[ \t]+|\d+[.)][ \t]+)");
 
     public static bool Contains(string text, string? passage) =>
         Find(text, passage, out _, out _) != PassageMatch.Missing;
@@ -258,10 +351,10 @@ public static class BlogReplyParser
     }
 
     /// <summary>The solutions in an answer. Folio looks each quote up in the text that the model names.</summary>
-    public static IReadOnlyList<(string New, string Why, BlogSupport? Support, string Quote, string Warning)> Solutions(
+    public static IReadOnlyList<(string New, string Why, BlogSupport? Support, string Quote, string Warning, string Old)> Solutions(
         string reply, IReadOnlyList<BlogSupport> supports)
     {
-        var solutions = new List<(string, string, BlogSupport?, string, string)>();
+        var solutions = new List<(string, string, BlogSupport?, string, string, string)>();
         foreach (Match match in SolutionBlock.Matches(reply))
         {
             string block = match.Groups[1].Value;
@@ -279,7 +372,7 @@ public static class BlogReplyParser
                 : quote.Length == 0 ? "The model gave no quote from this source. Read it before you rely on it."
                 : !PassageFinder.Contains(support.Text, InText(support.Text, quote)) ? "Folio cannot find this quote in the source. Do not rely on it."
                 : string.Empty;
-            solutions.Add((text, Field(block, "why") ?? string.Empty, support, quote, warning));
+            solutions.Add((text, Field(block, "why") ?? string.Empty, support, quote, warning, Field(block, "old") ?? string.Empty));
         }
 
         return solutions;
@@ -287,6 +380,19 @@ public static class BlogReplyParser
 
     public static IReadOnlyList<string> Queries(string reply) =>
         QueryBlock.Matches(reply).Select(m => m.Groups[1].Value.Trim()).Where(q => q.Length > 0).Take(3).ToList();
+
+    /// <summary>Books that the model thinks of: author, title, and words that the passage may have.</summary>
+    public static IReadOnlyList<BookWish> Books(string reply) =>
+        Regex.Matches(reply, "<book>(.*?)</book>", Options)
+            .Select(m => m.Groups[1].Value.Split('|', StringSplitOptions.TrimEntries))
+            .Where(p => p.Length >= 2 && p[1].Length > 0)
+            .Select(p => new BookWish(p[0], p[1], p.Length > 2 ? p[2] : string.Empty))
+            .Take(3).ToList();
+
+    /// <summary>The numbers of the points that a new version solves.</summary>
+    public static IReadOnlyList<int> SolvedPoints(string reply) =>
+        Regex.Matches(Field(reply, "solved") ?? string.Empty, @"\bP(\d{1,4})\b", RegexOptions.IgnoreCase)
+            .Select(m => int.Parse(m.Groups[1].Value)).ToList();
 
     public static string Answer(string reply) => Field(reply, "answer") ?? string.Empty;
 
@@ -341,6 +447,67 @@ public static class BlogReplyParser
         return decoded != passage && !PassageFinder.Contains(text, passage) && PassageFinder.Contains(text, decoded)
             ? decoded
             : passage;
+    }
+
+    /// <summary>
+    /// A complete article and what the writer says about it. The article is null when its end is missing: half
+    /// an article must not look like a whole one.
+    /// </summary>
+    public static (string? Article, string Report) NewVersion(string reply)
+    {
+        string report = Field(reply, "report") ?? string.Empty;
+        if (Field(reply, "article") is { } article)
+        {
+            return (WithoutFence(article), report);
+        }
+
+        return reply.Contains("<article>", StringComparison.OrdinalIgnoreCase)
+            ? (null, report)
+            : (WithoutFence(Regex.Replace(reply, "<report>.*?(</report>|\\z)|<solved>.*?(</solved>|\\z)", string.Empty, Options)), report);
+    }
+
+    private static readonly Regex QuestionsHeading = new(
+        @"^[ \t]*(?:#{1,6}[ \t]+|\*\*)?(?:(?:open )?vragen (?:aan|voor)|questions for)\b[^\n]*$",
+        RegexOptions.IgnoreCase | RegexOptions.Multiline | RegexOptions.CultureInvariant);
+
+    /// <summary>The questions in the section that a draft keeps for its author.</summary>
+    public static IReadOnlyList<string> Questions(string article)
+    {
+        string text = article.Replace("\r\n", "\n");
+        Match heading = QuestionsHeading.Match(text);
+        if (!heading.Success)
+        {
+            return [];
+        }
+
+        return text[(heading.Index + heading.Length)..]
+            .Split('\n')
+            .TakeWhile(line => !Regex.IsMatch(line, @"^\s*#{1,6}\s"))
+            .Select(line => Regex.Replace(line.Trim(), @"\A(?:[-*+]|\d+[.)])\s+", string.Empty))
+            .Where(line => line.Contains('?'))
+            .ToList();
+    }
+
+    /// <summary>
+    /// What to take out of the article for a question that is answered: its line, or the whole section when it
+    /// is the last thing in there.
+    /// </summary>
+    public static (int Start, int Length)? QuestionPlace(string article, string question)
+    {
+        Match heading = QuestionsHeading.Match(article);
+        if (!heading.Success)
+        {
+            return null;
+        }
+
+        int begin = heading.Index + heading.Length;
+        Match next = new Regex(@"^[ \t]*#{1,6}[ \t]", RegexOptions.Multiline).Match(article, begin);
+        int end = next.Success ? next.Index : article.Length;
+        List<Match> lines = Regex.Matches(article[begin..end], @"[^\r\n]+(?:\r?\n)?").Where(m => !string.IsNullOrWhiteSpace(m.Value)).ToList();
+        Match? line = lines.FirstOrDefault(m => m.Value.Contains(question, StringComparison.Ordinal));
+        return line is null ? null
+            : lines.Count == 1 ? (heading.Index, end - heading.Index)
+            : (begin + line.Index, line.Length);
     }
 
     /// <summary>An article without the code fence that some models put around it.</summary>

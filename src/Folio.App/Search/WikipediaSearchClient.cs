@@ -55,7 +55,7 @@ public sealed class WikipediaSearchClient : IWebSearchProvider, IDisposable
             () =>
             {
                 var request = new HttpRequestMessage(HttpMethod.Get, url);
-                request.Headers.TryAddWithoutValidation("User-Agent", "Folio/1.0 (local research tool)");
+                request.Headers.TryAddWithoutValidation("User-Agent", ScholarlySearch.UserAgent);
                 return request;
             },
             cancellationToken);

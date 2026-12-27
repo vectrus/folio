@@ -217,7 +217,7 @@ Click a line with a ▸ to open it.
 | Feature | What it does |
 |---|---|
 | **Quick note** | Jot a short thought without opening a document. Folio stores it in the **Article ideas** library project. Later, **Use as article idea** or **Blog post → Saved note…** fills the unpublished blog brief. Saving a note starts no model |
-| **Blog post** | Human-started unpublished draft in the author's voice: readable for a philosopher, a physicist, and a reader with no prior knowledge. Named people are introduced. Sources stay linked. Opened on research notes, it already has the document, sources, and links that the research used; you can remove them or add more. If a personal example is missing, the draft asks the author. One model is enough; a second one is optional. You then edit the article, discuss it, and accept or reject each proposed change. Four separate checks run as often as you want: facts, style, `MORAL.md`, and how you think. Nothing is published |
+| **Blog post** | Human-started unpublished draft in the author's voice: readable for a philosopher, a physicist, and a reader with no prior knowledge. Named people are introduced. Sources stay linked. Opened on research notes, it already has the document, sources, and links that the research used; you can remove them or add more. If a personal example is missing, the draft asks the author. One model is enough; a second one is optional. You then edit the article, discuss it, and accept or reject each proposed change, or let the writer make a complete new version that you compare first. Four separate checks run as often as you want: facts, style, `MORAL.md`, and how you think. Nothing is published |
 | **Articles** | Research, a discussion, or any other document can be the input for an article: **Write article…** in Research, Discuss, and the Library, or **Choose documents…** in Blog post. Drafts live in **Article drafts**. **Mark as published** records where and when, and moves the article to **Published articles**. Folio does not post it |
 | **Style and voice** | Edit and save a voice profile per language, add your own texts as examples, and let a model suggest a profile from them. Record your own blogs passage by passage under **Settings → My voice**, with a check on the sound, and choose the best recording per language. Choose the microphone there, see the live level, adjust it, and make a test recording that is not kept. **Read aloud** speaks a text or selection in that voice through a [Chatterbox TTS Server](https://github.com/devnen/Chatterbox-TTS-Server) on the same computer, or with a Windows voice without one. Recordings are never sent to another computer, and the audio is marked as AI-made |
 
@@ -304,6 +304,7 @@ Each skill is Markdown with **When to use**, **Evidence standard**, **Method**, 
 **After the draft** the article is on the left and yours to edit. On the right:
 
 - **Discuss**: ask about the article or a selected passage. A model can propose changes. Each one shows the old and the new text, and your article changes only when you press **Accept**. Not quite right? **5 other versions** rewrites only that change, and **Use this** puts the version you choose in the article. Ctrl+Z undoes it.
+- **A passage that occurs more than once**: Folio says how many times and asks above the article. **Change all** changes every one, and one Ctrl+Z undoes that. **One by one** selects each place and asks yes or no. If a passage has changed since the proposal, Folio selects the closest one; use it, select another piece, or ask for a new proposal.
 - **Right-click a selected passage** in the article to discuss only that part, or to get five versions of it to choose from.
 - **Checks**: each check reads the article as it is now, and you can run it again after every edit.
 
@@ -316,7 +317,13 @@ Each skill is Markdown with **When to use**, **Evidence standard**, **Method**, 
 
 Each remark names the passage in your article and quotes the text it rests on. Folio looks both quotes up and says so when one does not exist. A check that has nothing to compare with says that, and asks no model. The writer does the checks, or the second model if you chose one.
 
-**A remark comes with help.** **Find a source or solution** under a remark about facts looks in your library, and on the web when Web search is on. The search words go to the search services. The writer then proposes up to three solutions, with the source and the quote it rests on, and Folio checks that the quote is really there. A solution that you accept also adds its source to **Sources**. Other remarks have **Help me solve this**.
+**A remark comes with help.** **Find a source or solution** under a remark about facts looks in your library and, when Web search is on, on the web and in older books from Project Gutenberg. The search words go to the web search services, without e-mail addresses and phone numbers. For books, Folio downloads the catalogue (6 MB, renewed after a month), searches it on this computer, and downloads the books that fit from a mirror. The writer then proposes up to three solutions, with the source and the quote it rests on, and Folio checks that the quote is really there. A solution that you accept also adds its source to **Sources**. Other remarks have **Help me solve this**.
+
+**Open points** brings together what the article still needs: remarks from the checks, questions that the draft asks you, and points that you add, also about a selected passage. You handle them one at a time, with the passage selected in the article, and see how many are left. Solve a point with a source, work your own answer into the text, save the answer for the next version, remove the passage, or set the point aside. If a search finds nothing, try other words. You can open every point again, and a point opens by itself when you undo its change. The points are saved with the article in your library, except when it uses material for models on this computer only.
+
+**Rewrite the article…** makes a complete new version of the text as it is now, with your own edits in it. The writer also gets the open points, your answers and solutions with their sources, what you set aside, the changes you accepted and rejected, the discussion, your sources, library, and memory, your voice profile, and `MORAL.md`. The **New version** tab first shows what goes along, and offers to run checks that are missing or out of date; you can also go on without them. Type your answers to the questions that the draft asks: they go into the text, and the question disappears. What only you can answer stays a question.
+
+The new version stands beside your text with the changes marked. Folio names the points that are still open, quotes and numbers that it cannot find in your material, and links that disappeared. Your text changes only when you press **Use this version**, and Ctrl+Z brings it back. **Keep my text** changes nothing.
 
 </details>
 
@@ -522,7 +529,7 @@ Do **not** dump every Markdown file into an agent prompt. Prefer `agent.json`, t
 
 The library root also keeps a common memory and a shared compass:
 
-- `research-origins/` — which sources each research session used, so Blog post can attach them
+- `research-origins/` — which sources each research session used, so Blog post can attach them. An article also keeps its open points here
 - `memory/memory.json` and `memory/brief.md` — geometric memory across projects, including passage ranges used for retrieval
 - `memory/dream.json` — suggestions you never want to see again, as ids only. It exists once you use that button
 - `guidance/FOLIO.md` — global instruction

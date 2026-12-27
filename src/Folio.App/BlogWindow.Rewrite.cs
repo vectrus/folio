@@ -46,16 +46,17 @@ public partial class BlogWindow
         }
 
         int start = DraftBox.SelectionStart + selection.IndexOf(passage, StringComparison.Ordinal);
-        var change = new BlogChange(passage, passage, "You asked for other versions", _session.ModelALabel) { Near = start };
+        var change = new BlogChange(passage, passage, "You asked for other versions", _session.ModelALabel);
+        RememberPlace(change, start);
         WorkTabs.SelectedIndex = 0;
         var stack = new StackPanel();
         stack.Children.Add(Line("Other versions of this passage", bold: true));
         stack.Children.Add(Quote(passage));
         TextBlock result = Line(string.Empty);
         result.Visibility = Visibility.Collapsed;
-        var versions = new VersionList(this, change, problem => Show(result, problem ?? UsedText));
+        var versions = new VersionList(this, change, question => Show(result, question ?? UsedText));
         Button show = SmallButton("Show in text");
-        show.Click += (_, _) => ShowInArticle(change.State == BlogChangeState.Accepted ? change.New : change.Old);
+        show.Click += (_, _) => ShowInArticle(change);
         var buttons = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
         buttons.Children.Add(versions.Button);
         buttons.Children.Add(show);
@@ -94,27 +95,22 @@ public partial class BlogWindow
 
     /// <summary>
     /// Puts one version in the place of the passage, or of the version that stands there now. Null when done,
-    /// otherwise the reason why not.
+    /// otherwise what Folio asks above the article.
     /// </summary>
-    internal string? UseVersion(BlogChange change, string text)
-    {
-        // After an undo the first passage is back, so look for that one as well.
-        string? problem = change.State == BlogChangeState.Accepted ? Replace(change.New, text, change.Near) : null;
-        if (change.State != BlogChangeState.Accepted || problem is not null)
+    internal string? UseVersion(BlogChange change, string text, Action<int>? done = null) =>
+        Place(change, InPlaceNow(change), text, places =>
         {
-            problem = Replace(change.Old, text, change.Near);
-        }
+            if (places > 0)
+            {
+                change.New = text;
+                change.State = BlogChangeState.Accepted;
+                _session?.Keep(change);
+                SettlePoint(change);
+                KeepForRecovery();
+            }
 
-        if (problem is null)
-        {
-            change.New = text;
-            change.State = BlogChangeState.Accepted;
-            _session?.Keep(change);
-            KeepForRecovery();
-        }
-
-        return problem;
-    }
+            done?.Invoke(places);
+        });
 
     /// <summary>The button and the list of versions on a card.</summary>
     private sealed class VersionList
@@ -185,7 +181,13 @@ public partial class BlogWindow
             use.HorizontalAlignment = HorizontalAlignment.Left;
             use.Margin = new Thickness(0, 4, 0, 0);
             System.Windows.Automation.AutomationProperties.SetName(use, $"Use version {number}");
-            use.Click += (_, _) => _used(_window.UseVersion(_change, version));
+            use.Click += (_, _) =>
+            {
+                if (_window.UseVersion(_change, version, places => _used(places > 0 ? null : NothingChanged)) is { } question)
+                {
+                    _used(question);
+                }
+            };
             stack.Children.Add(use);
             return stack;
         }

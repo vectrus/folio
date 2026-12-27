@@ -289,6 +289,8 @@ public partial class BlogWindow : Window
                 _editsDocument ? _documentFile : null);
             _savedArticle = article;
             KeepArticleSources(articles.Library, _article);
+            _pointsItemId = _article.ItemId;
+            KeepPoints();
             RecoveryStore.Forget(_articleRecoveryId);
             OpenLibraryItem?.Invoke(article, title, _article);
             StatusText.Text = articles.Library.GetProject(_article.ProjectId)?.Role == ArticleStore.PublishedRole
@@ -1112,11 +1114,10 @@ public partial class BlogWindow : Window
         _editsDocument = editsDocument;
         TranscriptPanel.Children.Clear();
         BuildCheckCards();
-        // Through the selection, so Ctrl+Z also undoes a replaced article.
-        DraftBox.SelectAll();
-        DraftBox.SelectedText = text;
-        DraftBox.Select(0, 0);
-        DraftBox.ScrollToHome();
+        ResetPoints(editsDocument);
+        ResetNewVersion();
+        ReplaceArticle(text);
+        RefreshPoints();
         if (SetupPanel.Visibility == Visibility.Visible)
         {
             // The article and the discussion need the room. The button at the top left shows the panel again.
@@ -1176,14 +1177,15 @@ public partial class BlogWindow : Window
         }
     }
 
-    internal async Task AskAsync(bool askA, bool askB)
+    /// <param name="question">A question from a button. The text that the person is typing then stays where it is.</param>
+    internal async Task AskAsync(bool askA, bool askB, string? question = null)
     {
         if (_busy || _session is null)
         {
             return;
         }
 
-        string message = (UserInput.Text ?? string.Empty).Trim();
+        string message = (question ?? UserInput.Text ?? string.Empty).Trim();
         if (ResearchModeInfo.IsFollowUpEmpty(message))
         {
             StatusText.Text = ResearchModeInfo.EmptyFollowUpRefusal;
@@ -1191,6 +1193,7 @@ public partial class BlogWindow : Window
         }
 
         string selection = DraftBox.SelectedText;
+        int selectionStart = DraftBox.SelectionStart;
         BlogPostService session = _session;
         await RunBusyAsync(async cancellation =>
         {
@@ -1219,19 +1222,22 @@ public partial class BlogWindow : Window
                 ? message
                 : $"{message}\n\n(About: \"{Shorten(selection, 200)}\")");
             AppendTurn(session.Turns[^1]);
-            UserInput.Clear();
+            if (question is null)
+            {
+                UserInput.Clear();
+            }
 
             int changes = 0;
             if (askA)
             {
                 StatusText.Text = $"{session.ModelALabel} is answering…";
-                changes += ShowReply(await session.DiscussAsync(RedTeamSpeaker.ModelA, message, selection, cancellation));
+                changes += ShowReply(await session.DiscussAsync(RedTeamSpeaker.ModelA, message, selection, cancellation), selection, selectionStart);
             }
 
             if (askB && session.HasSecondModel)
             {
                 StatusText.Text = $"{session.ModelBLabel} is answering…";
-                changes += ShowReply(await session.DiscussAsync(RedTeamSpeaker.ModelB, message, selection, cancellation));
+                changes += ShowReply(await session.DiscussAsync(RedTeamSpeaker.ModelB, message, selection, cancellation), selection, selectionStart);
             }
 
             StatusText.Text = changes == 0
@@ -1330,6 +1336,12 @@ public partial class BlogWindow : Window
         if (e.Key == System.Windows.Input.Key.Escape)
         {
             e.Handled = true;
+            if (PassageBar.Visibility == Visibility.Visible)
+            {
+                CloseQuestion();
+                return;
+            }
+
             TryCloseWindow();
         }
     }
@@ -1421,6 +1433,9 @@ public partial class BlogWindow : Window
         UserInput.IsEnabled = !busy && _session is not null;
         CheckAllButton.IsEnabled = !busy && working && modelsReady;
         RefreshCheckCards();
+        NewVersionButton.IsEnabled = !busy && working;
+        RefreshVersionPlan();
+        RefreshPoints();
         StopButton.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
         RoundProgress.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
         RefreshPasteUi();

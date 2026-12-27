@@ -45,17 +45,28 @@ Sources from a private library project stay there. The research remembers which 
    Library documents that your text or a question names appear under **Sources** by themselves, also from another project. Remove what you do not want to use. **Use my library and memory** switches this off for new documents.
 3. Edit the article on the left. Under **Discuss** you ask about the article or a selected passage. A proposed change enters your text only when you press **Accept**. **5 other versions** gives other wordings of that one change; **Use this** puts one in the article.
    Select a passage and right-click it to discuss only that part, or to have it rewritten in five versions. Ctrl+Z undoes a change.
+   If a passage occurs more than once, Folio asks above the article: **Change all**, or **One by one** with yes or no for each place. If the passage has changed since, Folio selects the closest one. Use that place, select another piece, or ask for a new proposal.
 4. Under **Checks**, run the checks you want, and run them again after editing:
    - **Facts**: against the attached sources.
    - **Style**: against your voice profile and your own texts.
    - **Moral**: against MORAL.md.
    - **How I think**: against your own notes, articles, and discussions. Private projects are left out.
 
-   Under a remark, **Find a source or solution** looks in your library, and on the web when Web search is on, and proposes ways to solve it. Folio checks that the quoted words are really in the source. Accept a solution, and its source goes to **Sources** too. Other remarks have **Help me solve this**.
+   Under a remark, **Find a source or solution** looks in your library and, when Web search is on, on the web and in older books from Project Gutenberg, and proposes ways to solve it. Folio checks that the quoted words are really in the source. Accept a solution, and its source goes to **Sources** too. Other remarks have **Help me solve this**.
 
    Each remark shows the passage and the text it rests on. If there is nothing to compare with, the check says so. "No remarks" is not proof: a model can miss things.
-5. **Save article draft** puts only the article in the library project **Article drafts** and opens it as a tab. Save in that tab writes to the same article.
-6. When it is out, choose **Library → Mark current article as published…**. Fill in where, the web address, and the date. The article moves to **Published articles**.
+5. **Open points** holds everything that the article still needs: remarks from the checks, questions that the draft asks you, and your own points. Choose **Add a point**, or right-click a selected passage and choose **Add an open point…**.
+   You handle them one at a time; the tab shows how many are left, and the article shows the passage.
+   - **Find a source or solution** searches as under Checks. If nothing fits, search with other words, or give your own answer.
+   - **Work my answer into the text** proposes where your answer goes. **Only save my answer** keeps it for the next new version.
+   - **I solved this**, **Set aside**, and **Remove the passage** end a point too. **Open again** brings it back.
+
+   The points are saved with the article in your library. They are not saved when the article uses material for models on this computer only; **Save session…** then keeps them in the notes.
+
+   For older books, Folio downloads the catalogue of Project Gutenberg (6 MB) and searches it on your computer. Then it downloads the books that fit. They are free of copyright in the USA; check the law of your own country before you quote a long piece.
+6. **Rewrite the article…** makes a complete new version of your current text. The writer gets your edits, the open points, your answers and solutions with their sources, what you accepted, rejected, and set aside, the discussion, and your sources. Under **New version** you see what goes along, and you can answer the questions that the draft still asks. The result stands beside your text with the changes marked. Folio also names the points that are still open, and quotes and numbers that it cannot find in your material. **Use this version** puts it in the article; Ctrl+Z brings your text back.
+7. **Save article draft** puts only the article in the library project **Article drafts** and opens it as a tab. Save in that tab writes to the same article.
+8. When it is out, choose **Library → Mark current article as published…**. Fill in where, the web address, and the date. The article moves to **Published articles**.
 
 Folio does not post anything to a website. It records where the article went. **Back to draft**, in the menu of a library item, undoes it.
 
