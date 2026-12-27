@@ -302,31 +302,43 @@ public partial class BlogWindow
     private async Task<BlogCheckBasis> BuildBasisAsync(BlogCheckKind kind, string draft, CancellationToken cancellation)
     {
         AppSettings settings = AppSettings.Load();
+        // A post can be compared with the text, unless it is the text.
+        List<string> itself = [.. new[] { _article?.ItemId, _editsDocument ? _documentItem?.ItemId : null }.OfType<string>()];
+        List<string> attached = [.. InputItemIds(), .. new[] { _documentItem?.ItemId }.OfType<string>()];
+        async Task<BlogCheckBasis> WithPostsAsync(BlogCheckBasis basis, IEnumerable<string> skip, string? language = null) =>
+            MemoryCheck.IsChecked != true
+                ? basis
+                : await Task.Run(
+                    () => BlogCheckBases.WithPosts(
+                        basis,
+                        PublishedPosts.Find(LibraryStore.FromSettings(settings), draft, BlogCheckBases.PostsPerCheck, skip, language),
+                        draft),
+                    cancellation);
+
         switch (kind)
         {
             case BlogCheckKind.Facts:
                 // The text cannot be the proof of itself.
-                return BlogCheckBases.Facts(
+                return await WithPostsAsync(BlogCheckBases.Facts(
                     _documentTitle,
                     _editsDocument ? string.Empty : LocalOnlyText.ForPrompt(_documentItem, _documentMarkdown),
-                    _sources.Sources);
+                    _sources.Sources), [.. itself, .. attached]);
             case BlogCheckKind.Style:
-                return BlogCheckBases.Style(
+                return await WithPostsAsync(BlogCheckBases.Style(
                     VoiceBox.Text,
-                    UseSamplesCheck.IsChecked == true ? VoiceProfileStore.FromSettings(settings).LoadSamples(SelectedLanguage) : []);
+                    UseSamplesCheck.IsChecked == true ? VoiceProfileStore.FromSettings(settings).LoadSamples(SelectedLanguage) : []), itself, SelectedLanguage);
             case BlogCheckKind.Moral:
-                return BlogCheckBases.Moral(GlobalGuidanceStore.FromSettings(settings).Load().Moral);
+                BlogCheckBasis moral = BlogCheckBases.Moral(GlobalGuidanceStore.FromSettings(settings).Load().Moral);
+                return moral.IsEmpty ? moral : await WithPostsAsync(moral, itself);
             default:
                 if (MemoryCheck.IsChecked != true)
                 {
                     return new BlogCheckBasis([], "Geometric memory is switched off for this session. Switch it on under Context.");
                 }
 
-                List<string> own = InputItemIds();
-                own.AddRange(new[] { _article?.ItemId, _documentItem?.ItemId }.OfType<string>());
                 int room = Math.Max(4_000, settings.ClampMaxInputCharacters() / 4);
                 return await Task.Run(
-                    () => BlogCheckBases.Thinking(LibraryStore.FromSettings(settings), draft, room, own), cancellation);
+                    () => BlogCheckBases.Thinking(LibraryStore.FromSettings(settings), draft, room, itself, attached), cancellation);
         }
     }
 
@@ -350,10 +362,10 @@ public partial class BlogWindow
             title.Children.Add(window.Line(BlogPostService.CheckName(kind), bold: true));
             title.Children.Add(window.Label(kind switch
             {
-                BlogCheckKind.Facts => "Against the attached sources",
-                BlogCheckKind.Style => "Against your voice profile and your own texts",
-                BlogCheckKind.Moral => "Against MORAL.md",
-                _ => "Against your notes, articles, and discussions in memory and the library",
+                BlogCheckKind.Facts => "Against the attached sources and your published posts",
+                BlogCheckKind.Style => "Against your voice profile, your own texts, and your published posts",
+                BlogCheckKind.Moral => "Against MORAL.md, with your published posts as context",
+                _ => "Against your published posts, notes, articles, and discussions in memory and the library",
             }));
             var header = new DockPanel();
             header.Children.Add(Run);

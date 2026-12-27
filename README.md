@@ -218,7 +218,7 @@ Click a line with a ▸ to open it.
 |---|---|
 | **Quick note** | Jot a short thought without opening a document. Folio stores it in the **Article ideas** library project. Later, **Use as article idea** or **Blog post → Saved note…** fills the unpublished blog brief. Saving a note starts no model |
 | **Blog post** | Human-started unpublished draft in the author's voice: readable for a philosopher, a physicist, and a reader with no prior knowledge. Named people are introduced. Sources stay linked. Opened on research notes, it already has the document, sources, and links that the research used; you can remove them or add more. If a personal example is missing, the draft asks the author. One model is enough; a second one is optional. You then edit the article, discuss it, and accept or reject each proposed change. Four separate checks run as often as you want: facts, style, `MORAL.md`, and how you think. Nothing is published |
-| **Articles** | Research, a discussion, or any other document can be the input for an article: **Write article…** in Research, Discuss, and the Library, or **Choose documents…** in Blog post. Drafts live in **Article drafts**. **Mark as published** records where and when, and moves the article to **Published articles**. Folio does not post it |
+| **Articles** | Research, a discussion, or any other document can be the input for an article: **Write article…** in Research, Discuss, and the Library, or **Choose documents…** in Blog post. Drafts live in **Article drafts**. **Mark as published** records where and when, and moves the article to **Published articles**. **Library → Import published posts from my website…** adds the posts of your own site. Folio does not post it |
 | **Style and voice** | Edit and save a voice profile per language, add your own texts as examples, and let a model suggest a profile from them. Record your own blogs passage by passage under **Settings → My voice**, with a check on the sound, and choose the best recording per language. Choose the microphone there, see the live level, adjust it, and make a test recording that is not kept. **Read aloud** speaks a text or selection in that voice through a [Chatterbox TTS Server](https://github.com/devnen/Chatterbox-TTS-Server) on the same computer, or with a Windows voice without one. Recordings are never sent to another computer, and the audio is marked as AI-made |
 
 </details>
@@ -301,6 +301,8 @@ Each skill is Markdown with **When to use**, **Evidence standard**, **Method**, 
 
 **Your library comes along.** When your research, your brief, or a question names a document in your library, Blog post adds it to **Sources**, also from another project. You see it in the list before you press Start, and a document that you remove stays away. Related passages come from memory. Clear **Use my library and memory** to switch both off for later questions. Private projects are left out.
 
+**Your published posts count.** **Library → Import published posts from my website…** reads the sitemap and the feed of your site, shows the posts it found, and adds the ones you choose to **Published articles**, with their address, date, and language. Import again later to add only the new ones; what is in your library stays as it is. Research, Discuss, Red-team, Blog post, and memory search then find them like any other source, also when a post names no sources itself. The models are told that these are your own words, that they can link to them, and that they are not independent proof of a fact. A post and its translation take one place. Uncheck memory in a session to leave them out.
+
 **After the draft** the article is on the left and yours to edit. On the right:
 
 - **Discuss**: ask about the article or a selected passage. A model can propose changes. Each one shows the old and the new text, and your article changes only when you press **Accept**. Not quite right? **5 other versions** rewrites only that change, and **Use this** puts the version you choose in the article. Ctrl+Z undoes it.
@@ -309,10 +311,10 @@ Each skill is Markdown with **When to use**, **Evidence standard**, **Method**, 
 
 | Check | Compares your article with |
 |---|---|
-| Facts | The attached sources and the document you started from |
-| Style | Your voice profile and your own texts |
-| Moral | `MORAL.md` |
-| How I think | Your notes, articles, and discussions in memory and the library. Private projects and texts that a model made are left out |
+| Facts | The attached sources, the document you started from, and your published posts, which do not prove a fact |
+| Style | Your voice profile, your own texts, and your published posts |
+| Moral | `MORAL.md`, with your published posts as context |
+| How I think | Your published posts, notes, articles, and discussions in memory and the library. Private projects and texts that a model made are left out |
 
 Each remark names the passage in your article and quotes the text it rests on. Folio looks both quotes up and says so when one does not exist. A check that has nothing to compare with says that, and asks no model. The writer does the checks, or the second model if you chose one.
 

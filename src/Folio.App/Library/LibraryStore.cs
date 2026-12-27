@@ -543,7 +543,8 @@ public sealed partial class LibraryStore
         Folio.App.Ingest.ImportedAssets? assets = null,
         string? audience = null,
         string? pairItemId = null,
-        bool keepOwnCopy = false)
+        bool keepOwnCopy = false,
+        ArticlePublication? publication = null)
     {
         SyncFolders();
         lock (_lock)
@@ -587,6 +588,7 @@ public sealed partial class LibraryStore
             Audience = string.IsNullOrWhiteSpace(audience) ? null : audience.Trim(),
             PairItemId = string.IsNullOrWhiteSpace(pairItemId) ? null : pairItemId.Trim(),
             ContentHash = LibraryContentIdentity.Hash(body),
+            Publication = publication,
         };
 
         item.SourceHashes = HashSources(item.DerivedFromItemIds);

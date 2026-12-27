@@ -157,6 +157,11 @@ public sealed class SessionSourceBag
         var sb = new StringBuilder();
         sb.AppendLine("These files, books, URLs, library and memory items, and pasted notes were attached to this session.");
         sb.AppendLine("Use their contents. Do not say a referenced book is missing when its text is here.");
+        if (_sources.Any(s => s.Publication is not null))
+        {
+            sb.AppendLine(PublishedPosts.PromptNote);
+        }
+
         sb.AppendLine();
 
         // A local check is short and saves recalculation, so a long book must not push it out.
@@ -190,12 +195,16 @@ public sealed class SessionSourceBag
         var section = new StringBuilder();
         string kind = source.Kind == SessionSourceKind.LocalCheck ? "local check" : source.Kind.ToString();
         section.AppendLine($"### {source.Title} ({kind})");
-        if (!string.IsNullOrWhiteSpace(source.Url))
+        if (source.Publication is { } publication)
+        {
+            section.AppendLine(PublishedPosts.Line(publication));
+        }
+        else if (!string.IsNullOrWhiteSpace(source.Url))
         {
             section.AppendLine($"URL: {source.Url}");
         }
 
-        if (!string.IsNullOrWhiteSpace(source.Hint))
+        if (!string.IsNullOrWhiteSpace(source.Hint) && source.Hint != source.Publication?.Url)
         {
             section.AppendLine($"Source: {source.Hint}");
         }

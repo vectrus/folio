@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Folio.App.Ingest;
 using Folio.App.Search;
 
 namespace Folio.App.Library;
@@ -13,6 +14,16 @@ public sealed record ArticleInput(
 {
     public static ArticleInput FromDocument(string title, string markdown, string? itemId = null) =>
         new(title, markdown, [], [], itemId is null ? [] : [itemId]);
+}
+
+/// <summary>How a post on a website compares with the library.</summary>
+public enum PostState
+{
+    New,
+    InLibrary,
+
+    /// <summary>In the library with another text. Either side can have changed.</summary>
+    Changed,
 }
 
 /// <summary>
@@ -97,6 +108,55 @@ public sealed class ArticleStore(LibraryStore store)
         }
 
         return Move(article, EnsurePublished(), new ArticlePublication(where, address, date));
+    }
+
+    /// <summary>The published article that is this post, or null when the library does not have it.</summary>
+    public (LibraryProject Project, LibraryItem Item)? FindPost(WebsitePost post)
+    {
+        foreach (LibraryProject project in store.ListProjects())
+        {
+            foreach (LibraryItem item in project.Items.Where(i => i.Publication is not null && !i.IsLink))
+            {
+                // An article that the person marked as published without an address can be the same post.
+                if (item.Publication!.Url is { } url
+                        ? PublishedPosts.SameAddress(url, post.Url)
+                        : string.Equals(item.Title, post.Title, StringComparison.OrdinalIgnoreCase))
+                {
+                    return (project, item);
+                }
+            }
+        }
+
+        return null;
+    }
+
+    public PostState StateOf(WebsitePost post) =>
+        FindPost(post) is not { } known ? PostState.New
+        : LibraryContentIdentity.SameContent(store.ReadItemMarkdown(known.Project.Id, known.Item.Id), post.Markdown) ? PostState.InLibrary
+        : PostState.Changed;
+
+    /// <summary>Adds a post from a website. A post that is there already stays as it is: null.</summary>
+    public LibraryItemRef? AddPost(WebsitePost post)
+    {
+        if (FindPost(post) is not null)
+        {
+            return null;
+        }
+
+        LibraryAddResult added = store.AddMarkdownItemDetailed(
+            EnsurePublished().Id,
+            post.Title,
+            post.Markdown,
+            LibraryItemKind.Blog,
+            sourceHint: post.Url,
+            createdBy: LibraryCreatedBy.Website,
+            keepOwnCopy: true,
+            publication: new ArticlePublication(new Uri(post.Url).Host, post.Url, post.Date)
+            {
+                Language = post.Language.Length == 0 ? null : post.Language,
+                TranslationOf = post.TranslationOf,
+            });
+        return new LibraryItemRef(added.ProjectId, added.Item.Id);
     }
 
     public LibraryItemRef BackToDraft(LibraryItemRef article) => Move(article, EnsureDrafts(), null);

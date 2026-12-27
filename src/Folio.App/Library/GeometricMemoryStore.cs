@@ -576,7 +576,7 @@ public sealed class GeometricMemoryStore
                 if (!item.IsLink && !item.IsCompanionCopy)
                 {
                     scan.Facts[item.Id] = new GeometricMemoryItemFacts(
-                        nodeId, item.Title, item.CreatedUtc, item.ChangedUtc, item.ReplacedByItemId);
+                        nodeId, item.Title, item.CreatedUtc, item.ChangedUtc, item.ReplacedByItemId, item.Publication);
                 }
 
                 if (item.IsLink || item.IsCompanionCopy || item.HiddenFromMemory)
@@ -989,9 +989,11 @@ public sealed class GeometricMemoryStore
             }
         }
 
+        var facts = _state.Facts;
+        ArticlePublication? Publication(GeometricMemoryNode node) => facts.GetValueOrDefault(node.ItemId)?.Publication;
         var ordered = ranked
             .OrderByDescending(x => x.Score)
-            .ThenBy(x => GeometricMemoryPassages.IsOriginalSource(x.Node) ? 0 : 1)
+            .ThenBy(x => GeometricMemoryPassages.IsOriginalSource(x.Node, Publication(x.Node)) ? 0 : 1)
             .ThenBy(x => x.Node.Title, StringComparer.OrdinalIgnoreCase)
             .ToList();
         var twins = new NearDuplicates(library, index.Idf);
@@ -1016,10 +1018,11 @@ public sealed class GeometricMemoryStore
                     Strong,
                     hit => TitleMentioned(hit.Node, mentionText, index.Idf)),
                 twins,
+                Publication,
                 Math.Max(1, topK));
         }
 
-        PreferSourcesOnCloseScores(selected);
+        PreferSourcesOnCloseScores(selected, Publication);
         AddConnectedNeighbors(
             selected,
             index,
@@ -1029,8 +1032,8 @@ public sealed class GeometricMemoryStore
             excludeNodes,
             excludeProjects,
             Math.Max(1, topK),
-            includeWeak ? null : twins);
-        var facts = _state.Facts;
+            includeWeak ? null : twins,
+            Publication);
         if (!includeWeak)
         {
             selected = PutCurrentFirst(
@@ -1110,7 +1113,7 @@ public sealed class GeometricMemoryStore
                 excerpt,
                 heading,
                 shared,
-                GeometricMemoryPassages.OriginLabel(item.Node),
+                GeometricMemoryPassages.OriginLabel(item.Node, Publication(item.Node)),
                 item.ConnectedTo is null
                     ? RelatedLabel(item.Node, selected, twins)
                     : "connected to " + item.ConnectedTo + "; not a direct match",
@@ -1122,7 +1125,8 @@ public sealed class GeometricMemoryStore
                     facts,
                     twins,
                     node => excludeNodes.Contains(node.Id) || excludeProjects.Contains(node.ProjectId)),
-                SourcesOf(library, item.Node)));
+                SourcesOf(library, item.Node),
+                Publication(item.Node)));
         }
 
         string markdown = FormatHitsMarkdown(hits, maxCharacters);
@@ -1146,7 +1150,8 @@ public sealed class GeometricMemoryStore
         HashSet<string> excludeNodes,
         HashSet<string> excludeProjects,
         int topK,
-        NearDuplicates? twins)
+        NearDuplicates? twins,
+        Func<GeometricMemoryNode, ArticlePublication?> publication)
     {
         if (selected.Count == 0 || selected.Count >= topK)
         {
@@ -1188,6 +1193,11 @@ public sealed class GeometricMemoryStore
                 }
 
                 if (!string.IsNullOrWhiteSpace(node.ContentHash) && !seenHashes.Add(node.ContentHash))
+                {
+                    continue;
+                }
+
+                if (twins is not null && selected.Any(s => PublishedPosts.AreTranslations(publication(s.Node), publication(node))))
                 {
                     continue;
                 }
@@ -1349,11 +1359,18 @@ public sealed class GeometricMemoryStore
     private static List<RankedDocument> GroupNearDuplicates(
         IReadOnlyList<RankedDocument> ordered,
         NearDuplicates twins,
+        Func<GeometricMemoryNode, ArticlePublication?> publication,
         int topK)
     {
         var groups = new List<RankedDocument>();
         foreach (var hit in ordered)
         {
+            // Another language version of a post says the same. The one that fits the question best stands for both.
+            if (groups.Any(g => PublishedPosts.AreTranslations(publication(g.Node), publication(hit.Node))))
+            {
+                continue;
+            }
+
             int at = groups.FindIndex(g => twins.Same(g.Node, hit.Node));
             if (at < 0)
             {
@@ -1366,8 +1383,8 @@ public sealed class GeometricMemoryStore
             }
 
             var group = groups[at];
-            bool takeOver = !GeometricMemoryPassages.IsOriginalSource(group.Node) &&
-                            GeometricMemoryPassages.IsOriginalSource(hit.Node);
+            bool takeOver = !GeometricMemoryPassages.IsOriginalSource(group.Node, publication(group.Node)) &&
+                            GeometricMemoryPassages.IsOriginalSource(hit.Node, publication(hit.Node));
             groups[at] = takeOver
                 ? hit with { Score = group.Score, AlsoStoredAs = [.. group.AlsoStoredAs, group.Node] }
                 : group with { AlsoStoredAs = [.. group.AlsoStoredAs, hit.Node] };
@@ -1376,7 +1393,8 @@ public sealed class GeometricMemoryStore
         return groups;
     }
 
-    private static void PreferSourcesOnCloseScores(List<RankedDocument> selected)
+    private static void PreferSourcesOnCloseScores(
+        List<RankedDocument> selected, Func<GeometricMemoryNode, ArticlePublication?> publication)
     {
         for (int i = 0; i < selected.Count; i++)
         {
@@ -1387,8 +1405,8 @@ public sealed class GeometricMemoryStore
                     continue;
                 }
 
-                bool iSource = GeometricMemoryPassages.IsOriginalSource(selected[i].Node);
-                bool jSource = GeometricMemoryPassages.IsOriginalSource(selected[j].Node);
+                bool iSource = GeometricMemoryPassages.IsOriginalSource(selected[i].Node, publication(selected[i].Node));
+                bool jSource = GeometricMemoryPassages.IsOriginalSource(selected[j].Node, publication(selected[j].Node));
                 if (!iSource && jSource)
                 {
                     (selected[i], selected[j]) = (selected[j], selected[i]);
@@ -1806,6 +1824,11 @@ public sealed class GeometricMemoryStore
             sb.AppendLine(GeometricMemoryTime.PromptNote);
         }
 
+        if (hits.Any(h => h.Publication is not null))
+        {
+            sb.AppendLine(PublishedPosts.PromptNote);
+        }
+
         sb.AppendLine();
 
         int perHit = hits.Count <= 1
@@ -1821,6 +1844,11 @@ public sealed class GeometricMemoryStore
                 $"- Memory id: `{hit.Node.Id}`");
 
             // Near the top, because a long section is cut off at the end.
+            if (hit.Publication is { } publication)
+            {
+                section.AppendLine("- " + PublishedPosts.Line(publication));
+            }
+
             foreach (string note in hit.TimeNotes ?? [])
             {
                 section.AppendLine("- " + note);

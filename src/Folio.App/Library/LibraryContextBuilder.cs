@@ -84,6 +84,11 @@ public static class LibraryContextBuilder
         }
 
         sb.AppendLine("## Selected file bodies");
+        if (selected.Any(i => i.Publication is not null))
+        {
+            sb.AppendLine(PublishedPosts.PromptNote);
+        }
+
         sb.AppendLine();
 
         int included = 0;
@@ -107,7 +112,11 @@ public static class LibraryContextBuilder
 
             var section = new StringBuilder();
             section.AppendLine($"### {item.Title} ({item.Kind}) `{item.Id}`");
-            if (!string.IsNullOrWhiteSpace(item.SourceHint))
+            if (item.Publication is { } publication)
+            {
+                section.AppendLine(PublishedPosts.Line(publication));
+            }
+            else if (!string.IsNullOrWhiteSpace(item.SourceHint))
             {
                 section.AppendLine($"Source: {item.SourceHint}");
             }

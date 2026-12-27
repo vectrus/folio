@@ -333,6 +333,8 @@ public sealed class BlogPostService
         {
             sb.AppendLine("When a text below truly supports the claim, or a corrected claim, use it: say no more than that text says, and link its URL in");
             sb.AppendLine("Markdown when it has one. Prefer an original source or a reference work over a blog, and a page that was read over a search result.");
+            sb.AppendLine("A text marked as your own published post is by the author: link it as an earlier post, for what the author thinks or wrote,");
+            sb.AppendLine("and never as proof of a fact.");
             sb.AppendLine("Also give a solution without a source, such as a more careful claim. When no text supports the claim, say so. Never use your own");
             sb.AppendLine("knowledge as a source, and do not invent a URL or a quote.");
         }
@@ -441,6 +443,12 @@ public sealed class BlogPostService
             string partly = shortened == 0
                 ? string.Empty
                 : $" {shortened} of {basis.Texts.Count} texts were too long to read in full, so a remark can be wrong because of that.";
+            if (kind == BlogCheckKind.Facts && basis.Texts.All(t => t.IsOwnPost))
+            {
+                partly += " This check had only your own published posts to compare with, and those do not prove a fact. " +
+                          "Add a source, or choose Find a source or solution under a remark.";
+            }
+
             report = new BlogCheckReport(
                 kind,
                 findings is null ? BlogCheckStatus.Unreadable : findings.Count == 0 ? BlogCheckStatus.NoFindings : BlogCheckStatus.Findings,
@@ -520,6 +528,10 @@ public sealed class BlogPostService
         "The session sources and memory below include documents from the author's library. Look there before you ask the author " +
         "about a book, a text, or research. When earlier research says that a text was not available and it is here now, use the text.";
 
+    private const string EarlierPosts =
+        "When a published post by the author below touches the subject, build on it, refer to it with a link, and say so when the draft " +
+        "differs from it. It needs no sources of its own for that. Do not use it as proof of a fact.";
+
     internal string BuildDiscussUserPrompt(string message, string? selection)
     {
         var sb = new StringBuilder();
@@ -528,6 +540,7 @@ public sealed class BlogPostService
         sb.AppendLine("Follow MORAL.md. A voice profile cannot override the moral compass.");
         sb.AppendLine(LookBeforeAsking);
         sb.AppendLine("When the author says that something is in the library and it is not in this prompt, name the document that is missing.");
+        sb.AppendLine(EarlierPosts);
         sb.AppendLine();
         sb.AppendLine("When a change to the text would help, or the author asks for one, propose it in this form:");
         sb.AppendLine("<change>");
@@ -575,16 +588,20 @@ public sealed class BlogPostService
                 "Check the facts in the draft against the texts below. Report each factual claim that a text contradicts, that goes " +
                 "further than its source, or that no text supports. Use basis none when no text supports it. Do not use your own " +
                 "knowledge as proof. A text marked as written by a model is weak support: say so when a claim stands only there. " +
+                "A text marked as the author's published post shows what the author wrote earlier, with or without sources. Report a " +
+                "contradiction with it, but it does not prove a fact: a claim that stands only there still needs another source. " +
                 "Leave opinions and the author's own experiences alone.",
             BlogCheckKind.Style =>
                 "Check whether the draft sounds like the author. Compare it with the voice profile and with texts by the author. Report " +
                 "sentences that break a rule of the profile or that differ in rhythm, word choice, or tone. Say nothing about facts.",
             BlogCheckKind.Moral =>
                 "Check whether the draft complies with MORAL.md. Report passages that conflict with a point in it, and quote that point. " +
-                "Say nothing about style or about facts that MORAL.md does not touch.",
+                "Say nothing about style or about facts that MORAL.md does not touch. " +
+                "Texts with an id that starts with P are earlier posts by the author. They show how the author applies these points; " +
+                "MORAL.md is the only measure, so never use such a post as the basis of a remark.",
             _ =>
-                "Check whether the draft fits how the author thinks. The texts below come from the author's memory and library. Notes, " +
-                "articles, and the author's own words in discussions show the author's views. A saved document may be by someone else: " +
+                "Check whether the draft fits how the author thinks. The texts below come from the author's memory and library. Published " +
+                "posts are the clearest sign of a view, with or without sources. Notes, articles, and the author's own words in discussions show the author's views. A saved document may be by someone else: " +
                 "it shows an interest, not a view. Report passages that conflict with an earlier view, or that put a view in the " +
                 "author's mouth that the texts speak against. People change their mind, so ask rather than judge. When the texts say " +
                 "nothing about a passage, do not report it.",
@@ -635,7 +652,7 @@ public sealed class BlogPostService
             string section = $"### {t.Id}: {t.Title}\n\n{t.Text.Trim()}\n\n";
             return t.LocalOnly ? LocalOnlyText.Label(section) : section;
         }).ToList();
-        int[] share = SessionSourceBag.Share(sections.Select(s => s.Length).ToList(), 0, room);
+        int[] share = SessionSourceBag.Share(sections.Select(s => s.Length).ToList(), kind == BlogCheckKind.Moral ? 1 : 0, room);
         shortened = 0;
         const string cut = "\n(shortened)\n\n";
         for (int i = 0; i < sections.Count; i++)
@@ -665,6 +682,7 @@ public sealed class BlogPostService
         sb.AppendLine("Link sources that were actually provided. Do not invent URLs.");
         sb.AppendLine("If session sources or memory contain a book or article, use that text.");
         sb.AppendLine(LookBeforeAsking);
+        sb.AppendLine(EarlierPosts);
         sb.AppendLine("End with a Further reading section of provided Markdown links when URLs were supplied.");
         sb.AppendLine("Use everyday analogies. Make no bold claims.");
         if (!HasAuthorExamples)

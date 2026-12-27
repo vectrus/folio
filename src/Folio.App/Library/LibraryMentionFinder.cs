@@ -63,7 +63,15 @@ public static class LibraryMentionFinder
             }
         }
 
-        return found;
+        // Language versions of one post say the same. The version whose address is named goes first, then the original.
+        return found
+            .Where(s => !found.Any(o => o != s && PublishedPosts.AreTranslations(s.Publication, o.Publication) && Rank(o) < Rank(s)))
+            .ToList();
+
+        int Rank(SessionSource post) =>
+            urls.Any(u => PublishedPosts.SameAddress(u, post.Url)) ? 0
+            : corpus.Contains(post.Title, StringComparison.OrdinalIgnoreCase) ? 1
+            : post.Publication!.TranslationOf is null ? 2 : 3 + found.IndexOf(post);
     }
 
     /// <summary>
@@ -81,7 +89,7 @@ public static class LibraryMentionFinder
             ? []
             : FindRelatedSources(store, corpus, skipItemIds, currentProjectId)
                 .Where(s => !string.IsNullOrWhiteSpace(s.Markdown) &&
-                            !s.Markdown.TrimStart().StartsWith("# Blog draft:", StringComparison.Ordinal) &&
+                            (s.Publication is not null || !s.Markdown.TrimStart().StartsWith("# Blog draft:", StringComparison.Ordinal)) &&
                             !string.Equals(s.Title, documentTitle, StringComparison.OrdinalIgnoreCase) &&
                             !LibraryContentIdentity.SameContent(s.Markdown, documentMarkdown))
                 .Take(MaxForArticle)
@@ -167,7 +175,15 @@ public static class LibraryMentionFinder
         string corpus,
         HashSet<string> urls)
     {
-        if (!string.IsNullOrWhiteSpace(item.SourceHint) &&
+        if (item.Publication?.Url is { } address)
+        {
+            // The address of a translation starts with that of the original, so the whole address counts.
+            if (urls.Any(u => PublishedPosts.SameAddress(u, address)))
+            {
+                return true;
+            }
+        }
+        else if (!string.IsNullOrWhiteSpace(item.SourceHint) &&
             (urls.Contains(item.SourceHint) ||
              corpus.Contains(item.SourceHint, StringComparison.OrdinalIgnoreCase)))
         {
@@ -234,11 +250,12 @@ public static class LibraryMentionFinder
             item.Title,
             LocalCheckSource.IsLocalCheckHint(item.SourceHint) ? SessionSourceKind.LocalCheck : SessionSourceKind.Library,
             markdown,
-            url: item.SourceHint is not null && item.SourceHint.StartsWith("http", StringComparison.OrdinalIgnoreCase)
+            url: item.Publication?.Url ?? (item.SourceHint is not null && item.SourceHint.StartsWith("http", StringComparison.OrdinalIgnoreCase)
                 ? item.SourceHint
-                : null,
+                : null),
             hint: item.SourceHint,
             libraryProjectId: projectId,
             libraryItemId: item.Id,
-            localOnly: localOnly);
+            localOnly: localOnly,
+            publication: item.Publication);
 }

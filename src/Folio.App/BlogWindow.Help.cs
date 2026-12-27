@@ -97,7 +97,7 @@ public partial class BlogWindow
                 var provider = _window.WebProviderCombo.SelectedItem is WebSearchProviderKind kind ? kind : WebSearchProviderKind.Both;
                 IReadOnlyList<BlogSupport> pages = await (SupportFinderForTests ?? BlogSupportFinder.Create(settings))
                     .FromWebAsync(provider, queries, subject, cancellation);
-                supports.AddRange(pages);
+                supports.AddRange(await Task.Run(() => BlogSupportFinder.MarkOwnPosts(LibraryStore.FromSettings(settings), pages), cancellation));
                 searched.Add($"the web ({pages.Count} found) for: {string.Join("; ", queries)}");
             }
 

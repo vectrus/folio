@@ -21,6 +21,7 @@ public sealed class BlogSupportFinder(
     RoundContextBuilder.WebSearchRunner search,
     Func<string, CancellationToken, Task<string?>> readPage)
 {
+    private const string OwnPost = "your own published post";
     private const int TextLength = 2_500;
     private const int PagesToRead = 4;
     private const int ShortestPage = 400;
@@ -38,7 +39,7 @@ public sealed class BlogSupportFinder(
     {
         var modelOnly = store.ListProjects().SelectMany(p => p.Items)
             .Where(i => i.CreatedBy is LibraryCreatedBy.Research or LibraryCreatedBy.RedTeam or LibraryCreatedBy.Summarize or LibraryCreatedBy.Discuss &&
-                        i.Kind != LibraryItemKind.Source)
+                        i.Kind != LibraryItemKind.Source && i.Publication is null)
             .Select(i => i.Id);
         GeometricMemoryQueryResult found = GeometricMemoryStore.ForLibrary(store).Query(
             store,
@@ -69,7 +70,7 @@ public sealed class BlogSupportFinder(
                 continue;
             }
 
-            if (ResearchSourceFinder.IsResearchNotes(whole) || whole.TrimStart().StartsWith("# Blog draft:", StringComparison.Ordinal))
+            if (item.Publication is null && (ResearchSourceFinder.IsResearchNotes(whole) || whole.TrimStart().StartsWith("# Blog draft:", StringComparison.Ordinal)))
             {
                 continue;
             }
@@ -78,7 +79,7 @@ public sealed class BlogSupportFinder(
                 $"L{texts.Count + 1}",
                 hit.Node.Title,
                 Relevant(whole, subject),
-                "your library, " + hit.Node.ProjectName,
+                item.Publication is null ? "your library, " + hit.Node.ProjectName : OwnPost,
                 LibraryMentionFinder.ToSource(hit.Node.ProjectId, item, whole)));
         }
 
@@ -105,6 +106,16 @@ public sealed class BlogSupportFinder(
                     read ? pages[i]! : hit.Snippet, url: hit.Url, hint: hit.Url));
         }).Where(s => !string.IsNullOrWhiteSpace(s.Text)).ToList();
     }
+
+    /// <summary>A search can find the author's own post. It must not look like somebody else's proof.</summary>
+    public static IReadOnlyList<BlogSupport> MarkOwnPosts(LibraryStore store, IReadOnlyList<BlogSupport> pages) =>
+        pages.Select(page => PublishedPosts.AtAddress(store, page.Url) is { } publication
+            ? page with
+            {
+                Where = OwnPost,
+                Source = new SessionSource(page.Title, SessionSourceKind.Url, page.Source!.Markdown, page.Url, page.Url, publication: publication),
+            }
+            : page).ToList();
 
     private async Task<string?> ReadAsync(string url, CancellationToken cancellation)
     {
