@@ -18,6 +18,10 @@ public partial class MemoryWindow : Window
     private readonly LibraryStore _store;
     private readonly GeometricMemoryStore _memory;
     private readonly Action<string, string?> _openMarkdown;
+
+    /// <summary>Opens an item in a tab that knows where it came from, so Save overwrites it.</summary>
+    public Action<string, string, LibraryItemRef>? OpenLibraryItem { get; init; }
+
     private readonly Action<IReadOnlyList<SessionSource>>? _addToSession;
     private GeometricMemoryIndex _index = new();
     private WebView2? _mapView;
@@ -782,8 +786,8 @@ public partial class MemoryWindow : Window
 
         var dialog = new MemoryListDialog(
             "Trash",
-            "Restore returns the item to its project with the same id, text, and images. Empty trash is a separate permanent action.",
-            trash.Select(t => new MemoryListChoice($"{t.Item.Title}  ·  {t.ProjectName}", t)),
+            "Restore puts an item or project back where it was. An earlier version comes back as its own item beside the current one. Empty trash is a separate permanent action.",
+            trash.Select(t => new MemoryListChoice(t.DisplayLabel, t)),
             "Restore",
             "Empty trash…")
         {
@@ -808,7 +812,14 @@ public partial class MemoryWindow : Window
         }
         else if (dialog.SelectedChoice?.Payload is TrashRecord record)
         {
-            _store.RestoreTrash(record.TrashDirectory!);
+            try
+            {
+                _store.RestoreTrash(record.TrashDirectory!);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, ex.Message, "Folio", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
         }
 
         await ReloadAsync(rebuildIfStale: true);
@@ -840,7 +851,14 @@ public partial class MemoryWindow : Window
         try
         {
             string markdown = _store.ReadItemMarkdown(node.ProjectId, node.ItemId);
-            _openMarkdown(markdown, node.Title);
+            if (OpenLibraryItem is not null)
+            {
+                OpenLibraryItem(markdown, node.Title, new LibraryItemRef(node.ProjectId, node.ItemId));
+            }
+            else
+            {
+                _openMarkdown(markdown, node.Title);
+            }
         }
         catch (Exception ex)
         {

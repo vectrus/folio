@@ -16,7 +16,7 @@
 ;   2. ISCC installer\Folio.iss
 
 #define MyAppName "Folio"
-#define MyAppVersion "1.1.1"
+#define MyAppVersion "1.2.0"
 #define MyAppPublisher "Folio"
 #define MyAppExeName "Folio.exe"
 #define MyPublishDir "..\publish\win-x64"
@@ -111,10 +111,11 @@ Root: HKCU; Subkey: "Software\Classes\.md"; ValueType: string; ValueName: ""; Va
 Root: HKCU; Subkey: "Software\Classes\.markdown"; ValueType: string; ValueName: ""; ValueData: "Folio.md"; Flags: uninsdeletevalue; Tasks: fileassoc
 
 [UninstallDelete]
-; Best-effort cleanup of the WebView2 user data folder and any leftover
-; per-tab render temp files created at runtime.
+; Browser component data, OCR language files, temporary pictures, and the log. Folio made all of it.
+; Settings, keys, and the library are in {userappdata}\Folio and stay.
 Type: filesandordirs; Name: "{localappdata}\Folio"
-Type: filesandordirs; Name: "{app}"
+; Never {app} as a whole: someone can install into a folder that holds other files.
+Type: dirifempty; Name: "{app}"
 
 ; ---------------------------------------------------------------------------
 ; Extra programs page: shows which optional programs are already installed.

@@ -37,6 +37,7 @@
                 </StackPanel>
                 <StackPanel Grid.Column="2" Orientation="Horizontal">
                     <Button x:Name="SavedNoteButton" Content="Saved note…" Click="SavedNote_Click" Margin="0,0,8,0" />
+                    <Button x:Name="ReadAloudButton" Content="Read draft aloud…" Click="ReadAloud_Click" IsEnabled="False" Margin="0,0,8,0" />
                     <Button x:Name="NotesButton" Content="Open as notes tab" Click="Notes_Click" IsEnabled="False" Margin="0,0,8,0" />
                     <Button x:Name="SaveLibraryButton" Content="Save to library…" Click="SaveLibrary_Click" IsEnabled="False" Margin="0,0,8,0" />
                     <Button Content="Close" Click="Close_Click" Style="{StaticResource FolioQuietButton}" />
@@ -158,7 +159,12 @@
                         <Expander Header="Language and voice" Style="{StaticResource FolioSection}">
                             <StackPanel>
                                 <ComboBox x:Name="LanguageCombo" SelectionChanged="LanguageCombo_SelectionChanged" Margin="0,0,0,8" />
-                                <Button Content="Reset voice" Click="ResetVoice_Click" HorizontalAlignment="Left" Margin="0,0,0,8" />
+                                <WrapPanel>
+                                    <Button Content="Style and voice…" Click="StyleAndVoice_Click" Margin="0,0,8,8"
+                                            ToolTip="Edit and save your profile, and add your own texts as examples" />
+                                    <Button Content="Reset voice" Click="ResetVoice_Click" Margin="0,0,0,8" />
+                                </WrapPanel>
+                                <CheckBox x:Name="UseSamplesCheck" IsChecked="True" Margin="0,0,0,8" />
                                 <TextBox x:Name="VoiceBox" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="110" VerticalScrollBarVisibility="Auto" />
                             </StackPanel>
                         </Expander>

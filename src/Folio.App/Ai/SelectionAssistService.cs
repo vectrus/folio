@@ -501,6 +501,6 @@ public sealed class SelectionAssistService
             _ => AiActivity.Write,
         };
         IAiClient client = SlotClient.Create(_settings, slot, activity, _legacyFactory);
-        return client.CompleteAsync(system, user, cancellationToken);
+        return client.CompleteAsync(system + " " + PromptContextPacker.SourceNotice, user, cancellationToken);
     }
 }

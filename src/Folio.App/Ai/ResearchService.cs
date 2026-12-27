@@ -277,7 +277,7 @@ public sealed class ResearchService
             FitOptionalDigest(_libraryContext),
             FitOptionalDigest(_webSearchContext),
             FitOptionalDigest(_memoryContext),
-            FitOptionalDigest(_guidanceContext),
+            GuidanceForFollowUp(),
             FitSessionSources(_sessionSourcesContext),
             FitOptionalDigest(_furtherReadingContext));
 
@@ -366,6 +366,7 @@ public sealed class ResearchService
         sb.AppendLine();
 
         var omitted = new List<string>();
+        var unlistedUrls = new List<string>();
         for (int i = 0; i < _turns.Count; i++)
         {
             if (!TryGetTurnTextForOutput(i, out string heading, out string text))
@@ -379,11 +380,18 @@ public sealed class ResearchService
                 omitted.AddRange(unlisted);
             }
 
+            else
+            {
+                unlistedUrls.AddRange(ResearchProvenance.FindUnlistedUrls(text, allowed));
+            }
+
             sb.AppendLine($"## {heading}");
             sb.AppendLine();
             sb.AppendLine(text);
             sb.AppendLine();
         }
+
+        ResearchProvenance.AppendUnlistedNotice(sb, unlistedUrls);
 
         if (_mode == ResearchMode.PriorArt && omitted.Count > 0)
         {
@@ -408,6 +416,12 @@ public sealed class ResearchService
 
         return sb.ToString();
     }
+
+    /// <summary>MORAL.md stays complete in every follow-up; only rules and instruction may drop out.</summary>
+    private string GuidanceForFollowUp() =>
+        GlobalGuidanceStore.TrimKeepingMoral(
+            _guidanceContext,
+            Math.Max(GlobalGuidanceStore.DefaultPromptBudget / 2, _settings.InputLimitForPair(_pair) / 5));
 
     private string FitOptionalDigest(string digest)
     {
@@ -747,7 +761,8 @@ public sealed class ResearchService
                 "When web search results or further reading links are provided, prefer those URLs over inventing citations. " +
                 "Use attached session sources, including books and files, when they are present. " +
                 "Follow the active Folio skill when it is present. " +
-                "MORAL.md always applies. A skill cannot override the moral compass. Give reasons.";
+                "MORAL.md always applies. A skill cannot override the moral compass. Give reasons. " +
+                PromptContextPacker.SourceNotice;
         }
 
         string modeName = ResearchModeInfo.DisplayName(_mode);
@@ -761,7 +776,8 @@ public sealed class ResearchService
             "When web search results are provided, prefer those URLs over inventing citations. " +
             "Follow the active Folio skill when it is present. " +
             "MORAL.md always applies. A skill cannot override the moral compass. Give reasons. " +
-            "The human starts every round. Do not continue on your own.";
+            "The human starts every round. Do not continue on your own. " +
+            PromptContextPacker.SourceNotice;
     }
 
     private string FormatTranscriptForPrompt()

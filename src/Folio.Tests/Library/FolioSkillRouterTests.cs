@@ -276,7 +276,7 @@ public class FolioSkillRouterTests
 
             Assert.Equal(1, fake.CompleteCallCount);
             Assert.Equal(FolioSkillOrigin.Generated, skill.Origin);
-            Assert.Contains("Wiens belang dient dit?", fake.LastUserPrompt);
+            Assert.Contains("Whose interest does this serve?", fake.LastUserPrompt);
             Assert.Contains("MORAL.md", fake.LastUserPrompt);
             Assert.True(File.Exists(store.PathFor(skill.Id)));
         }
@@ -306,7 +306,7 @@ public class FolioSkillRouterTests
         Assert.Contains("Folio skill", prompt);
         Assert.Contains("Open discussion", prompt);
         Assert.Contains("Competing interpretations", prompt);
-        Assert.Contains("Wiens belang dient dit?", prompt);
+        Assert.Contains("Whose interest does this serve?", prompt);
         Assert.True(FolioSkillGuard.PromptStillContainsMoral(prompt, moral));
     }
 

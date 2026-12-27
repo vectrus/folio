@@ -50,9 +50,9 @@ public sealed class WebPageFetcher : IWebPageFetcher, IDisposable
             return WebPageFetchResult.Fail($"Unsupported URL scheme \"{uri.Scheme}\".");
         }
 
-        if (IsLocalOrPrivateIpLiteral(uri))
+        if (PublicNetworkHandler.IsLocalOrPrivate(uri.Host))
         {
-            return WebPageFetchResult.Fail("Refusing to fetch a local/internal network address.");
+            return WebPageFetchResult.Fail(PublicNetworkHandler.Refusal);
         }
 
         try
@@ -71,14 +71,27 @@ public sealed class WebPageFetcher : IWebPageFetcher, IDisposable
                     $"Unsupported content type \"{contentType ?? "unknown"}\". Only HTML or plain text pages can be imported.");
             }
 
-            byte[] bytes = await response.Content.ReadAsByteArrayAsync(cancellationToken);
+            byte[]? bytes = await ReadLimitedAsync(response.Content, cancellationToken);
+            if (bytes is null)
+            {
+                return WebPageFetchResult.Fail($"This page is larger than {MaxBytes / 1_000_000} MB. Save it and import the file instead.");
+            }
+
             string? charset = response.Content.Headers.ContentType?.CharSet;
             string body = DecodeBody(bytes, charset);
             return WebPageFetchResult.Ok(contentType ?? "text/html", body);
         }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return WebPageFetchResult.Fail("The page did not answer in time.");
+        }
         catch (OperationCanceledException)
         {
             throw;
+        }
+        catch (HttpRequestException ex) when (ex.GetBaseException() is PublicNetworkHandler.BlockedAddressException)
+        {
+            return WebPageFetchResult.Fail(PublicNetworkHandler.Refusal);
         }
         catch (HttpRequestException)
         {
@@ -95,6 +108,12 @@ public sealed class WebPageFetcher : IWebPageFetcher, IDisposable
         try
         {
             string path = uri.LocalPath;
+            if (uri.IsUnc)
+            {
+                // Opening a share sends the Windows sign-in to that computer.
+                return WebPageFetchResult.Fail("Refusing to open a file on another computer by address. Use Import instead.");
+            }
+
             if (!File.Exists(path))
             {
                 return WebPageFetchResult.Fail($"File not found:\n{path}");
@@ -111,33 +130,31 @@ public sealed class WebPageFetcher : IWebPageFetcher, IDisposable
         }
     }
 
-    private static bool IsLocalOrPrivateIpLiteral(Uri uri)
+    private const int MaxBytes = 20_000_000;
+
+    /// <summary>Null when the page is larger than <see cref="MaxBytes"/>, also when the server does not say so first.</summary>
+    private static async Task<byte[]?> ReadLimitedAsync(HttpContent content, CancellationToken cancellationToken)
     {
-        if (!IPAddress.TryParse(uri.Host, out IPAddress? ip))
+        if (content.Headers.ContentLength > MaxBytes)
         {
-            return false;
+            return null;
         }
 
-        if (IPAddress.IsLoopback(ip))
+        await using Stream stream = await content.ReadAsStreamAsync(cancellationToken);
+        using var buffer = new MemoryStream();
+        byte[] block = new byte[81_920];
+        int read;
+        while ((read = await stream.ReadAsync(block, cancellationToken)) > 0)
         {
-            return true;
+            if (buffer.Length + read > MaxBytes)
+            {
+                return null;
+            }
+
+            buffer.Write(block, 0, read);
         }
 
-        byte[] bytes = ip.GetAddressBytes();
-        if (ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork)
-        {
-            return bytes[0] == 10
-                   || (bytes[0] == 172 && bytes[1] >= 16 && bytes[1] <= 31)
-                   || (bytes[0] == 192 && bytes[1] == 168)
-                   || (bytes[0] == 169 && bytes[1] == 254);
-        }
-
-        if (ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6)
-        {
-            return (bytes[0] & 0xFE) == 0xFC;
-        }
-
-        return false;
+        return buffer.ToArray();
     }
 
     private static bool IsTextLike(string? contentType)
@@ -173,7 +190,7 @@ public sealed class WebPageFetcher : IWebPageFetcher, IDisposable
 
     private static HttpClient CreateDefaultClient()
     {
-        var client = new HttpClient
+        var client = new HttpClient(PublicNetworkHandler.Create())
         {
             Timeout = TimeSpan.FromSeconds(30),
         };

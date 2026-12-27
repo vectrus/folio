@@ -79,7 +79,7 @@ public sealed class MemoryLibraryStore
         LastSaveRestoredHidden = false;
         var project = EnsureProject();
         string body = markdown.Trim();
-        var existing = _store.FindCanonical(body, sourceHint);
+        var existing = _store.FindSameContent(body);
         if (existing is not null)
         {
             if (restoreHidden && existing.Value.Item.HiddenFromMemory)
@@ -92,12 +92,21 @@ public sealed class MemoryLibraryStore
             return existing.Value.Item;
         }
 
-        return _store.AddMarkdownItem(
+        // Text that changed at the same source replaces the earlier version, which goes to the trash.
+        var saved = _store.AddMarkdownItem(
             project.Id,
             string.IsNullOrWhiteSpace(title) ? "Untitled memory" : title.Trim(),
             body,
             kind,
             sourceHint: sourceHint,
             createdBy: LibraryCreatedBy.Memory);
+        if (restoreHidden && saved.HiddenFromMemory)
+        {
+            _store.RestoreToMemory(project.Id, saved.Id);
+            saved.HiddenFromMemory = false;
+            LastSaveRestoredHidden = true;
+        }
+
+        return saved;
     }
 }

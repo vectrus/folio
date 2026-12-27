@@ -196,7 +196,7 @@ public class GeometricMemoryG3Tests
             store.RemoveItem(project.Id, item.Id);
             store.DeleteProject(project.Id);
 
-            var trash = Assert.Single(store.ListTrash());
+            var trash = Assert.Single(store.ListTrash(), t => !t.IsProject);
             var restored = store.RestoreTrash(trash.TrashDirectory!);
             Assert.Equal(item.Id, restored.Id);
             var memoryProject = new MemoryLibraryStore(store).FindProject();

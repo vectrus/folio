@@ -39,7 +39,7 @@ public class DiscussServiceTests
         Assert.Contains("A answers", turn.Text);
         Assert.Contains("typed edges", fake.LastUserPrompt);
         Assert.Contains("## Document", fake.LastUserPrompt);
-        Assert.Contains("Wiens belang dient dit?", fake.LastUserPrompt);
+        Assert.Contains("Whose interest does this serve?", fake.LastUserPrompt);
         Assert.Contains("MORAL.md", fake.LastSystemPrompt);
     }
 

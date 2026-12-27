@@ -155,7 +155,7 @@ public class FolioSkillStoreTests
         {
             var guidance = new GlobalGuidanceStore(root);
             string moral = guidance.LoadMoralPromptMarkdown();
-            Assert.Contains("Wiens belang dient dit?", moral);
+            Assert.Contains("Whose interest does this serve?", moral);
             Assert.Contains("always applies", moral, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("## Global instruction", moral);
         }
@@ -187,7 +187,7 @@ public class FolioSkillStoreTests
                 libraryStore: library);
 
             Assert.False(string.IsNullOrWhiteSpace(assist.GuidanceMarkdown));
-            Assert.Contains("Wiens belang dient dit?", assist.GuidanceMarkdown);
+            Assert.Contains("Whose interest does this serve?", assist.GuidanceMarkdown);
             Assert.Contains(assist.Notes, n => n.Contains("moral", StringComparison.OrdinalIgnoreCase));
         }
         finally

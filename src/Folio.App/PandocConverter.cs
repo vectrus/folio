@@ -66,17 +66,19 @@ public static class PandocConverter
                 "--markdown-headings=atx",
             };
 
-            using var process = StartPandoc(args);
-            string stderr = await process.StandardError.ReadToEndAsync(cancellationToken);
-            string stdout = await process.StandardOutput.ReadToEndAsync(cancellationToken);
-            await process.WaitForExitAsync(cancellationToken);
+            // The sandbox keeps Pandoc from reading other files that a document names.
+            var (exitCode, stdout, stderr) = await RunAsync("pandoc", ["--sandbox", .. args], cancellationToken);
+            if (exitCode != 0 && stderr.Contains("--sandbox", StringComparison.Ordinal))
+            {
+                return (false, null, "This Pandoc is too old to open files safely. Install version 2.15 or newer.");
+            }
 
-            if (process.ExitCode != 0)
+            if (exitCode != 0)
             {
                 string detail = string.IsNullOrWhiteSpace(stderr) ? stdout : stderr;
                 if (string.IsNullOrWhiteSpace(detail))
                 {
-                    detail = $"Pandoc exited with code {process.ExitCode}.";
+                    detail = $"Pandoc exited with code {exitCode}.";
                 }
 
                 return (false, null, detail.Trim());
@@ -89,6 +91,10 @@ public static class PandocConverter
 
             string markdown = await File.ReadAllTextAsync(tempOutput, cancellationToken);
             return (true, markdown, null);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
         }
         catch (Exception ex)
         {
@@ -165,6 +171,10 @@ public static class PandocConverter
                 engineLabel: "pandoc",
                 cancellationToken);
         }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
         catch (Exception ex)
         {
             return new PandocConvertResult(false, null, ex.Message);
@@ -198,7 +208,7 @@ public static class PandocConverter
                 tempInput,
                 outputPath,
                 "pdf",
-                extraArgs: ["--pdf-engine", latexEngine],
+                extraArgs: ["--pdf-engine", latexEngine, "--pdf-engine-opt", "-no-shell-escape"],
                 engineLabel: latexEngine,
                 cancellationToken);
 
@@ -221,11 +231,13 @@ public static class PandocConverter
         }
 
         string tempHtml = Path.Combine(tempDir, "print.html");
+        string policy = Path.Combine(tempDir, "policy.html");
+        await File.WriteAllTextAsync(policy, PrintPolicy, new UTF8Encoding(false), cancellationToken);
         var htmlResult = await RunPandocToFileAsync(
             tempInput,
             tempHtml,
             "html",
-            extraArgs: ["--standalone", "--metadata", "title=Folio"],
+            extraArgs: ["--standalone", "--metadata", "title=Folio", "--include-in-header", policy],
             engineLabel: "pandoc+html",
             cancellationToken);
 
@@ -253,9 +265,7 @@ public static class PandocConverter
 
         try
         {
-            using var edge = StartProcess(edgePath, edgeArgs);
-            string stderr = await edge.StandardError.ReadToEndAsync(cancellationToken);
-            await edge.WaitForExitAsync(cancellationToken);
+            var (_, _, stderr) = await RunAsync(edgePath, edgeArgs, cancellationToken);
 
             // Edge sometimes finishes writing slightly after exit.
             for (int i = 0; i < 20 && !File.Exists(outputPath); i++)
@@ -280,6 +290,10 @@ public static class PandocConverter
 
             return new PandocConvertResult(true, outputPath, null, note);
         }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
         catch (Exception ex)
         {
             return new PandocConvertResult(
@@ -300,8 +314,9 @@ public static class PandocConverter
         var args = new List<string>
         {
             inputPath,
-            "-f", "markdown",
-            "-t", outputFormat,
+            // Raw TeX in an imported text could read files from this computer into the result.
+            "-f", outputFormat is "pdf" or "tex" ? "markdown-raw_tex" : "markdown",
+            "-t", outputFormat == "tex" ? "latex" : outputFormat,
             "-o", outputPath,
             "--wrap=preserve",
             "--markdown-headings=atx",
@@ -312,17 +327,13 @@ public static class PandocConverter
             args.AddRange(extraArgs);
         }
 
-        using var process = StartPandoc(args);
-        string stderr = await process.StandardError.ReadToEndAsync(cancellationToken);
-        string stdout = await process.StandardOutput.ReadToEndAsync(cancellationToken);
-        await process.WaitForExitAsync(cancellationToken);
-
-        if (process.ExitCode != 0)
+        var (exitCode, stdout, stderr) = await RunAsync("pandoc", args, cancellationToken);
+        if (exitCode != 0)
         {
             string detail = string.IsNullOrWhiteSpace(stderr) ? stdout : stderr;
             if (string.IsNullOrWhiteSpace(detail))
             {
-                detail = $"Pandoc exited with code {process.ExitCode}.";
+                detail = $"Pandoc exited with code {exitCode}.";
             }
 
             return new PandocConvertResult(false, null, detail.Trim(), engineLabel);
@@ -384,6 +395,49 @@ public static class PandocConverter
         }
 
         return null;
+    }
+
+    /// <summary>The printed page may show images and styles, but may not run or load anything else.</summary>
+    private const string PrintPolicy =
+        "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; " +
+        "img-src file: data: https: http:; style-src 'unsafe-inline' file:; font-src file: data:\" />\n";
+
+    private static readonly TimeSpan MaxRunTime = TimeSpan.FromMinutes(5);
+
+    /// <summary>
+    /// Runs a program to its end. Both outputs are read together, because a full one would block the
+    /// program, and the program stops when the person cancels or when it takes too long.
+    /// </summary>
+    private static async Task<(int ExitCode, string Output, string Error)> RunAsync(
+        string fileName,
+        IEnumerable<string> arguments,
+        CancellationToken cancellationToken)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(MaxRunTime);
+        using Process process = StartProcess(fileName, arguments);
+        try
+        {
+            Task<string> output = process.StandardOutput.ReadToEndAsync(timeout.Token);
+            Task<string> error = process.StandardError.ReadToEndAsync(timeout.Token);
+            await process.WaitForExitAsync(timeout.Token);
+            return (process.ExitCode, await output, await error);
+        }
+        catch (OperationCanceledException)
+        {
+            try
+            {
+                process.Kill(entireProcessTree: true);
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
+            {
+                // It ended by itself in the meantime.
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+            throw new TimeoutException(
+                $"{Path.GetFileNameWithoutExtension(fileName)} did not finish within {MaxRunTime.TotalMinutes:0} minutes.");
+        }
     }
 
     private static Process StartPandoc(IEnumerable<string> arguments) =>

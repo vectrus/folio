@@ -41,6 +41,50 @@ public partial class MainWindow : Window
         Title = "Folio";
     }
 
+    /// <summary>Offers texts that an earlier run could not save, for example after a crash.</summary>
+    public void OfferRecovery()
+    {
+        RecoveryStore.RemoveOldDismissed();
+        var entries = RecoveryStore.List();
+        if (entries.Count == 0)
+        {
+            return;
+        }
+
+        string names = string.Join("\n", entries.Take(8).Select(e => $"• {e.Title} ({e.Utc.ToLocalTime():d MMM HH:mm})"));
+        if (entries.Count > 8)
+        {
+            names += $"\n• and {entries.Count - 8} more";
+        }
+
+        var answer = MessageBox.Show(
+            this,
+            "Folio stopped before these texts were saved:\n\n" + names +
+            "\n\nOpen them now? They open as new tabs, and the original files stay as they are.",
+            "Folio",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Question,
+            MessageBoxResult.Yes);
+        if (answer == MessageBoxResult.Yes)
+        {
+            foreach (RecoveryEntry entry in entries)
+            {
+                OpenUntitledWithText(entry.Markdown, entry.TabTitle);
+                if (GetSelectedView() is { } recovered)
+                {
+                    recovered.SuggestedSavePath = entry.Path;
+                    recovered.LibraryTarget = entry.LibraryItem;
+                }
+
+                RecoveryStore.Forget(entry.Id);
+            }
+        }
+        else
+        {
+            RecoveryStore.Dismiss(entries);
+        }
+    }
+
     private void ShowTabs()
     {
         EmptyStatePanel.Visibility = Visibility.Collapsed;
@@ -106,6 +150,23 @@ public partial class MainWindow : Window
     public void OpenNewUntitledTab()
     {
         AttachTab(new MarkdownTabView(null));
+    }
+
+    /// <summary>Opens a library item, or shows its tab when it is already open.</summary>
+    private void OpenLibraryItem(string markdown, string title, LibraryItemRef target)
+    {
+        foreach (var pair in _views)
+        {
+            if (pair.Value.LibraryTarget == target)
+            {
+                Tabs.SelectedItem = pair.Key;
+                return;
+            }
+        }
+
+        var view = new MarkdownTabView(null) { LibraryTarget = target };
+        AttachTab(view);
+        view.LoadText(markdown, markDirty: false, displayNameOverride: title);
     }
 
     public void OpenUntitledWithText(
@@ -450,7 +511,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (view.IsUntitled)
+        if (view.IsUntitled && view.LibraryTarget is null)
         {
             SaveUntitledWithLibraryOption(view);
             return;
@@ -519,6 +580,7 @@ public partial class MainWindow : Window
             (markdown, title) => OpenUntitledWithText(markdown, title),
             (markdown, title, projectId, itemId) => OpenDiscussFromLibrary(markdown, title, projectId, itemId))
         {
+            OpenLibraryItem = OpenLibraryItem,
             Owner = this,
         };
         dialog.ShowDialog();
@@ -528,6 +590,7 @@ public partial class MainWindow : Window
     {
         var dialog = new MemoryWindow((markdown, title) => OpenUntitledWithText(markdown, title))
         {
+            OpenLibraryItem = OpenLibraryItem,
             Owner = this,
         };
         dialog.ShowDialog();
@@ -922,6 +985,23 @@ public partial class MainWindow : Window
         OpenBlogDraft(title, markdown, initialBrief: null, view?.SelectedMarkdown);
     }
 
+    private void VoiceMenuItem_Click(object sender, RoutedEventArgs e) =>
+        new VoiceWindow { Owner = this }.ShowDialog();
+
+    /// <summary>Reads the selection, or the whole text when nothing is selected.</summary>
+    private void ReadAloudMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        var view = GetSelectedView();
+        string text = view is null ? string.Empty : view.HasSelection ? view.SelectedMarkdown : view.MarkdownText;
+        if (view is null || string.IsNullOrWhiteSpace(text))
+        {
+            MessageBox.Show(this, "Open a text first.", "Folio", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        new ReadAloudWindow(view.DisplayName, text) { Owner = this }.ShowDialog();
+    }
+
     private void OpenBlogDraft(string title, string markdown, string? initialBrief, string? editorSelection = null)
     {
         var dialog = new BlogWindow(
@@ -1173,10 +1253,17 @@ public partial class MainWindow : Window
 
     private void Window_Closing(object sender, CancelEventArgs e)
     {
-        // Snapshot keys first; ConfirmDiscardOrSave may keep tabs open.
+        // Ask about every tab before closing any. Cancel then leaves all of them open, also the ones
+        // that were already answered.
         foreach (var tabItem in _views.Keys.ToList())
         {
-            if (!TryCloseTab(tabItem))
+            if (!_views[tabItem].IsDirty)
+            {
+                continue;
+            }
+
+            Tabs.SelectedItem = tabItem;
+            if (!_views[tabItem].ConfirmDiscardOrSave())
             {
                 e.Cancel = true;
                 return;

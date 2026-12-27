@@ -169,7 +169,7 @@ public sealed class SessionSourceBag
             section.AppendLine(string.IsNullOrWhiteSpace(source.Markdown) ? "(no extracted text)" : source.Markdown.Trim());
             section.AppendLine();
 
-            string chunk = section.ToString();
+            string chunk = source.LocalOnly ? LocalOnlyText.Label(section.ToString()) : section.ToString();
             if (sb.Length + chunk.Length > maxCharacters)
             {
                 int remaining = maxCharacters - sb.Length;

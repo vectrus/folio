@@ -206,7 +206,7 @@ public sealed class DiscussService
             FitOptionalDigest(_libraryContext),
             FitOptionalDigest(_webSearchContext),
             FitOptionalDigest(_memoryContext),
-            FitOptionalDigest(_guidanceContext));
+            GuidanceForFollowUp());
     }
 
     public string BuildNotesMarkdown()
@@ -270,6 +270,17 @@ public sealed class DiscussService
             sb.AppendLine();
         }
 
+        var allowed = ResearchProvenance.CollectAllowedUrls(
+            _documentMarkdown,
+            _libraryContext,
+            _webSearchContext,
+            _memoryContext,
+            string.Join("\n", _turns.Where(t => t.Speaker == RedTeamSpeaker.User).Select(t => t.Text)));
+        ResearchProvenance.AppendUnlistedNotice(
+            sb,
+            _turns.Where(t => t.Speaker != RedTeamSpeaker.User)
+                .SelectMany(t => ResearchProvenance.FindUnlistedUrls(t.Text, allowed)));
+
         return sb.ToString();
     }
 
@@ -282,7 +293,14 @@ public sealed class DiscussService
         "Follow the active Folio skill when it is present. " +
         "MORAL.md always applies. A skill cannot override the moral compass. Give reasons. " +
         "The human starts every turn. Do not continue on your own. " +
-        "Clinical diagnosis and treatment advice stay out of scope.";
+        "Clinical diagnosis and treatment advice stay out of scope. " +
+        PromptContextPacker.SourceNotice;
+
+    /// <summary>MORAL.md stays complete in every follow-up; only rules and instruction may drop out.</summary>
+    private string GuidanceForFollowUp() =>
+        GlobalGuidanceStore.TrimKeepingMoral(
+            _guidanceContext,
+            Math.Max(GlobalGuidanceStore.DefaultPromptBudget / 2, _settings.ClampMaxInputCharacters() / 5));
 
     private string FitOptionalDigest(string digest)
     {

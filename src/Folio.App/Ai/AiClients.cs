@@ -10,10 +10,29 @@ public static class AiClients
     /// <summary>Tests inject a fake handler. Production leaves this null.</summary>
     internal static HttpMessageHandler? HandlerOverrideForTests { get; set; }
 
+    /// <summary>
+    /// Every question to a model passes here. The wrapper keeps the call log and stops text from a
+    /// project that is marked for local models only.
+    /// </summary>
     public static IAiClient Create(AppSettings settings, ModelSlot slot, AiActivity activity)
     {
         ArgumentNullException.ThrowIfNull(settings);
         settings.EnsureConnections();
+        AiConnection connection = settings.ConnectionOf(slot);
+        string host = Uri.TryCreate(connection.BaseAddress, UriKind.Absolute, out Uri? address)
+            ? address.Host
+            : connection.Kind.ToString();
+        return new GuardedAiClient(
+            CreateCore(settings, slot, activity),
+            activity,
+            connection.Name,
+            host,
+            settings.IsLocalSlot(slot),
+            settings.ModelIdOf(slot));
+    }
+
+    private static IAiClient CreateCore(AppSettings settings, ModelSlot slot, AiActivity activity)
+    {
 
         AiConnection connection = settings.ConnectionOf(slot);
         string model = settings.ResolveModelId(settings.ProviderOf(slot), settings.ModelIdOf(slot));

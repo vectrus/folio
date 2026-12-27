@@ -57,7 +57,7 @@ public class BlogPostServiceTests
         Assert.Contains("Do not invent them", prompt);
         Assert.Contains("ask Julius", prompt);
         Assert.Contains("Introduce every named person", prompt);
-        Assert.Contains("Wiens belang dient dit?", prompt);
+        Assert.Contains("Whose interest does this serve?", prompt);
         Assert.Contains("Make no bold claims", prompt);
     }
 

@@ -40,7 +40,7 @@ public partial class SelectionAssistWindow : Window
         string guidance = string.Empty;
         try
         {
-            guidance = GlobalGuidanceStore.FromSettings(_settings).LoadMoralPromptMarkdown(4_000);
+            guidance = GlobalGuidanceStore.FromSettings(_settings).LoadMoralPromptMarkdown();
         }
         catch
         {

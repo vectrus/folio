@@ -72,6 +72,7 @@ public static class SetupCheck
     public const string GhostscriptCommand =
         "$exe = \"$env:TEMP\\gs10081w64.exe\"\n" +
         "Invoke-WebRequest https://github.com/ArtifexSoftware/ghostpdl-downloads/releases/download/gs10081/gs10081w64.exe -OutFile $exe\n" +
+        "if ((Get-FileHash $exe -Algorithm SHA256).Hash -ne 'E661BFBBBBBD3935A5B6F26DD5E5856E3B1434288178A1132BE1CDD5FC28ADB8') { Remove-Item $exe; throw 'The download differs from the published file. Nothing was installed.' }\n" +
         "Start-Process $exe -ArgumentList '/S', \"/D=$env:LOCALAPPDATA\\Programs\\gs\\gs10.08.1\" -Wait";
 
     public static Task<IReadOnlyList<SetupGroup>> RunAsync(AppSettings settings) =>
@@ -119,7 +120,7 @@ public static class SetupCheck
                     Describe(probe.Run(ocrmypdf, "--version"), ocrmypdf))
                 : new SetupItem("ocrmypdf", "OCRmyPDF", "Drives Tesseract and adds the text to the page.", SetupState.Missing,
                     hasPython ? "Not found." : pythonFirst,
-                    hasPython ? $"& '{python}' -m pip install --user ocrmypdf" : null,
+                    hasPython ? $"& '{python!.Replace("'", "''")}' -m pip install --user ocrmypdf" : null,
                     "https://ocrmypdf.readthedocs.io/en/latest/installation.html"),
             languages,
             marker is not null
@@ -128,7 +129,7 @@ public static class SetupCheck
                     "Better at columns and tables. Large and slow without a graphics card. Its licence limits commercial use.",
                     SetupState.Missing,
                     hasPython ? "Not found. Folio works without it." : pythonFirst,
-                    hasPython ? $"& '{python}' -m pip install --user marker-pdf" : null,
+                    hasPython ? $"& '{python!.Replace("'", "''")}' -m pip install --user marker-pdf" : null,
                     "https://github.com/datalab-to/marker"),
         };
 

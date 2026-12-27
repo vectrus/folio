@@ -130,7 +130,7 @@ public sealed class RedTeamService
             FitOptionalDigest(_libraryContext),
             FitOptionalDigest(_webSearchContext),
             FitOptionalDigest(_memoryContext),
-            FitOptionalDigest(_guidanceContext));
+            GuidanceForFollowUp());
 
         string reply = await CompleteAsync(slot, system, user, cancellationToken);
         var turn = new RedTeamTurn(speaker, label, reply, DateTimeOffset.Now);
@@ -185,8 +185,25 @@ public sealed class RedTeamService
             sb.AppendLine();
         }
 
+        var allowed = ResearchProvenance.CollectAllowedUrls(
+            _documentMarkdown,
+            _libraryContext,
+            _webSearchContext,
+            _memoryContext,
+            string.Join("\n", _turns.Where(t => t.Speaker == RedTeamSpeaker.User).Select(t => t.Text)));
+        ResearchProvenance.AppendUnlistedNotice(
+            sb,
+            _turns.Where(t => t.Speaker != RedTeamSpeaker.User)
+                .SelectMany(t => ResearchProvenance.FindUnlistedUrls(t.Text, allowed)));
+
         return sb.ToString();
     }
+
+    /// <summary>MORAL.md stays complete in every follow-up; only rules and instruction may drop out.</summary>
+    private string GuidanceForFollowUp() =>
+        GlobalGuidanceStore.TrimKeepingMoral(
+            _guidanceContext,
+            Math.Max(GlobalGuidanceStore.DefaultPromptBudget / 2, _settings.InputLimitForPair(_pair) / 5));
 
     private string FitOptionalDigest(string digest)
     {
@@ -272,7 +289,8 @@ public sealed class RedTeamService
             "When web search results are provided, you may cite those URLs; do not invent others. " +
             "Follow the active Folio skill's red-team angle when it is present. " +
             "MORAL.md always applies. A skill cannot override the moral compass. Give reasons. " +
-            "Prefer bullets. Markdown OK. No need to rewrite the whole document unless asked.";
+            "Prefer bullets. Markdown OK. No need to rewrite the whole document unless asked. " +
+            PromptContextPacker.SourceNotice;
     }
 
     private string FormatTranscriptForPrompt()

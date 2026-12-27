@@ -11,7 +11,8 @@ public static class LibraryMentionFinder
     public static IReadOnlyList<SessionSource> FindRelatedSources(
         LibraryStore store,
         string corpus,
-        IReadOnlyCollection<string> alreadyIncludedItemIds)
+        IReadOnlyCollection<string> alreadyIncludedItemIds,
+        string? currentProjectId = null)
     {
         var included = new HashSet<string>(alreadyIncludedItemIds, StringComparer.OrdinalIgnoreCase);
         var includedHashes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -20,9 +21,16 @@ public static class LibraryMentionFinder
 
         foreach (var project in store.ListProjects())
         {
+            if (project.Sharing != ProjectSharing.Shared &&
+                !string.Equals(project.Id, currentProjectId, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
             foreach (var item in project.Items)
             {
-                if (included.Contains(item.Id) ||
+                if (item.HiddenFromMemory ||
+                    included.Contains(item.Id) ||
                     (item.IsLink && included.Contains(item.LinkedItemId!)) ||
                     item.IsCompanionCopy)
                 {
@@ -50,7 +58,7 @@ public static class LibraryMentionFinder
                     continue;
                 }
 
-                found.Add(ToSource(project.Id, item, markdown));
+                found.Add(ToSource(project.Id, item, markdown, project.Sharing == ProjectSharing.LocalModelsOnly));
                 included.Add(item.Id);
             }
         }
@@ -142,20 +150,6 @@ public static class LibraryMentionFinder
             return true;
         }
 
-        if (markdown.Contains("Kristensen", StringComparison.OrdinalIgnoreCase) &&
-            corpus.Contains("Kristensen", StringComparison.OrdinalIgnoreCase))
-        {
-            return true;
-        }
-
-        if (markdown.Contains("technocrat", StringComparison.OrdinalIgnoreCase) &&
-            corpus.Contains("technocrat", StringComparison.OrdinalIgnoreCase) &&
-            (corpus.Contains("book", StringComparison.OrdinalIgnoreCase) ||
-             corpus.Contains("boek", StringComparison.OrdinalIgnoreCase)))
-        {
-            return true;
-        }
-
         return false;
     }
 
@@ -186,7 +180,11 @@ public static class LibraryMentionFinder
         return null;
     }
 
-    public static SessionSource ToSource(string projectId, LibraryItem item, string markdown) =>
+    public static SessionSource ToSource(
+        string projectId,
+        LibraryItem item,
+        string markdown,
+        bool localOnly = false) =>
         new(
             item.Title,
             LocalCheckSource.IsLocalCheckHint(item.SourceHint) ? SessionSourceKind.LocalCheck : SessionSourceKind.Library,
@@ -196,5 +194,6 @@ public static class LibraryMentionFinder
                 : null,
             hint: item.SourceHint,
             libraryProjectId: projectId,
-            libraryItemId: item.Id);
+            libraryItemId: item.Id,
+            localOnly: localOnly);
 }

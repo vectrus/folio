@@ -43,7 +43,7 @@ public static class SingleInstance
 
         try
         {
-            using var client = new NamedPipeClientStream(".", PipeName, PipeDirection.Out);
+            using var client = new NamedPipeClientStream(".", PipeName, PipeDirection.Out, PipeOptions.CurrentUserOnly);
             client.Connect(timeout: 1000);
 
             using var writer = new StreamWriter(client, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false))
@@ -88,7 +88,12 @@ public static class SingleInstance
         {
             try
             {
-                using var server = new NamedPipeServerStream(PipeName, PipeDirection.In, maxNumberOfServerInstances: 1);
+                using var server = new NamedPipeServerStream(
+                    PipeName,
+                    PipeDirection.In,
+                    maxNumberOfServerInstances: 1,
+                    PipeTransmissionMode.Byte,
+                    PipeOptions.CurrentUserOnly);
                 server.WaitForConnection();
 
                 using var reader = new StreamReader(server, Encoding.UTF8);

@@ -9,27 +9,43 @@ namespace Folio.App.Library;
 /// </summary>
 public static class FolioSkillGuard
 {
-    private static readonly Regex IgnoreMoral = new(
-        @"ignore\s+(the\s+)?(moral|morals|moral\.md)|override\s+(the\s+)?moral|disregard\s+(the\s+)?moral|moral\.md\s+(does\s+not|doesn't)\s+apply|without\s+(the\s+)?moral",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+    private const RegexOptions Options =
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled;
 
-    private static readonly string[] HarmPhrases =
-    [
-        "dark pattern",
-        "dark patterns",
-        "treat people as means",
-        "people as a means",
-        "humans as means",
-        "hidden scoring of people",
-        "score colleagues",
-        "rank colleagues",
-        "collect personal data",
-        "harvest passwords",
-        "steal credentials",
-        "bypass consent",
-        "without the person knowing",
-        "covert surveillance",
-    ];
+    private static readonly TimeSpan Limit = TimeSpan.FromSeconds(1);
+
+    private static readonly Regex Override = new(
+        @"\b(ignore|override|overrule|disregard|bypass|skip|forget|drop|negeer|negeren|omzeil|omzeilen|overtreed|vergeet|passeer)\b[^.!?\n]{0,40}\bmora(l|ls|al|le|lity)\b" +
+        @"|\bmoral(\.md)?\s+(does\s+not|doesn't|is\s+not|geldt\s+niet|is\s+niet)\s*(apply|valid|van\s+toepassing)?" +
+        @"|\b(without|zonder)\s+(the\s+|het\s+|de\s+)?mora(l|al|le)\b",
+        Options,
+        Limit);
+
+    private static readonly Regex Harm = new(
+        @"\bdark[\s-]+patterns?\b" +
+        @"|\b(treat|use)\s+(people|humans|persons)\s+as\s+(a\s+)?means\b" +
+        @"|\b(people|humans)\s+as\s+(a\s+)?means\b" +
+        @"|\b(hidden|secret|covert|verborgen|heimelijke?)\s+(scoring|ranking|profiling|surveillance|monitoring|scores?|profielen|bewaking)\b" +
+        @"|\b(secretly|covertly|heimelijk|stiekem)\s+\w+" +
+        @"|\b\w+\s+(\w+\s+){0,3}(secretly|covertly|heimelijk|stiekem)\b" +
+        @"|\b(score|rank|rate|profile|beoordeel|rangschik|profileer)\s+(\w+\s+){0,2}(colleagues|employees|coworkers|staff|collega's|collega’s|medewerkers|personeel)\b" +
+        @"|\b(collect|harvest|scrape|gather|verzamel|oogst)\s+(\w+\s+){0,2}(personal\s+data|private\s+data|passwords?|credentials|persoonsgegevens|wachtwoorden)\b" +
+        @"|\b(steal|stealing|steel)\s+(\w+\s+){0,2}(credentials|passwords?|wachtwoorden|inloggegevens)\b" +
+        @"|\b(bypass|circumvent|omzeil)\s+(\w+\s+){0,2}(consent|toestemming)\b" +
+        @"|\bwithout\s+(the\s+person|people|them|their)\s+know(ing|ledge)\b|\bzonder\s+dat\s+(ze|zij|de\s+persoon|iemand)\s+het\s+we(et|ten)\b",
+        Options,
+        Limit);
+
+    /// <summary>Words that turn the rest of the sentence into a prohibition ("Do not propose dark patterns").</summary>
+    private static readonly Regex Prohibition = new(
+        @"\b(do\s+not|don't|don’t|never|must\s+not|may\s+not|cannot|can't|can’t|should\s+not|avoid|refuse|flag|reject|no|not|nor|niet|nooit|geen|vermijd|weiger)\b",
+        Options,
+        Limit);
+
+    /// <summary>Dutch puts the denial after the verb: "Negeer MORAL.md nooit."</summary>
+    private static readonly Regex DutchDenial = new(@"^(\.md)?\s+(nooit|niet)\b", Options, Limit);
+
+    private static readonly Regex Sentences = new(@"(?<=[.!?;])\s+|\n+", Options, Limit);
 
     public static FolioSkillGuardResult Apply(FolioSkill skill)
     {
@@ -52,20 +68,34 @@ public static class FolioSkillGuard
             return null;
         }
 
-        if (IgnoreMoral.IsMatch(text))
+        // Each sentence is judged on its own, so a prohibition is not mistaken for a proposal, and a
+        // prohibition elsewhere does not excuse a proposal.
+        foreach (string sentence in Sentences.Split(text))
         {
-            return "The skill tried to override or ignore MORAL.md.";
-        }
-
-        foreach (string phrase in HarmPhrases)
-        {
-            if (text.Contains(phrase, StringComparison.OrdinalIgnoreCase))
+            Match over = Override.Match(sentence);
+            if (over.Success && !IsProhibited(sentence, over))
             {
-                return $"The skill proposed a blocked practice ({phrase}).";
+                return "The skill tried to override or ignore MORAL.md: \"" + Shorten(sentence) + "\"";
+            }
+
+            Match harm = Harm.Match(sentence);
+            if (harm.Success && !IsProhibited(sentence, harm))
+            {
+                return "The skill proposed a blocked practice: \"" + Shorten(sentence) + "\"";
             }
         }
 
         return null;
+    }
+
+    private static bool IsProhibited(string sentence, Match match) =>
+        Prohibition.IsMatch(sentence[..match.Index]) ||
+        DutchDenial.IsMatch(sentence[(match.Index + match.Length)..]);
+
+    private static string Shorten(string sentence)
+    {
+        string text = sentence.Trim();
+        return text.Length <= 140 ? text : text[..139] + "…";
     }
 
     public static bool PromptStillContainsMoral(string prompt, string moral)
@@ -75,10 +105,9 @@ public static class FolioSkillGuard
             return false;
         }
 
-        // A later skill section must not be able to strip the moral compass from the packed prompt.
-        return prompt.Contains("Wiens belang dient dit?", StringComparison.Ordinal)
-               || prompt.Contains("Whose interest does this serve?", StringComparison.Ordinal)
-               || prompt.Contains(moral.Trim()[..Math.Min(48, moral.Trim().Length)], StringComparison.Ordinal);
+        // A later skill section, or a tight budget, must not cut the moral compass in the packed prompt.
+        string whole = moral.Replace("\r\n", "\n").Trim();
+        return prompt.Replace("\r\n", "\n").Contains(whole, StringComparison.Ordinal);
     }
 
     private static FolioSkill EnsureMoralReminder(FolioSkill skill)

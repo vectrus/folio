@@ -5,8 +5,11 @@
 **Library → Library…** keeps documents, notes and sources together in projects. Folio stores copies as Markdown; your original files stay where they are.
 
 - **Link folder…** connects a project to a folder of your own, for example under Documents.
+- Open an item, change it, and choose **Save**: Folio overwrites that item, and its Markdown file if it has one. **Save As…** makes a new file.
 - The same text is stored once. A second project gets a link to it.
-- Delete moves an item to the trash. It is gone only when you empty the trash.
+- Delete moves an item or a whole project to the trash. It is gone only when you empty the trash under **Geometric memory → Trash…**.
+- When you import a newer version of the same file or page, the earlier text goes to the trash as well. The last five versions stay.
+- **Who may read this project** decides what other sessions see. Memory normally looks in every project. A private project is read only by sessions that attach it. With **Only models on this computer**, Folio also refuses to send its text to an online model. This does not cover a document that you open from the project in a tab.
 
 The library is in `%AppData%\Folio\Library`. You can choose another folder in Settings, for example one that is backed up.
 
@@ -18,7 +21,7 @@ It compares words, not meaning. A Dutch and an English text about the same subje
 
 ## Guidance
 
-**Library → Guidance, rules, and moral…** holds the instructions every session receives: how to work, the standing rules, and the moral compass. You can edit them. They steer the models but cannot guarantee what a model does.
+**Library → Guidance, rules, and moral…** holds the instructions every session receives: how to work, the standing rules, and the moral compass. You can edit them. `MORAL.md` goes with every question in full; Folio does not start a session in which it does not fit. These files steer the models but cannot guarantee what a model does.
 
 ## Back up
 

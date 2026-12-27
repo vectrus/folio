@@ -43,7 +43,9 @@ public partial class GuidanceWindow : Window
         _savedMoral = snapshot.Moral;
         PathText.Text = $"Guidance folder: {snapshot.Directory}";
         ReloadSkills(keepId: _selectedSkill?.Id);
-        StatusText.Text = "Saved files are loaded into Research and Red-team. MORAL.md always stays on.";
+        StatusText.Text = _store.MoralDiffersFromDefault()
+            ? "MORAL.md holds your own text. Folio ships a newer one; Restore defaults puts it in place."
+            : "Saved files are loaded into every AI session. MORAL.md always stays on.";
         UpdateEditorTitle();
     }
 
@@ -90,6 +92,17 @@ public partial class GuidanceWindow : Window
 
         if (string.Equals(SkillBox.Text.Trim(), _selectedSkill.Markdown.Trim(), StringComparison.Ordinal))
         {
+            return;
+        }
+
+        if (FolioSkillGuard.FindProblem(SkillBox.Text) is { } problem)
+        {
+            MessageBox.Show(
+                this,
+                "Your change to \"" + _selectedSkill.Title + "\" was not saved.\n\n" + problem,
+                "Folio",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
             return;
         }
 
@@ -215,15 +228,22 @@ public partial class GuidanceWindow : Window
         try
         {
             _store.Save(InstructionBox.Text, RulesBox.Text, MoralBox.Text);
+            _savedInstruction = InstructionBox.Text;
+            _savedRules = RulesBox.Text;
+            _savedMoral = MoralBox.Text;
+            if (FolioSkillGuard.FindProblem(SkillBox.Text) is { } problem)
+            {
+                StatusText.Text = "Instruction, rules, and moral are saved. The skill is not: " + problem;
+                UpdateEditorTitle();
+                return;
+            }
+
             if (_selectedSkill is not null && !string.IsNullOrWhiteSpace(SkillBox.Text))
             {
                 _selectedSkill = _skills.Save(SkillBox.Text, _selectedSkill.Id);
             }
 
             ReloadSkills(keepId: _selectedSkill?.Id);
-            _savedInstruction = InstructionBox.Text;
-            _savedRules = RulesBox.Text;
-            _savedMoral = MoralBox.Text;
             StatusText.Text = "Saved global instruction, rules, moral, and Folio skills.";
             UpdateEditorTitle();
         }

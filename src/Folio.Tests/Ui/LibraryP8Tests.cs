@@ -6,10 +6,10 @@ namespace Folio.Tests.Ui;
 public class LibraryP8Tests
 {
     [Fact]
-    public void DeleteProject_WarnsThatDeletionIsPermanent_AndDefaultsToNo()
+    public void DeleteProject_SaysItGoesToTheTrash_AndDefaultsToNo()
     {
         string source = File.ReadAllText(Path.Combine(UiInventory.FindAppDirectory(), "LibraryWindow.xaml.cs"));
-        Assert.Contains("Permanently delete project", source, StringComparison.Ordinal);
+        Assert.Contains("It moves to the trash.", source, StringComparison.Ordinal);
         Assert.Contains("MessageBoxResult.No", source, StringComparison.Ordinal);
         Assert.Contains("itemCount", source, StringComparison.Ordinal);
     }

@@ -5,6 +5,7 @@ using Folio.App.Ai;
 using Folio.App.Library;
 using Folio.App.Search;
 using Folio.App.Theme;
+using Folio.App.Voice;
 
 namespace Folio.App;
 
@@ -39,7 +40,7 @@ public partial class BlogWindow : Window
         LanguageCombo.Items.Add("Nederlands");
         LanguageCombo.Items.Add("English");
         LanguageCombo.SelectedIndex = 0;
-        VoiceBox.Text = BlogVoice.DefaultProfile("nl");
+        LoadStyle();
         if (!string.IsNullOrWhiteSpace(initialBrief))
         {
             BriefBox.Text = initialBrief.Trim();
@@ -149,7 +150,42 @@ public partial class BlogWindow : Window
             return;
         }
 
-        VoiceBox.Text = BlogVoice.DefaultProfile(SelectedLanguage);
+        LoadStyle();
+    }
+
+    /// <summary>The saved profile and own texts for the chosen language.</summary>
+    private void LoadStyle()
+    {
+        var style = VoiceProfileStore.FromSettings();
+        VoiceBox.Text = style.LoadProfile(SelectedLanguage);
+        int samples = style.ListSamples(SelectedLanguage).Count;
+        UseSamplesCheck.IsEnabled = samples > 0;
+        UseSamplesCheck.Content = samples == 0
+            ? "No own texts added yet"
+            : $"Use your own texts as examples of style ({samples})";
+    }
+
+    private void StyleAndVoice_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy || _session is not null)
+        {
+            return;
+        }
+
+        new VoiceWindow(SelectedLanguage) { Owner = this }.ShowDialog();
+        LoadStyle();
+    }
+
+    private void ReadAloud_Click(object sender, RoutedEventArgs e)
+    {
+        string? draft = _session?.Turns.LastOrDefault(t => t.Speaker == RedTeamSpeaker.ModelA)?.Text;
+        if (string.IsNullOrWhiteSpace(draft))
+        {
+            StatusText.Text = "There is no draft to read yet.";
+            return;
+        }
+
+        new ReadAloudWindow(_documentTitle, draft, SelectedLanguage) { Owner = this }.ShowDialog();
     }
 
     private void ResetVoice_Click(object sender, RoutedEventArgs e)
@@ -585,8 +621,26 @@ public partial class BlogWindow : Window
         };
     }
 
+    private readonly string _recoveryId = Guid.NewGuid().ToString("N");
+
+    /// <summary>A round costs time and money, so its text survives a crash until this window closes.</summary>
+    private void KeepForRecovery()
+    {
+        if (_session is not null)
+        {
+            RecoveryStore.Keep(_recoveryId, "Blog draft: " + _documentTitle, null, _session.BuildNotesMarkdown());
+        }
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        RecoveryStore.Forget(_recoveryId);
+        base.OnClosed(e);
+    }
+
     private void AppendTurn(RedTeamTurn turn)
     {
+        KeepForRecovery();
         var block = new Border
         {
             Margin = new Thickness(0, 0, 0, 12),
@@ -714,7 +768,10 @@ public partial class BlogWindow : Window
                 pair: pair,
                 sessionSourcesContext: packed.SessionSourcesMarkdown,
                 furtherReadingContext: packed.FurtherReadingMarkdown,
-                localCheckInstruction: LocalCheckInstruction);
+                localCheckInstruction: LocalCheckInstruction,
+                writingSamples: UseSamplesCheck.IsChecked == true
+                    ? VoiceProfileStore.FromSettings(settings).BuildSamplesPrompt(SelectedLanguage)
+                    : null);
 
             StatusText.Text = packed.StatusSummary + " Model A writing the draft…";
             AppendTurn(await _session.RunPrimaryDraftAsync(_cts.Token));
@@ -729,6 +786,7 @@ public partial class BlogWindow : Window
             AskAButton.IsEnabled = true;
             AskBButton.IsEnabled = true;
             NotesButton.IsEnabled = _session.OpeningRoundComplete;
+            ReadAloudButton.IsEnabled = NotesButton.IsEnabled;
             SaveLibraryButton.IsEnabled = _session.OpeningRoundComplete;
             StartButton.Content = "Restart blog draft";
         }
@@ -810,6 +868,7 @@ public partial class BlogWindow : Window
 
             StatusText.Text = "Ready for another question. The draft stays unpublished.";
             NotesButton.IsEnabled = true;
+            ReadAloudButton.IsEnabled = NotesButton.IsEnabled;
             SaveLibraryButton.IsEnabled = true;
         }
         catch (OperationCanceledException)
@@ -989,6 +1048,7 @@ public partial class BlogWindow : Window
         AskAButton.IsEnabled = !busy && _session is not null;
         AskBButton.IsEnabled = !busy && _session is not null;
         NotesButton.IsEnabled = !busy && _session is not null && _session.OpeningRoundComplete;
+        ReadAloudButton.IsEnabled = NotesButton.IsEnabled;
         SaveLibraryButton.IsEnabled = !busy && _session is not null && _session.OpeningRoundComplete;
         UserInput.IsEnabled = !busy && _session is not null;
         StopButton.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;

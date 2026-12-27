@@ -14,6 +14,18 @@ public enum LibraryItemKind
     Other,
 }
 
+public enum ProjectSharing
+{
+    /// <summary>Memory may use these items in any session.</summary>
+    Shared,
+
+    /// <summary>Only sessions that attach this project read it.</summary>
+    ThisProjectOnly,
+
+    /// <summary>As <see cref="ThisProjectOnly"/>, and only models on this computer may read it.</summary>
+    LocalModelsOnly,
+}
+
 public sealed class LibraryIndex
 {
     public int SchemaVersion { get; set; } = 1;
@@ -45,6 +57,9 @@ public sealed class LibraryProject
 
     public DateTimeOffset CreatedUtc { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset UpdatedUtc { get; set; } = DateTimeOffset.UtcNow;
+
+    /// <summary>Whether sessions about something else, or internet models, may read this project.</summary>
+    public ProjectSharing Sharing { get; set; } = ProjectSharing.Shared;
 
     /// <summary>Preferred item ids when continuing work (token-efficient focus).</summary>
     public List<string> FocusItemIds { get; set; } = new();
@@ -145,13 +160,26 @@ public sealed class TrashRecord
     public string ProjectName { get; set; } = string.Empty;
     public LibraryItem Item { get; set; } = new();
     public string? TrashDirectory { get; set; }
+
+    /// <summary>A text that an update replaced. The item itself is still in its project.</summary>
+    public bool IsEarlierVersion { get; set; }
+
+    /// <summary>A whole deleted project.</summary>
+    public bool IsProject { get; set; }
+
+    [JsonIgnore]
+    public string DisplayLabel =>
+        IsProject ? Item.Title
+        : IsEarlierVersion ? $"{Item.Title}, earlier version  ·  {ProjectName}"
+        : $"{Item.Title}  ·  {ProjectName}";
 }
 
 public sealed record LibraryAddResult(
     LibraryItem Item,
     string ProjectId,
     bool Reused,
-    bool Linked);
+    bool Linked,
+    bool Updated = false);
 
 public static class LibraryAudience
 {

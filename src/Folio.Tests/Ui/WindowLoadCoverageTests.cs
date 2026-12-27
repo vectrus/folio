@@ -58,6 +58,9 @@ public class WindowLoadCoverageTests
                 Close(new LibraryWindow((_, _) => { }));
                 Close(new MemoryWindow((_, _) => { }, store));
                 Close(new GuidanceWindow());
+                Close(new VoiceWindow());
+                Close(new VoiceWindow("en", showVoice: true));
+                Close(new ReadAloudWindow("Invented notes", "# Notes\n\nA short invented text to read aloud."));
                 Close(new ConvertDialog("# Notes", "notes.md"));
                 Close(new ImportUrlDialog());
                 Close(new CombineDialog());

@@ -95,12 +95,11 @@ public sealed class AnthropicClient : IAiClient
     public async Task<string> CompleteAsync(string systemPrompt, string userPrompt, CancellationToken cancellationToken = default)
     {
         var sb = new StringBuilder();
-        string prompt = userPrompt;
         bool truncated;
 
         for (int attempt = 0; attempt <= _maxContinuations; attempt++)
         {
-            (string chunk, truncated) = await CompleteOnceAsync(systemPrompt, prompt, cancellationToken);
+            (string chunk, truncated) = await CompleteOnceAsync(systemPrompt, userPrompt, sb.ToString(), cancellationToken);
             sb.Append(chunk);
 
             if (truncated && string.IsNullOrWhiteSpace(AiResponseText.VisibleAnswer(sb.ToString())))
@@ -119,13 +118,6 @@ public sealed class AnthropicClient : IAiClient
                     "AI output was truncated at the token limit after the maximum number of continuations. " +
                     "Raise Max output tokens / continuations in Settings, or combine without AI.");
             }
-
-            // Ask the model to continue seamlessly from the cut-off.
-            prompt =
-                "Continue the Markdown document exactly from where you stopped. " +
-                "Do not repeat earlier content. Output only the continuation.\n\n" +
-                "--- last characters of what you already wrote ---\n" +
-                TakeTail(sb.ToString(), 1500);
         }
 
         string result = AiResponseText.VisibleAnswer(sb.ToString()).Trim();
@@ -140,6 +132,7 @@ public sealed class AnthropicClient : IAiClient
     private async Task<(string Text, bool Truncated)> CompleteOnceAsync(
         string systemPrompt,
         string userPrompt,
+        string partialAnswer,
         CancellationToken cancellationToken)
     {
         var payload = new Dictionary<string, object?>
@@ -147,10 +140,7 @@ public sealed class AnthropicClient : IAiClient
             ["model"] = _model,
             ["max_tokens"] = _maxOutputTokens,
             ["system"] = systemPrompt,
-            ["messages"] = new[]
-            {
-                new { role = "user", content = userPrompt },
-            },
+            ["messages"] = AiConversation.Messages(null, userPrompt, partialAnswer),
         };
         if (_request?.Temperature is double temperature)
         {
@@ -216,41 +206,8 @@ public sealed class AnthropicClient : IAiClient
                 throw new InvalidOperationException(AiRequestErrors.Describe("Anthropic", response.StatusCode, body));
             }
 
-            await Task.Delay(GetRetryDelay(response, attempt), cancellationToken);
+            await Task.Delay(AiConversation.RetryDelay(response, attempt), cancellationToken);
         }
-    }
-
-    private static TimeSpan GetRetryDelay(HttpResponseMessage response, int attempt)
-    {
-        if (response.StatusCode == System.Net.HttpStatusCode.TooManyRequests &&
-            response.Headers.RetryAfter is { } retryAfter)
-        {
-            if (retryAfter.Delta is { } delta)
-            {
-                return delta;
-            }
-
-            if (retryAfter.Date is { } date)
-            {
-                TimeSpan wait = date - DateTimeOffset.UtcNow;
-                if (wait > TimeSpan.Zero)
-                {
-                    return wait;
-                }
-            }
-        }
-
-        return TimeSpan.FromSeconds(Math.Pow(2, attempt - 1));
-    }
-
-    private static string TakeTail(string text, int maxChars)
-    {
-        if (string.IsNullOrEmpty(text) || text.Length <= maxChars)
-        {
-            return text;
-        }
-
-        return text[^maxChars..];
     }
 
     private bool TryDropRejectedParameter(Dictionary<string, object?> payload, string body)
@@ -287,29 +244,15 @@ public sealed class AnthropicClient : IAiClient
         {
             return await _http.SendAsync(request, cancellationToken);
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // The person pressed Cancel. That is not a connection problem.
+            throw;
+        }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
             throw new InvalidOperationException(AiRequestErrors.Unreachable("Anthropic", ex), ex);
         }
-    }
-
-    private static string DescribeError(System.Net.HttpStatusCode status, string body)
-    {
-        try
-        {
-            using var doc = JsonDocument.Parse(body);
-            if (doc.RootElement.TryGetProperty("error", out var error) &&
-                error.TryGetProperty("message", out var message))
-            {
-                return $"Anthropic ({(int)status}): {message.GetString()}";
-            }
-        }
-        catch
-        {
-            // Fall through.
-        }
-
-        return $"Anthropic request failed ({(int)status}).";
     }
 
     internal static string StripMarkdownFences(string text)

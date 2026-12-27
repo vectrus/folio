@@ -5,6 +5,7 @@ using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
+using Folio.App.Library;
 using Folio.App.Theme;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Win32;
@@ -17,6 +18,9 @@ namespace Folio.App;
 /// </summary>
 public partial class MarkdownTabView : UserControl
 {
+    private readonly string _recoveryId = Guid.NewGuid().ToString("N");
+    private string? _loadedBase;
+
     private const string AssetsHost = "Folio.assets";
     private const string SourceHost = "Folio.local";
     private const string RenderHost = "Folio.render";
@@ -123,6 +127,11 @@ public partial class MarkdownTabView : UserControl
             _ = RenderFromEditorAsync(preserveScroll: false);
         }
 
+        if (markDirty)
+        {
+            RecoveryStore.Keep(_recoveryId, DisplayName, FilePath ?? SuggestedSavePath, Editor.Text ?? string.Empty, LibraryTarget);
+        }
+
         FocusEditor();
         RaiseTitleChanged();
     }
@@ -227,6 +236,11 @@ public partial class MarkdownTabView : UserControl
 
     public bool Save()
     {
+        if (IsUntitled && LibraryTarget is { } target)
+        {
+            return SaveToLibraryItem(target);
+        }
+
         if (IsUntitled)
         {
             // MainWindow intercepts untitled Save for library/project options.
@@ -237,6 +251,81 @@ public partial class MarkdownTabView : UserControl
         return WriteToPath(FilePath!);
     }
 
+    /// <summary>The library item this tab was opened from. Save overwrites it instead of asking for a new file.</summary>
+    public LibraryItemRef? LibraryTarget { get; set; }
+
+    /// <summary>Where a recovered text came from, offered as the place to save it.</summary>
+    public string? SuggestedSavePath { get; set; }
+
+    private bool SaveToLibraryItem(LibraryItemRef target)
+    {
+        try
+        {
+            var store = LibraryStore.FromSettings();
+            if (!LibraryItemSaver.Exists(store, target))
+            {
+                MessageBox.Show(
+                    Window.GetWindow(this),
+                    $"\"{DisplayName}\" is no longer in the library. Choose where to save it.",
+                    "Folio",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Information);
+                LibraryTarget = null;
+                return SaveAs();
+            }
+
+            string? file = LibraryItemSaver.FindOwnFile(store, target, out bool changedOutside);
+            if (file is not null && changedOutside)
+            {
+                MessageBoxResult answer = MessageBox.Show(
+                    Window.GetWindow(this),
+                    $"The library item is saved in either case. Its file was changed outside the library:\n\n{file}\n\n" +
+                    "Overwrite that file as well?",
+                    "Folio",
+                    MessageBoxButton.YesNoCancel,
+                    MessageBoxImage.Warning,
+                    MessageBoxResult.No);
+                if (answer == MessageBoxResult.Cancel)
+                {
+                    return false;
+                }
+
+                file = answer == MessageBoxResult.Yes ? file : null;
+            }
+
+            LibraryItemSaver.Save(store, target, Editor.Text ?? string.Empty, file);
+            SetDirty(false);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            CrashLog.Write("SaveToLibraryItem", ex);
+            MessageBox.Show(
+                Window.GetWindow(this),
+                $"Could not save \"{DisplayName}\":\n\n{ex.Message}",
+                "Folio",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+            return false;
+        }
+    }
+
+    private string SuggestedFileName()
+    {
+        if (!IsUntitled)
+        {
+            return Path.GetFileName(FilePath)!;
+        }
+
+        if (SuggestedSavePath is not null)
+        {
+            return Path.GetFileName(SuggestedSavePath);
+        }
+
+        string name = string.Concat(DisplayName.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? ' ' : c)).Trim();
+        return (name.Length == 0 ? "Untitled" : name) + ".md";
+    }
+
     public bool SaveAs()
     {
         var dialog = new SaveFileDialog
@@ -245,14 +334,14 @@ public partial class MarkdownTabView : UserControl
             Filter = "Markdown files (*.md)|*.md|Markdown files (*.markdown)|*.markdown|All files (*.*)|*.*",
             DefaultExt = ".md",
             AddExtension = true,
-            FileName = IsUntitled ? "Untitled.md" : Path.GetFileName(FilePath),
+            FileName = SuggestedFileName(),
         };
 
-        if (!IsUntitled && FilePath is not null)
+        if ((FilePath ?? SuggestedSavePath) is { } knownPath)
         {
             try
             {
-                string? directory = Path.GetDirectoryName(FilePath);
+                string? directory = Path.GetDirectoryName(knownPath);
                 if (!string.IsNullOrEmpty(directory))
                 {
                     dialog.InitialDirectory = directory;
@@ -412,6 +501,11 @@ public partial class MarkdownTabView : UserControl
         }
 
         IsDirty = dirty;
+        if (!dirty)
+        {
+            RecoveryStore.Forget(_recoveryId);
+        }
+
         RaiseTitleChanged();
     }
 
@@ -484,15 +578,20 @@ public partial class MarkdownTabView : UserControl
         var core = PreviewView.CoreWebView2;
 
         string assetsDir = Path.Combine(AppContext.BaseDirectory, "Assets");
-        core.SetVirtualHostNameToFolderMapping(AssetsHost, assetsDir, CoreWebView2HostResourceAccessKind.Allow);
-        core.SetVirtualHostNameToFolderMapping(RenderHost, _renderDir, CoreWebView2HostResourceAccessKind.Allow);
+        core.SetVirtualHostNameToFolderMapping(AssetsHost, assetsDir, CoreWebView2HostResourceAccessKind.DenyCors);
+        core.SetVirtualHostNameToFolderMapping(RenderHost, _renderDir, CoreWebView2HostResourceAccessKind.DenyCors);
 
         if (_sourceDir is not null && Directory.Exists(_sourceDir))
         {
             TryMapSourceHost(core, _sourceDir);
         }
 
+        core.Settings.AreHostObjectsAllowed = false;
+        core.Settings.IsWebMessageEnabled = false;
+        core.Settings.IsPasswordAutosaveEnabled = false;
+        core.Settings.IsGeneralAutofillEnabled = false;
         core.NavigationStarting += CoreWebView2_NavigationStarting;
+        core.FrameNavigationStarting += (_, e) => e.Cancel = true;
         core.NavigationCompleted += CoreWebView2_NavigationCompleted;
         core.NewWindowRequested += CoreWebView2_NewWindowRequested;
     }
@@ -501,7 +600,7 @@ public partial class MarkdownTabView : UserControl
     {
         try
         {
-            core.SetVirtualHostNameToFolderMapping(SourceHost, sourceDir, CoreWebView2HostResourceAccessKind.Allow);
+            core.SetVirtualHostNameToFolderMapping(SourceHost, sourceDir, CoreWebView2HostResourceAccessKind.DenyCors);
             return;
         }
         catch (Exception)
@@ -514,7 +613,7 @@ public partial class MarkdownTabView : UserControl
             string extendedPath = sourceDir.StartsWith(@"\\?\", StringComparison.Ordinal)
                 ? sourceDir
                 : @"\\?\" + sourceDir;
-            core.SetVirtualHostNameToFolderMapping(SourceHost, extendedPath, CoreWebView2HostResourceAccessKind.Allow);
+            core.SetVirtualHostNameToFolderMapping(SourceHost, extendedPath, CoreWebView2HostResourceAccessKind.DenyCors);
         }
         catch (Exception ex)
         {
@@ -545,7 +644,7 @@ public partial class MarkdownTabView : UserControl
     private void CoreWebView2_NewWindowRequested(object? sender, CoreWebView2NewWindowRequestedEventArgs e)
     {
         e.Handled = true;
-        OpenInDefaultBrowser(e.Uri);
+        ExternalLinks.TryOpen(e.Uri);
     }
 
     private void CoreWebView2_NavigationStarting(object? sender, CoreWebView2NavigationStartingEventArgs e)
@@ -562,44 +661,35 @@ public partial class MarkdownTabView : UserControl
 
         if (string.Equals(uri.Host, SourceHost, StringComparison.OrdinalIgnoreCase))
         {
+            // Nothing from the source folder is shown as a page here: an HTML file would run beside the document.
+            e.Cancel = true;
             string relative = Uri.UnescapeDataString(uri.AbsolutePath.TrimStart('/'));
-
-            if (relative.EndsWith(".md", StringComparison.OrdinalIgnoreCase) ||
-                relative.EndsWith(".markdown", StringComparison.OrdinalIgnoreCase))
+            try
             {
-                e.Cancel = true;
-
-                try
+                if (_sourceDir is not null)
                 {
-                    if (_sourceDir is not null)
+                    string fullPath = Path.GetFullPath(Path.Combine(_sourceDir, relative));
+                    if (relative.EndsWith(".md", StringComparison.OrdinalIgnoreCase) ||
+                        relative.EndsWith(".markdown", StringComparison.OrdinalIgnoreCase))
                     {
-                        string fullPath = Path.GetFullPath(Path.Combine(_sourceDir, relative));
                         OpenMarkdownPathRequested?.Invoke(this, fullPath);
                     }
+                    else
+                    {
+                        ExternalLinks.TryOpenFile(fullPath);
+                    }
                 }
-                catch
-                {
-                    // Best effort only.
-                }
+            }
+            catch (Exception ex)
+            {
+                CrashLog.Write("PreviewLink", ex);
             }
 
             return;
         }
 
         e.Cancel = true;
-        OpenInDefaultBrowser(e.Uri);
-    }
-
-    private static void OpenInDefaultBrowser(string target)
-    {
-        try
-        {
-            Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
-        }
-        catch
-        {
-            // Best effort only.
-        }
+        ExternalLinks.TryOpen(e.Uri);
     }
 
     private void CoreWebView2_NavigationCompleted(object? sender, CoreWebView2NavigationCompletedEventArgs e)
@@ -628,6 +718,11 @@ public partial class MarkdownTabView : UserControl
     private async void EditDebounceTimer_Tick(object? sender, EventArgs e)
     {
         _editDebounceTimer?.Stop();
+        if (IsDirty)
+        {
+            RecoveryStore.Keep(_recoveryId, DisplayName, FilePath ?? SuggestedSavePath, Editor.Text ?? string.Empty, LibraryTarget);
+        }
+
         await RenderFromEditorAsync(preserveScroll: true);
     }
 
@@ -665,6 +760,7 @@ public partial class MarkdownTabView : UserControl
     {
         string templatePath = Path.Combine(AppContext.BaseDirectory, "Assets", "template.html");
         string html;
+        string? shownBase = null;
 
         try
         {
@@ -677,6 +773,12 @@ public partial class MarkdownTabView : UserControl
             string baseHref = _sourceDir is not null
                 ? $"https://{SourceHost}/"
                 : $"https://{AssetsHost}/";
+            shownBase = baseHref;
+            if (preserveScroll && _loadedBase == baseHref && await TryReplaceContentAsync(bodyHtml))
+            {
+                return;
+            }
+
             html = HtmlDocumentBuilder.BuildContentPage(templatePath, bodyHtml, baseHref);
         }
         catch (Exception ex)
@@ -701,6 +803,31 @@ public partial class MarkdownTabView : UserControl
         }
 
         await WriteAndNavigateAsync(html);
+        _loadedBase = shownBase;
+    }
+
+    /// <summary>
+    /// Puts new content in the open page, so typing does not reload the preview each time. Returns
+    /// false when the page is not ready; the caller then loads it in full.
+    /// </summary>
+    private async Task<bool> TryReplaceContentAsync(string bodyHtml)
+    {
+        if (PreviewView.CoreWebView2 is null)
+        {
+            return false;
+        }
+
+        try
+        {
+            string result = await PreviewView.CoreWebView2.ExecuteScriptAsync(
+                "typeof window.folioShow === 'function' && window.folioShow(" +
+                System.Text.Json.JsonSerializer.Serialize(bodyHtml) + ")");
+            return result == "true";
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.COMException)
+        {
+            return false;
+        }
     }
 
     private async Task WriteAndNavigateAsync(string html)
@@ -876,6 +1003,7 @@ public partial class MarkdownTabView : UserControl
         }
 
         _disposed = true;
+        RecoveryStore.Forget(_recoveryId);
 
         try { _editDebounceTimer?.Stop(); } catch { }
         TeardownWatcher();

@@ -113,12 +113,17 @@
                                     </StackPanel>
                                 </Button>
                                 <Button x:Name="ProjectMoreButton" Click="ProjectMore_Click" Style="{DynamicResource FolioQuietButton}" Padding="8,5"
-                                        ToolTip="Rename, link, open, or delete this project" AutomationProperties.Name="More project actions">
+                                        ToolTip="Rename, link, open, share, or delete this project" AutomationProperties.Name="More project actions">
                                     <Button.ContextMenu>
                                         <ContextMenu>
                                             <MenuItem Header="Rename" Click="RenameProject_Click" />
                                             <MenuItem Header="Link folder…" Click="LinkFolder_Click" />
                                             <MenuItem Header="Open folder" Click="OpenFolder_Click" />
+                                            <MenuItem x:Name="SharingMenu" Header="Who may read this project">
+                                                <MenuItem Header="Every session, through memory" Tag="Shared" IsCheckable="True" Click="Sharing_Click" />
+                                                <MenuItem Header="Only sessions that attach it" Tag="ThisProjectOnly" IsCheckable="True" Click="Sharing_Click" />
+                                                <MenuItem Header="Only models on this computer" Tag="LocalModelsOnly" IsCheckable="True" Click="Sharing_Click" />
+                                            </MenuItem>
                                             <Separator />
                                             <MenuItem Header="Delete project…" Click="DeleteProject_Click" Foreground="#9B1C1C" />
                                         </ContextMenu>

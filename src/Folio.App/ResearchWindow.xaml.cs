@@ -108,9 +108,20 @@ public partial class ResearchWindow : Window
 
         try
         {
-            var load = ResearchDossierStore.TryLoadForOpenDocument(LibraryStore.FromSettings(), _documentTitle);
+            var load = ResearchDossierStore.TryLoadForOpenDocument(
+                LibraryStore.FromSettings(),
+                _documentTitle,
+                _documentMarkdown);
             if (load is null)
             {
+                return;
+            }
+
+            if (load.DiffersFromLibrary)
+            {
+                StatusText.Text =
+                    "The library has saved research with this title, made with another version of the text. " +
+                    "This session uses the text in your tab. Choose Continue to add the saved notes and sources.";
                 return;
             }
 
@@ -318,7 +329,10 @@ public partial class ResearchWindow : Window
 
         try
         {
-            var current = ResearchDossierStore.TryLoadForOpenDocument(LibraryStore.FromSettings(), _documentTitle);
+            var current = ResearchDossierStore.TryLoadForOpenDocument(
+                LibraryStore.FromSettings(),
+                _documentTitle,
+                _documentMarkdown);
             if (current is not null)
             {
                 PrefillContinue(current);
@@ -1098,8 +1112,26 @@ public partial class ResearchWindow : Window
         return false;
     }
 
+    private readonly string _recoveryId = Guid.NewGuid().ToString("N");
+
+    /// <summary>A round costs time and money, so its text survives a crash until this window closes.</summary>
+    private void KeepForRecovery()
+    {
+        if (_session is not null)
+        {
+            RecoveryStore.Keep(_recoveryId, "Research: " + _documentTitle, null, _session.BuildNotesMarkdown());
+        }
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        RecoveryStore.Forget(_recoveryId);
+        base.OnClosed(e);
+    }
+
     private void AppendTurn(RedTeamTurn turn)
     {
+        KeepForRecovery();
         bool modelTurn = turn.Speaker is RedTeamSpeaker.ModelA or RedTeamSpeaker.ModelB;
         var block = new Border
         {

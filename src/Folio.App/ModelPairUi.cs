@@ -58,7 +58,7 @@ internal static class ModelPairUi
         new(settings.NormalizeSlot(SelectedSlot(primaryCombo)), settings.NormalizeSlot(SelectedSlot(partnerCombo, ModelSlot.B)));
 
     public static string HeaderLine(AppSettings settings, ModelPair pair) =>
-        $"Role A: {settings.RoleDisplay(pair.Primary)} · Role B: {settings.RoleDisplay(pair.Partner)}";
+        $"Role A: {settings.RoleDisplay(pair.Primary)} · Role B: {settings.RoleDisplay(pair.Partner)} · Text goes to {settings.DescribeDestination(pair)}";
 
     public static string DualModelNeedKeysMessage(string activity) =>
         $"{activity} needs API keys for two different model slots. Configure them under Edit → Settings…";

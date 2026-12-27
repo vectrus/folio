@@ -46,6 +46,7 @@ internal static class SessionWindowSupport
             store,
             queryText,
             Math.Max(2_000, settings.ClampMaxInputCharacters() / 4),
+            excludeProjectIds: store.ListPrivateProjectIds(),
             mentionText: mentionText);
         return query.Markdown ?? string.Empty;
     }
@@ -71,7 +72,10 @@ internal static class SessionWindowSupport
 
         try
         {
-            Process.Start(new ProcessStartInfo(choice.Hit.Url) { UseShellExecute = true });
+            if (!ExternalLinks.TryOpen(choice.Hit.Url))
+            {
+                throw new InvalidOperationException("Folio opens web addresses only: " + choice.Hit.Url);
+            }
         }
         catch (Exception ex)
         {

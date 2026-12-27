@@ -133,6 +133,9 @@ public sealed class AppSettings
     /// <summary>Tesseract language codes joined with '+', e.g. "nld+eng".</summary>
     /// <summary>Ollama server used for vision-model OCR.</summary>
     public string OllamaUrl { get; set; } = "http://localhost:11434";
+
+    /// <summary>Speech server that reads texts in the person's own voice. Only this computer is accepted.</summary>
+    public string SpeechServerUrl { get; set; } = Voice.SpeechServerClient.DefaultAddress;
     /// <summary>Vision model (must be pulled in Ollama) used for OCR, for example qwen2.5vl:7b.</summary>
     public string OllamaVisionModel { get; set; } = "qwen2.5vl:7b";
     /// <summary>With the Ollama vision engine, crop figures out of scanned pages and link them in the Markdown.</summary>
@@ -216,10 +219,11 @@ public sealed class AppSettings
     public string? RefuseIfGuidanceDoesNotFit(ModelSlot slot, string? guidance)
     {
         int limit = InputLimitForSlot(slot);
-        int needed = guidance?.Length ?? 0;
+        // Beside the guidance there must be room for a question and a useful piece of text.
+        int needed = (guidance?.Length ?? 0) + 1_500;
         if (needed > limit)
         {
-            return $"Guidance and MORAL.md need {needed:N0} characters, but Model {NormalizeSlot(slot).Letter()} can take {limit:N0}. Raise the local context size or shorten the guidance.";
+            return $"Guidance, MORAL.md, and a question need {needed:N0} characters, but Model {NormalizeSlot(slot).Letter()} can take {limit:N0}. Raise the local context size or shorten the guidance.";
         }
 
         return null;
@@ -744,6 +748,33 @@ public sealed class AppSettings
 
         Connections.Remove(connection);
         return true;
+    }
+
+    /// <summary>
+    /// True when the text for this slot stays on this computer. An Ollama connection can still point to
+    /// another machine or to an Ollama cloud model, so the kind of connection is not enough.
+    /// </summary>
+    public bool IsLocalSlot(ModelSlot slot)
+    {
+        AiConnection connection = ConnectionOf(slot);
+        if (connection.Kind == AiConnectionKind.Anthropic)
+        {
+            return false;
+        }
+
+        string address = string.IsNullOrWhiteSpace(connection.BaseAddress) && connection.Kind == AiConnectionKind.Ollama
+            ? OllamaUrl
+            : connection.BaseAddress;
+        return IsLoopbackAddress(address) &&
+               !ModelIdOf(slot).Contains("cloud", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Where the text of a round goes, for the line above every session.</summary>
+    public string DescribeDestination(ModelPair pair)
+    {
+        string Name(ModelSlot slot) =>
+            ConnectionOf(slot).Name + (IsLocalSlot(slot) ? " (this computer)" : " (internet)");
+        return string.Join(" and ", new[] { Name(pair.Primary), Name(pair.Partner) }.Distinct());
     }
 
     public static bool IsLoopbackAddress(string? address)

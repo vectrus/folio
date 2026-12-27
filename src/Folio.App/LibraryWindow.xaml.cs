@@ -16,6 +16,10 @@ public partial class LibraryWindow : Window
 
     private readonly LibraryStore _store;
     private readonly Action<string, string?> _openMarkdown;
+
+    /// <summary>Opens an item in a tab that knows where it came from, so Save overwrites it.</summary>
+    public Action<string, string, LibraryItemRef>? OpenLibraryItem { get; init; }
+
     private readonly Action<string, string, string, string>? _discussMarkdown;
 
     public bool ShowItemDates
@@ -97,6 +101,17 @@ public partial class LibraryWindow : Window
             WorkspaceText.Text = string.IsNullOrWhiteSpace(project.WorkspaceRootPath)
                 ? "No linked folder"
                 : $"Linked to {project.WorkspaceRootPath}";
+            WorkspaceText.Text += project.Sharing switch
+            {
+                ProjectSharing.ThisProjectOnly => "  ·  Private: only sessions that attach it",
+                ProjectSharing.LocalModelsOnly => "  ·  Private: only models on this computer",
+                _ => string.Empty,
+            };
+            foreach (var choice in SharingMenu.Items.OfType<System.Windows.Controls.MenuItem>())
+            {
+                choice.IsChecked = (string)choice.Tag == project.Sharing.ToString();
+            }
+
             WorkspaceText.ToolTip = WorkspaceText.Text;
             if (items.Count == 0)
             {
@@ -265,6 +280,19 @@ public partial class LibraryWindow : Window
         }
     }
 
+    private void Sharing_Click(object sender, RoutedEventArgs e)
+    {
+        if (ProjectList.SelectedItem is not LibraryProject project ||
+            sender is not System.Windows.Controls.MenuItem { Tag: string tag } ||
+            !Enum.TryParse(tag, out ProjectSharing sharing))
+        {
+            return;
+        }
+
+        _store.SetProjectSharing(project.Id, sharing);
+        ReloadProjects(project.Id);
+    }
+
     private void DeleteProject_Click(object sender, RoutedEventArgs e)
     {
         if (ProjectList.SelectedItem is not LibraryProject project)
@@ -275,8 +303,9 @@ public partial class LibraryWindow : Window
         int itemCount = project.Items.Count(i => !i.IsCompanionCopy);
         var confirm = MessageBox.Show(
             this,
-            $"Permanently delete project \"{project.Name}\" and its {itemCount} item(s)?\n\n" +
-            "This cannot be undone. Linked workspace files on disk are NOT deleted.",
+            $"Delete project \"{project.Name}\" and its {itemCount} item(s)?\n\n" +
+            "It moves to the trash. You can restore it from Memory > Trash until you empty the trash. " +
+            "Files in a linked folder stay where they are.",
             "Folio",
             MessageBoxButton.YesNo,
             MessageBoxImage.Warning,
@@ -286,7 +315,20 @@ public partial class LibraryWindow : Window
             return;
         }
 
-        _store.DeleteProject(project.Id);
+        try
+        {
+            _store.DeleteProject(project.Id);
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
+        {
+            MessageBox.Show(
+                this,
+                "The project was not deleted, because one of its files is in use.\n\n" + ex.Message,
+                "Folio",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+        }
+
         ReloadProjects();
     }
 
@@ -418,7 +460,14 @@ public partial class LibraryWindow : Window
         try
         {
             string markdown = _store.ReadItemMarkdown(project.Id, item.Id);
-            _openMarkdown(markdown, item.Title);
+            if (OpenLibraryItem is not null)
+            {
+                OpenLibraryItem(markdown, item.Title, new LibraryItemRef(project.Id, item.Id));
+            }
+            else
+            {
+                _openMarkdown(markdown, item.Title);
+            }
         }
         catch (Exception ex)
         {
@@ -567,6 +616,7 @@ public partial class LibraryWindow : Window
     {
         var dialog = new MemoryWindow((markdown, title) => _openMarkdown(markdown, title))
         {
+            OpenLibraryItem = OpenLibraryItem,
             Owner = this,
         };
         dialog.ShowDialog();

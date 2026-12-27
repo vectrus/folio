@@ -224,6 +224,18 @@ public partial class SaveWithLibraryDialog : Window
             return;
         }
 
+        if (File.Exists(fullPath) &&
+            MessageBox.Show(
+                this,
+                $"{Path.GetFileName(fullPath)} already exists in this folder. Overwrite it?",
+                "Folio",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Question,
+                MessageBoxResult.Yes) != MessageBoxResult.Yes)
+        {
+            return;
+        }
+
         try
         {
             string text = _assets?.CopyForSave(_markdown, fullPath) ?? _markdown;

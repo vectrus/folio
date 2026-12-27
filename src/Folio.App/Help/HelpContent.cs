@@ -27,6 +27,7 @@ public static class HelpContent
         ("ollama", "Local AI with Ollama"),
         ("models", "Models and keys"),
         ("sessions", "Research and writing"),
+        ("voice", "Style and voice"),
         ("library", "Library and memory"),
         ("shortcuts", "Keyboard shortcuts"),
         ("troubleshooting", "Troubleshooting"),
@@ -47,6 +48,7 @@ public static class HelpContent
         "ImportUrlDialog" or "ImportProgressWindow" or "ConvertDialog" or "CombineDialog" => "importing",
         "ResearchWindow" or "RedTeamWindow" or "SummarizeWindow" or "DiscussWindow" or "BlogWindow"
             or "SelectionAssistWindow" or "QuickNoteWindow" or "FolioSkillWindow" or "ContinueResearchDialog" => "sessions",
+        "VoiceWindow" or "ReadAloudWindow" => "voice",
         "LibraryWindow" or "MemoryWindow" or "MemoryAnalyzeWindow" or "GuidanceWindow" or "SaveToLibraryDialog"
             or "SaveWithLibraryDialog" or "LibraryAttachDialog" => "library",
         _ => FirstId,

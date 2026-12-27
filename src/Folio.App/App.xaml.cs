@@ -61,6 +61,8 @@ public partial class App : Application
 
         OpenRequested(mainWindow, args);
 
+        mainWindow.OfferRecovery();
+
         // No file argument (e.g. Start Menu): empty state with New / Open.
         if (mainWindow.TabCount == 0)
         {

@@ -1,5 +1,6 @@
 using System.Text;
 using Folio.App.Ingest;
+using Folio.App.Library;
 
 namespace Folio.App.Ai;
 
@@ -11,7 +12,8 @@ public sealed class SummarizeService
     public delegate IAiClient AiClientFactory(AiProvider provider, string modelId);
 
     private const int MinimumUsableNonWhitespaceChars = DocumentCapabilityGate.MinimumPdfNonWhitespaceChars;
-    private const int PromptHeadroomChars = 4_000;
+    /// <summary>Room for the question and headings around the text.</summary>
+    private const int InstructionChars = 1_000;
 
     private readonly AppSettings _settings;
     private readonly AiClientFactory? _legacyFactory;
@@ -77,10 +79,10 @@ public sealed class SummarizeService
         int chunkCount;
         bool usedChunking;
 
-        if (source.Length <= maxInput)
+        if (source.Length <= RoomForText(maxInput))
         {
             progress?.Report("Model A summarizing…");
-            summaryBody = await SummarizeSingleAsync(title, source, maxInput, cancellationToken);
+            summaryBody = await SummarizeSingleAsync(title, source, cancellationToken);
             chunkCount = 1;
             usedChunking = false;
         }
@@ -92,7 +94,7 @@ public sealed class SummarizeService
         }
 
         progress?.Report("Model B fact-checking…");
-        string verification = await VerifyAsync(title, source, summaryBody, maxInput, usedChunking, cancellationToken);
+        string verification = await VerifyAsync(title, source, summaryBody, maxInput, cancellationToken);
 
         string notes = BuildNotesMarkdown(title, summaryBody, verification, chunkCount, usedChunking);
         return new SummarizeResult(notes, summaryBody, verification, _callCount, chunkCount, usedChunking);
@@ -101,7 +103,6 @@ public sealed class SummarizeService
     private async Task<string> SummarizeSingleAsync(
         string title,
         string source,
-        int maxInput,
         CancellationToken cancellationToken)
     {
         string system =
@@ -117,7 +118,7 @@ public sealed class SummarizeService
             "4) Open questions / uncertainties\n\n" +
             source;
 
-        user = FitKeepingMoral(user, maxInput);
+        user = WithMoral(user);
         return await CompleteAsync(_pair.Primary, AiActivity.SummarizeAndCombine, system, user, cancellationToken);
     }
 
@@ -128,11 +129,7 @@ public sealed class SummarizeService
         IProgress<string>? progress,
         CancellationToken cancellationToken)
     {
-        int chunkSize = Math.Max(500, maxInput - PromptHeadroomChars);
-        if (chunkSize >= maxInput)
-        {
-            chunkSize = Math.Max(500, maxInput * 4 / 5);
-        }
+        int chunkSize = RoomForText(maxInput);
 
         IReadOnlyList<string> chunks = TextChunker.Split(source, chunkSize, overlap: Math.Min(200, chunkSize / 10));
         if (chunks.Count == 0)
@@ -156,31 +153,81 @@ public sealed class SummarizeService
                 "Summarize this chunk as Markdown bullets (facts, claims, numbers). Keep it short.\n\n" +
                 chunks[i];
 
-            user = FitKeepingMoral(user, maxInput);
+            user = WithMoral(user);
 
             partials.Add(await CompleteAsync(_pair.Primary, AiActivity.SummarizeAndCombine, mapSystem, user, cancellationToken));
         }
 
         progress?.Report("Model A reducing chunk summaries…");
-        string reduceSystem =
+        string finalSummary = await MergeAsync(title, partials, chunkSize, cancellationToken);
+        return (finalSummary, chunks.Count);
+    }
+
+    /// <summary>
+    /// Merges partial summaries. When they do not fit in one question, groups are merged first,
+    /// so no part of the document drops out silently.
+    /// </summary>
+    private async Task<string> MergeAsync(
+        string title,
+        List<string> partials,
+        int room,
+        CancellationToken cancellationToken)
+    {
+        string system =
             "You merge partial Markdown summaries into one coherent structured summary. " +
             "Deduplicate, keep important facts, do not invent new claims. Follow MORAL.md.";
 
-        string reduceUser =
+        while (partials.Count > 1 && partials.Sum(p => p.Length + 30) > room)
+        {
+            var groups = new List<List<string>> { new() };
+            int size = 0;
+            foreach (string partial in partials)
+            {
+                // Two partials always go together, so every pass shortens the list.
+                if (size + partial.Length > room && groups[^1].Count >= 2)
+                {
+                    groups.Add(new List<string>());
+                    size = 0;
+                }
+
+                groups[^1].Add(partial);
+                size += partial.Length + 30;
+            }
+
+            if (groups.Count == 1)
+            {
+                break;
+            }
+
+            var merged = new List<string>(groups.Count);
+            foreach (var group in groups)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                merged.Add(group.Count == 1
+                    ? group[0]
+                    : await CompleteAsync(
+                        _pair.Primary,
+                        AiActivity.SummarizeAndCombine,
+                        system,
+                        WithMoral(
+                            $"Merge these {group.Count} partial summaries of \"{title}\" into one shorter list of Markdown bullets. " +
+                            "Keep facts, claims, and numbers.\n\n" + string.Join("\n\n---\n\n", group)),
+                        cancellationToken));
+            }
+
+            partials = merged;
+        }
+
+        string user =
             $"Merge these {partials.Count} partial summaries of \"{title}\" into one final Markdown summary with sections:\n" +
             "1) Overview\n2) Key points\n3) Notable details\n4) Open questions / uncertainties\n\n" +
             string.Join("\n\n---\n\n", partials.Select((p, i) => $"### Chunk {i + 1} notes\n\n{p}"));
-
-        reduceUser = FitKeepingMoral(reduceUser, maxInput);
-
-        string finalSummary = await CompleteAsync(
+        return await CompleteAsync(
             _pair.Primary,
             AiActivity.SummarizeAndCombine,
-            reduceSystem,
-            reduceUser,
+            system,
+            WithMoral(user),
             cancellationToken);
-
-        return (finalSummary, chunks.Count);
     }
 
     private async Task<string> VerifyAsync(
@@ -188,7 +235,6 @@ public sealed class SummarizeService
         string source,
         string summaryBody,
         int maxInput,
-        bool usedChunking,
         CancellationToken cancellationToken)
     {
         string system =
@@ -204,13 +250,13 @@ public sealed class SummarizeService
         sb.AppendLine(summaryBody);
         sb.AppendLine();
 
-        if (usedChunking)
+        int room = Math.Max(500, RoomForText(maxInput) - summaryBody.Length);
+        int covered = Math.Min(source.Length, room);
+        if (covered < source.Length)
         {
-            sb.AppendLine("## Source context (truncated — original was chunked)");
-            string excerpt = source.Length <= Math.Max(1000, maxInput / 2)
-                ? source
-                : source[..Math.Max(1000, maxInput / 2)] + "\n\n…[truncated]";
-            sb.AppendLine(excerpt);
+            sb.AppendLine($"## Source, first {covered:N0} of {source.Length:N0} characters");
+            sb.AppendLine("Do not judge claims about the part that you do not see. List them as not checked.");
+            sb.AppendLine(source[..covered]);
         }
         else
         {
@@ -218,9 +264,15 @@ public sealed class SummarizeService
             sb.AppendLine(source);
         }
 
-        string user = FitKeepingMoral(sb.ToString(), maxInput);
-
-        return await CompleteAsync(_pair.Partner, AiActivity.CheckAndCritique, system, user, cancellationToken);
+        string reply = await CompleteAsync(
+            _pair.Partner,
+            AiActivity.CheckAndCritique,
+            system,
+            WithMoral(sb.ToString()),
+            cancellationToken);
+        return covered < source.Length
+            ? $"*Checked against the first {covered:N0} of {source.Length:N0} characters of the source. The rest was not checked.*\n\n{reply}"
+            : reply;
     }
 
     private string BuildNotesMarkdown(
@@ -252,23 +304,17 @@ public sealed class SummarizeService
         return sb.ToString();
     }
 
-    private string FitKeepingMoral(string prompt, int maxInput)
-    {
-        string body = prompt.TrimEnd();
-        if (string.IsNullOrWhiteSpace(_moralMarkdown))
-        {
-            return body.Length <= maxInput ? body : body[..maxInput];
-        }
+    /// <summary>
+    /// The text that fits beside MORAL.md and the question. At least 500 characters, so a very small
+    /// limit still makes progress; <see cref="AppSettings.RefuseIfGuidanceDoesNotFit"/> guards the real one.
+    /// </summary>
+    private int RoomForText(int maxInput) =>
+        Math.Max(500, maxInput - _moralMarkdown.Length - InstructionChars);
 
-        string moralBlock = "\n\n## Global moral\n\n" + _moralMarkdown.Trim();
-        int budget = Math.Max(0, maxInput - moralBlock.Length);
-        if (body.Length > budget)
-        {
-            body = budget <= 0 ? string.Empty : body[..budget];
-        }
-
-        return body + moralBlock;
-    }
+    private string WithMoral(string prompt) =>
+        string.IsNullOrWhiteSpace(_moralMarkdown)
+            ? prompt.TrimEnd()
+            : prompt.TrimEnd() + "\n\n## Global moral\n\n" + _moralMarkdown.Trim();
 
     private async Task<string> CompleteAsync(
         ModelSlot slot,
@@ -279,6 +325,6 @@ public sealed class SummarizeService
     {
         IAiClient client = SlotClient.Create(_settings, slot, activity, _legacyFactory);
         _callCount++;
-        return await client.CompleteAsync(system, user, cancellationToken);
+        return await client.CompleteAsync(system + " " + PromptContextPacker.SourceNotice, user, cancellationToken);
     }
 }

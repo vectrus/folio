@@ -31,7 +31,10 @@ Open sources, edit with a live preview, import documents and URLs, then run dual
 | **Check science** | Select a sentence, then right-click (or Edit menu, Ctrl+Shift+K). Folio checks numbers, units, named constants, and known formulas on your computer. No model, no web search, no tokens. You see what agrees, what disagrees, and what was not checked. Copy the report, open it as a notes tab, or insert it below the paragraph after a confirmation; Ctrl+Z undoes that. The same button sits in the Research results, in Discuss, and in a blog draft. In Research and Blog post, **Add → Check science…** shows the report first, and **Add as session source** lets the models read it instead of redoing the arithmetic. **Research the unchecked claims…** opens Research selection with the remaining claims filled in; it waits for your click |
 | **Web search** | On by default in Research, Red-team, the innovation modes, Discuss, Blog post, and Edit selection. Tavily and Brave when keyed; if a provider fails, returns nothing, or has no key, Folio falls back to the other key, then keyless DuckDuckGo and Wikipedia. **Both** also searches scholarly articles in DOAJ, OpenAlex, Crossref, PubMed, Europe PMC, and arXiv. Choose **Articles** to search those indexes only. Models may cite only URLs that were provided |
 | **OCR (optional)** | Image-only PDFs are OCR'd on import when OCRmyPDF and Tesseract are installed (best quality with `tessdata_best`). Folio profiles each PDF and chooses settings (optionally a local Ollama vision model or the Marker/Surya engine for hard layouts). With the Ollama engine, figures and photos are cropped from the scan and linked in the text (saved next to the `.md` on Save As). Output is marked as OCR; the original is never changed |
-| **Global guidance** | Shared `FOLIO.md`, `RULES.md`, and `MORAL.md` (compass, not a fuse). Moral stays on for Research, Red-team, innovation modes, Summarize, Discuss, and Blog post |
+| **Style and voice** | Edit and save a voice profile per language, add your own texts as examples, and let a model suggest a profile from them. Record your voice once, and **Read aloud** speaks a text or selection with it through a [Chatterbox TTS Server](https://github.com/devnen/Chatterbox-TTS-Server) on the same computer, or with a Windows voice without one. The recording is never sent to another computer, and the audio is marked as AI-made |
+| **Privacy per project** | A library project can be open to every session, only to sessions that attach it, or only to models on this computer. Each session names the services its text goes to |
+| **Recovery** | Unsaved tabs and AI rounds survive a crash. Deleted projects and replaced versions go to the trash |
+| **Global guidance** | Shared `FOLIO.md`, `RULES.md`, and `MORAL.md` (a compass, not a lock). `MORAL.md` is always sent in full. Moral stays on for Research, Red-team, innovation modes, Summarize, Discuss, and Blog post |
 | **Folio skills** | Subject method chosen or generated before a research round. Facts, open discussion, and a red-team angle. Skills cannot override `MORAL.md` |
 | **Convert / export** | Pandoc / Edge-based export when available |
 | **Help and setup check** | **Help** menu or **F1**. Offline pages on importing, OCR, local Ollama, models, and shortcuts. **Setup check** shows which optional programs are installed, with an install command and download page for the rest. The installer shows the same overview in short |
@@ -79,7 +82,7 @@ dotnet publish src/Folio.App/Folio.App.csproj -c Release -r win-x64 --self-conta
 ISCC installer/Folio.iss
 ```
 
-The setup file is written to `dist/Folio-Setup-1.1.1.exe`.
+The setup file is written to `dist/Folio-Setup-1.2.0.exe`.
 
 ---
 
@@ -143,7 +146,8 @@ The library root also keeps a common memory and a shared compass:
 - `memory/memory.json` and `memory/brief.md` — geometric memory across projects, including passage ranges used for retrieval
 - `guidance/FOLIO.md` — global instruction
 - `guidance/RULES.md` — standing rules
-- `guidance/MORAL.md` — ethics compass, after [Een zekering, geen geweten](https://juliuskeijzer.nl/een-zekering-geen-geweten/)
+- `guidance/MORAL.md` — what the work serves and where it stops: understanding before output, traceable sources, the person as author, own voice only. An unedited older version is replaced on update; your own text stays
+- `guidance/voice/` — your voice profile per language, and your own texts as examples of style
 - `guidance/skills/` — Folio skills (`general-facts`, `philosophy`, `psychology`, `neuroscience`, `marketing-research`, `programming-technology`, `physics`, `history`, `law-policy`, `economics`, `design-hci`, `education`, `earth-climate`, `mathematics`, plus generated skills)
 
 These guidance files give reasons. They are not a fuse. Human review remains the last layer.

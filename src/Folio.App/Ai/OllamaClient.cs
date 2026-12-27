@@ -127,10 +127,9 @@ public sealed class OllamaClient : IAiClient
     public async Task<string> CompleteAsync(string systemPrompt, string userPrompt, CancellationToken cancellationToken = default)
     {
         var sb = new StringBuilder();
-        string prompt = userPrompt;
         for (int attempt = 0; attempt <= _maxContinuations; attempt++)
         {
-            (string chunk, bool truncated) = await CompleteOnceAsync(systemPrompt, prompt, cancellationToken);
+            (string chunk, bool truncated) = await CompleteOnceAsync(systemPrompt, userPrompt, sb.ToString(), cancellationToken);
             sb.Append(chunk);
 
             if (truncated && string.IsNullOrWhiteSpace(sb.ToString()))
@@ -149,12 +148,6 @@ public sealed class OllamaClient : IAiClient
                     "AI output was truncated at the token limit after the maximum number of continuations. " +
                     "Raise Max output tokens / continuations in Settings, or combine without AI.");
             }
-
-            prompt =
-                "Continue the Markdown document exactly from where you stopped. " +
-                "Do not repeat earlier content. Output only the continuation.\n\n" +
-                "--- last characters of what you already wrote ---\n" +
-                TakeTail(sb.ToString(), 1500);
         }
 
         string result = AiResponseText.VisibleAnswer(sb.ToString()).Trim();
@@ -169,6 +162,7 @@ public sealed class OllamaClient : IAiClient
     private async Task<(string Text, bool Truncated)> CompleteOnceAsync(
         string systemPrompt,
         string userPrompt,
+        string partialAnswer,
         CancellationToken cancellationToken)
     {
         var payload = new Dictionary<string, object?>
@@ -176,11 +170,7 @@ public sealed class OllamaClient : IAiClient
             ["model"] = _model,
             ["stream"] = false,
             ["truncate"] = false,
-            ["messages"] = new object[]
-            {
-                new { role = "system", content = systemPrompt },
-                new { role = "user", content = userPrompt },
-            },
+            ["messages"] = AiConversation.Messages(systemPrompt, userPrompt, partialAnswer),
             ["options"] = new Dictionary<string, object?>
             {
                 ["num_ctx"] = _numCtx,
@@ -249,11 +239,17 @@ public sealed class OllamaClient : IAiClient
         {
             response = await _http.SendAsync(request, cancellationToken);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        catch (TaskCanceledException ex)
+        {
+            throw new InvalidOperationException(
+                $"{_connectionName} did not answer in time. A smaller model or a shorter text may help.",
+                ex);
+        }
+        catch (HttpRequestException ex)
         {
             throw new InvalidOperationException(
                 $"{_connectionName} is not running. Start Ollama, then try again. Folio does not start Ollama for you.",
@@ -283,9 +279,6 @@ public sealed class OllamaClient : IAiClient
             throw new InvalidOperationException(AiRequestErrors.Describe(_connectionName, response.StatusCode, body));
         }
     }
-
-    private static string TakeTail(string text, int maxChars) =>
-        string.IsNullOrEmpty(text) || text.Length <= maxChars ? text : text[^maxChars..];
 }
 
 public sealed record OllamaModelInfo(

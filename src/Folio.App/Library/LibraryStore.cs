@@ -11,6 +11,9 @@ namespace Folio.App.Library;
 /// </summary>
 public sealed class LibraryStore
 {
+    /// <summary>How many replaced texts the trash keeps for one item.</summary>
+    private const int MaxEarlierVersions = 5;
+
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         WriteIndented = true,
@@ -22,6 +25,11 @@ public sealed class LibraryStore
     private readonly object _lock;
     private bool _deduplicating;
     private bool _removingCompanions;
+    private bool _companionsChecked;
+
+    /// <summary>Library folders already checked for project folders that the list had lost.</summary>
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> Recovered =
+        new(StringComparer.OrdinalIgnoreCase);
 
     public LibraryStore(string? libraryRoot = null)
     {
@@ -48,13 +56,22 @@ public sealed class LibraryStore
             Directory.CreateDirectory(ProjectsDirectory);
             if (!File.Exists(IndexPath))
             {
-                SaveIndex(new LibraryIndex());
+                SaveIndex(RebuildIndexFromFolders());
+            }
+
+            if (Recovered.TryAdd(_root, true))
+            {
+                RecoverLostProjectsUnlocked();
             }
         }
 
         TrySyncGuidance(() => GlobalGuidanceStore.ForLibrary(this).EnsureDefaults());
         TryDeduplicate();
-        TryRemoveCompanionCopies();
+        if (!_companionsChecked)
+        {
+            _companionsChecked = true;
+            TryRemoveCompanionCopies();
+        }
     }
 
     public IReadOnlyList<LibraryProject> ListProjects()
@@ -72,6 +89,12 @@ public sealed class LibraryStore
                 var project = TryLoadProject(id);
                 if (project is null)
                 {
+                    // A project that cannot be read right now stays in the list. Only a folder that is gone leaves it.
+                    if (Directory.Exists(ProjectDirectory(id)))
+                    {
+                        continue;
+                    }
+
                     index.ProjectIds.Remove(id);
                     changed = true;
                     continue;
@@ -137,6 +160,78 @@ public sealed class LibraryStore
 
         return project;
     }
+
+    /// <summary>
+    /// Puts projects back in the list whose folder still exists. Returns how many were found.
+    /// </summary>
+    public int RecoverLostProjects()
+    {
+        lock (_lock)
+        {
+            return RecoverLostProjectsUnlocked();
+        }
+    }
+
+    private int RecoverLostProjectsUnlocked()
+    {
+        var index = LoadIndex();
+        var known = index.ProjectIds.Select(SanitizeId).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var lost = ProjectIdsOnDisk().Where(id => !known.Contains(SanitizeId(id))).ToList();
+        if (lost.Count == 0)
+        {
+            return 0;
+        }
+
+        index.ProjectIds.AddRange(lost);
+        SaveIndex(index);
+        return lost.Count;
+    }
+
+    private List<string> ProjectIdsOnDisk()
+    {
+        if (!Directory.Exists(ProjectsDirectory))
+        {
+            return [];
+        }
+
+        return Directory.GetDirectories(ProjectsDirectory)
+            .Select(Path.GetFileName)
+            .OfType<string>()
+            .Where(id => id.Length > 0 && TryLoadProject(id) is not null)
+            .ToList();
+    }
+
+    private LibraryIndex RebuildIndexFromFolders()
+    {
+        var ids = ProjectIdsOnDisk();
+        return new LibraryIndex { ProjectIds = ids, DedupVersion = ids.Count > 0 ? 1 : 0 };
+    }
+
+    /// <summary>Decides whether other sessions, or internet models, may read this project.</summary>
+    public void SetProjectSharing(string projectId, ProjectSharing sharing)
+    {
+        lock (_lock)
+        {
+            var project = GetProject(projectId) ?? throw new InvalidOperationException("Project not found.");
+            project.Sharing = sharing;
+            project.UpdatedUtc = DateTimeOffset.UtcNow;
+            SaveProject(project);
+            AppendProvenance(project, new ProvenanceEvent
+            {
+                Utc = DateTimeOffset.UtcNow,
+                Op = "sharing",
+                Note = sharing.ToString(),
+            });
+        }
+    }
+
+    /// <summary>Projects whose text stays out of sessions about something else.</summary>
+    public IReadOnlyList<string> ListPrivateProjectIds(string? currentProjectId = null) =>
+        ListProjects()
+            .Where(p => p.Sharing != ProjectSharing.Shared &&
+                        !string.Equals(p.Id, currentProjectId, StringComparison.OrdinalIgnoreCase))
+            .Select(p => p.Id)
+            .ToList();
 
     public LibraryProject? GetProject(string projectId)
     {
@@ -211,15 +306,15 @@ public sealed class LibraryStore
     public void DeleteProject(string projectId)
     {
         EnsureInitialized();
-        PromoteLinksToProject(projectId);
-        string dir = ProjectDirectory(projectId);
-        if (Directory.Exists(dir))
-        {
-            Directory.Delete(dir, recursive: true);
-        }
-
         lock (_lock)
         {
+            PromoteLinksToProject(projectId);
+            string dir = ProjectDirectory(projectId);
+            if (Directory.Exists(dir))
+            {
+                MoveProjectToTrash(projectId, dir);
+            }
+
             var index = LoadIndex();
             index.ProjectIds.RemoveAll(id => string.Equals(id, projectId, StringComparison.OrdinalIgnoreCase));
             SaveIndex(index);
@@ -270,10 +365,22 @@ public sealed class LibraryStore
         bool companion = !string.IsNullOrWhiteSpace(audience);
         if (!companion)
         {
-            var existing = FindCanonical(body, sourceHint);
+            var existing = FindSameContent(body);
             if (existing is not null)
             {
-                return ReuseOrLink(project, existing.Value.Project, existing.Value.Item, title, kind, sourceHint, createdBy, body);
+                return ReuseOrLink(project, existing.Value.Project, existing.Value.Item, title, kind, sourceHint, createdBy);
+            }
+
+            // The same file or page with new text: this project keeps one current version, and the
+            // earlier one goes to the trash. Another project keeps the version it already had.
+            var sameSource = project.Items.FirstOrDefault(i =>
+                !i.IsLink &&
+                string.IsNullOrWhiteSpace(i.Audience) &&
+                LibraryContentIdentity.HintsMatch(i.SourceHint, sourceHint));
+            if (sameSource is not null && assets is null)
+            {
+                var updated = UpdateMarkdownItem(project.Id, sameSource.Id, sameSource.Title, body);
+                return new LibraryAddResult(updated, project.Id, Reused: true, Linked: false, Updated: true);
             }
         }
 
@@ -314,7 +421,7 @@ public sealed class LibraryStore
             }
         }
 
-        File.WriteAllText(path, body);
+        AtomicFile.WriteAllText(path, body);
         project.Items.Add(item);
         project.UpdatedUtc = DateTimeOffset.UtcNow;
         SaveProject(project);
@@ -337,13 +444,11 @@ public sealed class LibraryStore
         }
     }
 
-    public (LibraryProject Project, LibraryItem Item)? FindCanonical(string? markdown, string? sourceHint)
+    /// <summary>The stored item with exactly this text, in any project.</summary>
+    public (LibraryProject Project, LibraryItem Item)? FindSameContent(string? markdown)
     {
         EnsureInitialized();
         string hash = LibraryContentIdentity.Hash(markdown);
-        string? hint = LibraryContentIdentity.NormalizeHint(sourceHint);
-        (LibraryProject Project, LibraryItem Item)? byHint = null;
-
         foreach (var project in LoadProjectsUnlocked())
         {
             foreach (var item in project.Items)
@@ -360,29 +465,35 @@ public sealed class LibraryStore
                     {
                         itemHash = LibraryContentIdentity.Hash(ReadItemMarkdownUnlocked(project.Id, item.Id, followLinks: false));
                     }
-                    catch
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                     {
-                        itemHash = string.Empty;
+                        continue;
                     }
                 }
 
-                if (!string.IsNullOrWhiteSpace(itemHash) &&
-                    string.Equals(itemHash, hash, StringComparison.OrdinalIgnoreCase))
+                if (string.Equals(itemHash, hash, StringComparison.OrdinalIgnoreCase))
                 {
                     return (project, item);
-                }
-
-                if (byHint is null && hint is not null && LibraryContentIdentity.HintsMatch(item.SourceHint, hint))
-                {
-                    byHint = (project, item);
                 }
             }
         }
 
-        return byHint;
+        return null;
     }
 
     public LibraryItem UpdateMarkdownItem(
+        string projectId,
+        string itemId,
+        string title,
+        string markdown)
+    {
+        lock (_lock)
+        {
+            return UpdateMarkdownItemUnlocked(projectId, itemId, title, markdown);
+        }
+    }
+
+    private LibraryItem UpdateMarkdownItemUnlocked(
         string projectId,
         string itemId,
         string title,
@@ -394,10 +505,11 @@ public sealed class LibraryStore
             ?? throw new InvalidOperationException("Library item not found.");
         if (item.IsLink)
         {
-            return UpdateMarkdownItem(item.LinkedProjectId!, item.LinkedItemId!, title, markdown);
+            return UpdateMarkdownItemUnlocked(item.LinkedProjectId!, item.LinkedItemId!, title, markdown);
         }
 
         string body = markdown ?? string.Empty;
+        KeepEarlierVersion(project, item, body);
         item.Title = string.IsNullOrWhiteSpace(title) ? item.Title : SanitizeTitle(title.Trim());
         item.Blurb = ProjectAgentSync.MakeBlurb(body);
         item.CharCount = body.Length;
@@ -406,7 +518,7 @@ public sealed class LibraryStore
 
         string path = ItemFilePath(projectId, item.Id);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        File.WriteAllText(path, body);
+        AtomicFile.WriteAllText(path, body);
         SaveProject(project);
 
         AppendProvenance(project, new ProvenanceEvent
@@ -479,7 +591,7 @@ public sealed class LibraryStore
             safeName += ".md";
         }
 
-        var existing = FindCanonical(markdown, sourceHint: null);
+        var existing = FindSameContent(markdown);
         if (existing is not null &&
             string.Equals(existing.Value.Project.Id, projectId, StringComparison.OrdinalIgnoreCase) &&
             !string.IsNullOrWhiteSpace(existing.Value.Item.SourceHint) &&
@@ -490,7 +602,7 @@ public sealed class LibraryStore
 
         string fullPath = Path.Combine(project.WorkspaceRootPath, safeName);
         fullPath = EnsureUniqueFilePath(fullPath);
-        File.WriteAllText(fullPath, markdown ?? string.Empty);
+        AtomicFile.WriteAllText(fullPath, markdown ?? string.Empty);
 
         var item = AddMarkdownItem(
             projectId,
@@ -744,10 +856,92 @@ public sealed class LibraryStore
         });
     }
 
+    private void MoveProjectToTrash(string projectId, string directory)
+    {
+        var project = TryLoadProject(projectId);
+        string name = string.IsNullOrWhiteSpace(project?.Name) ? projectId : project!.Name;
+        string trashDir = Path.Combine(_root, "trash", TrashStamp() + "-project-" + SanitizeId(projectId));
+        Directory.CreateDirectory(trashDir);
+        var record = new TrashRecord
+        {
+            ProjectId = projectId,
+            ProjectName = name,
+            IsProject = true,
+            Item = new LibraryItem { Id = projectId, Title = "Project: " + name },
+        };
+        AtomicFile.WriteAllText(
+            Path.Combine(trashDir, "item.json"),
+            JsonSerializer.Serialize(record, JsonOptions));
+        Directory.Move(directory, Path.Combine(trashDir, "project"));
+    }
+
+    private LibraryItem RestoreTrashedProject(string trashDirectory, TrashRecord record)
+    {
+        string target = ProjectDirectory(record.ProjectId);
+        if (Directory.Exists(target))
+        {
+            throw new InvalidOperationException("This project is already in the library.");
+        }
+
+        Directory.CreateDirectory(ProjectsDirectory);
+        Directory.Move(Path.Combine(trashDirectory, "project"), target);
+        var index = LoadIndex();
+        if (!index.ProjectIds.Contains(record.ProjectId, StringComparer.OrdinalIgnoreCase))
+        {
+            index.ProjectIds.Add(record.ProjectId);
+            SaveIndex(index);
+        }
+
+        Directory.Delete(trashDirectory, recursive: true);
+        TrySyncMemory(() => GeometricMemoryStore.ForLibrary(this).Rebuild(this));
+        return record.Item;
+    }
+
+    /// <summary>Keeps the text that an update replaces, so a re-import never silently loses edits.</summary>
+    private void KeepEarlierVersion(LibraryProject project, LibraryItem item, string newBody)
+    {
+        string path = ItemFilePath(project.Id, item.Id);
+        if (!File.Exists(path))
+        {
+            return;
+        }
+
+        string current = File.ReadAllText(path);
+        if (string.IsNullOrWhiteSpace(current) || LibraryContentIdentity.SameContent(current, newBody))
+        {
+            return;
+        }
+
+        string trashRoot = Path.Combine(_root, "trash");
+        string suffix = "-earlier-" + SanitizeId(item.Id);
+        string trashDir = Path.Combine(trashRoot, TrashStamp() + suffix);
+        Directory.CreateDirectory(trashDir);
+        AtomicFile.WriteAllText(Path.Combine(trashDir, "item.md"), current);
+        AtomicFile.WriteAllText(
+            Path.Combine(trashDir, "item.json"),
+            JsonSerializer.Serialize(
+                new TrashRecord
+                {
+                    ProjectId = project.Id,
+                    ProjectName = project.Name,
+                    IsEarlierVersion = true,
+                    Item = item,
+                },
+                JsonOptions));
+
+        foreach (string old in Directory.GetDirectories(trashRoot, "*" + suffix)
+                     .OrderByDescending(d => d, StringComparer.Ordinal)
+                     .Skip(MaxEarlierVersions))
+        {
+            Directory.Delete(old, recursive: true);
+        }
+    }
+
+    private static string TrashStamp() => DateTime.UtcNow.ToString("yyyyMMdd'T'HHmmssfff'Z'");
+
     private void WriteTrashCopy(LibraryProject project, LibraryItem item)
     {
-        string stamp = DateTime.UtcNow.ToString("yyyyMMdd'T'HHmmssfff'Z'");
-        string trashDir = Path.Combine(_root, "trash", stamp + "-" + item.Id);
+        string trashDir = Path.Combine(_root, "trash", TrashStamp() + "-" + item.Id);
         Directory.CreateDirectory(trashDir);
         var record = new TrashRecord
         {
@@ -789,7 +983,17 @@ public sealed class LibraryStore
                 continue;
             }
 
-            var record = JsonSerializer.Deserialize<TrashRecord>(File.ReadAllText(jsonPath), JsonOptions);
+            TrashRecord? record;
+            try
+            {
+                record = JsonSerializer.Deserialize<TrashRecord>(File.ReadAllText(jsonPath), JsonOptions);
+            }
+            catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
+            {
+                CrashLog.Write("ListTrash " + dir, ex);
+                continue;
+            }
+
             if (record is null)
             {
                 continue;
@@ -815,6 +1019,24 @@ public sealed class LibraryStore
         string jsonPath = Path.Combine(trashDirectory, "item.json");
         var record = JsonSerializer.Deserialize<TrashRecord>(File.ReadAllText(jsonPath), JsonOptions)
                      ?? throw new InvalidOperationException("Trash record is unreadable.");
+        if (record.IsProject)
+        {
+            return RestoreTrashedProject(trashDirectory, record);
+        }
+
+        if (record.IsEarlierVersion)
+        {
+            // The current version stays. The earlier text comes back beside it as its own item.
+            record.Item.Id = Guid.NewGuid().ToString("N");
+            record.Item.Title = SanitizeTitle(record.Item.Title + " (earlier version)");
+            record.Item.SourceHint = null;
+            record.Item.PairItemId = null;
+            string text = File.ReadAllText(Path.Combine(trashDirectory, "item.md"));
+            record.Item.CharCount = text.Length;
+            record.Item.Blurb = ProjectAgentSync.MakeBlurb(text);
+            record.Item.ContentHash = LibraryContentIdentity.Hash(text);
+        }
+
         var project = GetProject(record.ProjectId);
         if (project is null)
         {
@@ -979,17 +1201,10 @@ public sealed class LibraryStore
         string title,
         LibraryItemKind kind,
         string? sourceHint,
-        string? createdBy,
-        string body)
+        string? createdBy)
     {
         if (string.Equals(target.Id, canonicalProject.Id, StringComparison.OrdinalIgnoreCase))
         {
-            if (LibraryContentIdentity.HintsMatch(canonical.SourceHint, sourceHint) &&
-                !LibraryContentIdentity.SameContent(SafeRead(canonicalProject.Id, canonical.Id), body))
-            {
-                canonical = UpdateMarkdownItem(canonicalProject.Id, canonical.Id, canonical.Title, body);
-            }
-
             AppendProvenance(target, new ProvenanceEvent
             {
                 Utc = DateTimeOffset.UtcNow,
@@ -1050,7 +1265,7 @@ public sealed class LibraryStore
 
         string path = ItemFilePath(target.Id, item.Id);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        File.WriteAllText(path, LinkPointerMarkdown(canonicalProject.Id, canonical.Id, canonical.Title));
+        AtomicFile.WriteAllText(path, LinkPointerMarkdown(canonicalProject.Id, canonical.Id, canonical.Title));
         target.Items.Add(item);
         target.UpdatedUtc = DateTimeOffset.UtcNow;
         SaveProject(target);
@@ -1074,6 +1289,7 @@ public sealed class LibraryStore
     /// </summary>
     public void RemoveCompanionCopies()
     {
+        _companionsChecked = false;
         EnsureInitialized();
     }
 
@@ -1252,7 +1468,7 @@ public sealed class LibraryStore
                     changed = true;
                 }
 
-                records.Add(new DedupRecord(project, item, hash, LibraryContentIdentity.NormalizeHint(item.SourceHint)));
+                records.Add(new DedupRecord(project, item, hash));
             }
 
             if (changed)
@@ -1350,7 +1566,6 @@ public sealed class LibraryStore
         }
 
         var byHash = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-        var byHint = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         for (int i = 0; i < records.Count; i++)
         {
             if (!string.IsNullOrWhiteSpace(records[i].Hash))
@@ -1365,17 +1580,6 @@ public sealed class LibraryStore
                 }
             }
 
-            if (!string.IsNullOrWhiteSpace(records[i].Hint))
-            {
-                if (byHint.TryGetValue(records[i].Hint!, out int existing))
-                {
-                    Union(existing, i);
-                }
-                else
-                {
-                    byHint[records[i].Hint!] = i;
-                }
-            }
         }
 
         return records
@@ -1448,7 +1652,7 @@ public sealed class LibraryStore
 
         string path = ItemFilePath(project.Id, item.Id);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        File.WriteAllText(path, markdown);
+        AtomicFile.WriteAllText(path, markdown);
         var sourceProject = TryLoadProject(item.LinkedProjectId ?? string.Empty);
         var sourceItem = sourceProject?.Items.FirstOrDefault(i =>
             string.Equals(i.Id, item.LinkedItemId, StringComparison.OrdinalIgnoreCase));
@@ -1527,7 +1731,7 @@ public sealed class LibraryStore
         "<!-- folio-link: " + projectId + "/" + itemId + " -->" + Environment.NewLine +
         "Linked library item. The stored text lives once as \"" + title + "\"." + Environment.NewLine;
 
-    private sealed record DedupRecord(LibraryProject Project, LibraryItem Item, string Hash, string? Hint);
+    private sealed record DedupRecord(LibraryProject Project, LibraryItem Item, string Hash);
 
     private string IndexPath => Path.Combine(_root, "library.json");
     private string ProjectsDirectory => Path.Combine(_root, "projects");
@@ -1541,53 +1745,121 @@ public sealed class LibraryStore
     private string ItemFilePath(string projectId, string itemId) =>
         Path.Combine(ProjectDirectory(projectId), "files", SanitizeId(itemId) + ".md");
 
+    /// <summary>
+    /// Reads the project list. A damaged list is moved aside and rebuilt, first from the backup and
+    /// otherwise from the project folders, so it is never mistaken for an empty library.
+    /// </summary>
     private LibraryIndex LoadIndex()
     {
-        try
+        if (!File.Exists(IndexPath))
         {
-            if (!File.Exists(IndexPath))
-            {
-                return new LibraryIndex();
-            }
+            return RebuildIndexFromFolders();
+        }
 
-            string json = File.ReadAllText(IndexPath);
-            return JsonSerializer.Deserialize<LibraryIndex>(json, JsonOptions) ?? new LibraryIndex();
-        }
-        catch
+        var index = ReadJson<LibraryIndex>(IndexPath, out bool damaged);
+        if (index is not null)
         {
-            return new LibraryIndex();
+            return index;
         }
+
+        var restored = ReadJson<LibraryIndex>(IndexPath + AtomicFile.BackupSuffix, out _) ?? new LibraryIndex { DedupVersion = 1 };
+        foreach (string id in ProjectIdsOnDisk())
+        {
+            if (!restored.ProjectIds.Contains(id, StringComparer.OrdinalIgnoreCase))
+            {
+                restored.ProjectIds.Add(id);
+            }
+        }
+
+        if (damaged && AtomicFile.Quarantine(IndexPath) is not null)
+        {
+            AtomicFile.WriteAllText(IndexPath, JsonSerializer.Serialize(restored, JsonOptions));
+        }
+
+        return restored;
     }
 
     private void SaveIndex(LibraryIndex index)
     {
         Directory.CreateDirectory(_root);
-        File.WriteAllText(IndexPath, JsonSerializer.Serialize(index, JsonOptions));
+        AtomicFile.WriteAllText(IndexPath, JsonSerializer.Serialize(index, JsonOptions), keepBackup: true);
     }
 
     private LibraryProject? TryLoadProject(string projectId)
     {
-        try
+        string path = ProjectJsonPath(projectId);
+        var project = ReadJson<LibraryProject>(path, out bool damaged);
+        if (project is not null)
         {
-            string path = ProjectJsonPath(projectId);
-            if (!File.Exists(path))
-            {
-                return null;
-            }
-
-            string json = File.ReadAllText(path);
-            return JsonSerializer.Deserialize<LibraryProject>(json, JsonOptions);
+            return project;
         }
-        catch
+
+        if (!Directory.Exists(Path.GetDirectoryName(path)))
         {
             return null;
         }
+
+        var backup = ReadJson<LibraryProject>(path + AtomicFile.BackupSuffix, out _);
+        if (backup is null)
+        {
+            return null;
+        }
+
+        if (!File.Exists(path) || (damaged && AtomicFile.Quarantine(path) is not null))
+        {
+            AtomicFile.WriteAllText(path, JsonSerializer.Serialize(backup, JsonOptions));
+        }
+
+        return backup;
     }
 
     private void SaveProject(LibraryProject project)
     {
         Directory.CreateDirectory(ProjectDirectory(project.Id));
-        File.WriteAllText(ProjectJsonPath(project.Id), JsonSerializer.Serialize(project, JsonOptions));
+        AtomicFile.WriteAllText(
+            ProjectJsonPath(project.Id),
+            JsonSerializer.Serialize(project, JsonOptions),
+            keepBackup: true);
+    }
+
+    /// <summary>
+    /// Reads one JSON file. <paramref name="damaged"/> is true when the file was read but its content
+    /// is broken; a file that is only locked is not damaged.
+    /// </summary>
+    private static T? ReadJson<T>(string path, out bool damaged)
+        where T : class
+    {
+        damaged = false;
+        for (int attempt = 1; ; attempt++)
+        {
+            try
+            {
+                if (!File.Exists(path))
+                {
+                    return null;
+                }
+
+                var value = JsonSerializer.Deserialize<T>(File.ReadAllText(path), JsonOptions);
+                damaged = value is null;
+                return value;
+            }
+            catch (JsonException ex)
+            {
+                CrashLog.Write("Library file is damaged: " + path, ex);
+                damaged = true;
+                return null;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                if (attempt >= 4)
+                {
+                    CrashLog.Write("Library file could not be read: " + path, ex);
+                    return null;
+                }
+
+                Thread.Sleep(50 * attempt);
+            }
+        }
     }
 
     private static string? NormalizeWorkspacePath(string? path)

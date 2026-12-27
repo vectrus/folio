@@ -17,6 +17,7 @@ public sealed class BlogPostService
     private readonly string _brief;
     private readonly string _authorExamples;
     private readonly string _voiceProfile;
+    private readonly string _writingSamples;
     private readonly string _language;
     private string _libraryContext;
     private string _webSearchContext;
@@ -45,8 +46,10 @@ public sealed class BlogPostService
         ModelPair? pair = null,
         string? sessionSourcesContext = null,
         string? furtherReadingContext = null,
-        string? localCheckInstruction = null)
+        string? localCheckInstruction = null,
+        string? writingSamples = null)
     {
+        _writingSamples = writingSamples?.Trim() ?? string.Empty;
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
         _pair = pair ?? ModelPair.Default;
         _documentTitle = string.IsNullOrWhiteSpace(documentTitle) ? "Untitled" : documentTitle.Trim();
@@ -212,7 +215,7 @@ public sealed class BlogPostService
             FitOptionalDigest(_libraryContext),
             FitOptionalDigest(_webSearchContext),
             FitOptionalDigest(_memoryContext),
-            FitOptionalDigest(_guidanceContext),
+            GuidanceForFollowUp(),
             FitSessionSources(_sessionSourcesContext),
             FitOptionalDigest(_furtherReadingContext));
 
@@ -264,6 +267,7 @@ public sealed class BlogPostService
         sb.AppendLine("Model A wrote a blog draft. Your job:");
         sb.AppendLine("- Check that named people are briefly introduced");
         sb.AppendLine("- Strike or mark unknown any claim or URL that was not in the provided sources");
+        sb.AppendLine("- Check the draft against the voice profile and the earlier texts; name the sentences that do not sound like the author");
         sb.AppendLine("- Flag bold claims, missing analogies, invented autobiography, and lecture tone");
         sb.AppendLine("- Keep humour, humility, and the author's right to be ridiculous");
         sb.AppendLine("- If personal examples are missing, keep the questions for the author visible");
@@ -387,7 +391,8 @@ public sealed class BlogPostService
         return
             $"You are {roleName} helping Julius Keijzer draft a blog post. {focus} " +
             "Do not fabricate URLs, papers, quotes, or autobiography. " +
-            "MORAL.md always applies. Give reasons. The human starts every round. Do not publish.";
+            "MORAL.md always applies. Give reasons. The human starts every round. Do not publish. " +
+            PromptContextPacker.SourceNotice;
     }
 
     private void AppendCoreSections(StringBuilder sb)
@@ -402,6 +407,16 @@ public sealed class BlogPostService
         sb.AppendLine();
         sb.AppendLine(_voiceProfile);
         sb.AppendLine();
+        if (_writingSamples.Length > 0)
+        {
+            sb.AppendLine("## Earlier texts by the author");
+            sb.AppendLine();
+            sb.AppendLine("Take over rhythm, word choice, and tone. Do not take over their facts, stories, or whole sentences.");
+            sb.AppendLine();
+            sb.AppendLine(_writingSamples);
+            sb.AppendLine();
+        }
+
         sb.AppendLine($"## Language");
         sb.AppendLine();
         sb.AppendLine(BlogVoice.IsDutch(_language) ? "Dutch" : "English");
@@ -435,6 +450,12 @@ public sealed class BlogPostService
         sb.AppendLine(string.IsNullOrWhiteSpace(_documentMarkdown) ? "(no document)" : _documentMarkdown);
         sb.AppendLine();
     }
+
+    /// <summary>MORAL.md stays complete in every follow-up; only rules and instruction may drop out.</summary>
+    private string GuidanceForFollowUp() =>
+        GlobalGuidanceStore.TrimKeepingMoral(
+            _guidanceContext,
+            Math.Max(GlobalGuidanceStore.DefaultPromptBudget / 2, _settings.InputLimitForPair(_pair) / 5));
 
     private string FitOptionalDigest(string digest)
     {

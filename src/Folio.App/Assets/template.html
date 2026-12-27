@@ -2,7 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8" />
-<meta http-equiv="X-UA-Compatible" content="IE=edge" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src https://folio.assets; style-src https://folio.assets 'unsafe-inline'; img-src https: http: data:; font-src https://folio.assets data:; base-uri https://folio.local https://folio.assets; form-action 'none'" />
+<meta name="referrer" content="no-referrer" />
 <title>Folio</title>
 <!--BASE-->
 <link rel="stylesheet" href="https://Folio.assets/github-markdown.min.css" />
@@ -54,29 +55,6 @@
 <article class="markdown-body" id="content">
 <!--CONTENT-->
 </article>
-<script>
-  document.addEventListener('DOMContentLoaded', function () {
-    document.querySelectorAll('pre code.language-mermaid, pre code.mermaid').forEach(function (block) {
-      var pre = block.parentElement;
-      var div = document.createElement('div');
-      div.className = 'mermaid';
-      div.textContent = block.textContent;
-      if (pre && pre.parentNode) {
-        pre.parentNode.replaceChild(div, pre);
-      }
-    });
-
-    if (window.mermaid) {
-      window.mermaid.initialize({ startOnLoad: false, securityLevel: 'strict' });
-      window.mermaid.run({ querySelector: '.mermaid' }).catch(function () {});
-    }
-
-    if (window.hljs) {
-      document.querySelectorAll('pre code').forEach(function (block) {
-        window.hljs.highlightElement(block);
-      });
-    }
-  });
-</script>
+<script src="https://Folio.assets/preview.js"></script>
 </body>
 </html>

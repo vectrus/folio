@@ -527,8 +527,26 @@ public partial class DiscussWindow : Window
         UpdateContextStatus();
     }
 
+    private readonly string _recoveryId = Guid.NewGuid().ToString("N");
+
+    /// <summary>A round costs time and money, so its text survives a crash until this window closes.</summary>
+    private void KeepForRecovery()
+    {
+        if (_session is not null)
+        {
+            RecoveryStore.Keep(_recoveryId, "Discussion: " + _documentTitle, null, _session.BuildNotesMarkdown());
+        }
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        RecoveryStore.Forget(_recoveryId);
+        base.OnClosed(e);
+    }
+
     private void AppendTurn(RedTeamTurn turn)
     {
+        KeepForRecovery();
         var block = new Border
         {
             Margin = new Thickness(0, 0, 0, 12),

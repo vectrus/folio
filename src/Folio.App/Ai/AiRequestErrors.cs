@@ -50,7 +50,7 @@ internal static class AiRequestErrors
                     return error.GetString() ?? string.Empty;
                 }
 
-                if (error.TryGetProperty("message", out var message))
+                if (error.ValueKind == JsonValueKind.Object && error.TryGetProperty("message", out var message))
                 {
                     return message.GetString() ?? string.Empty;
                 }

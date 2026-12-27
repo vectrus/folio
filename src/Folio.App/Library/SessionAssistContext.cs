@@ -22,22 +22,28 @@ public static class SessionAssistContext
         bool includeMemory,
         bool includeGuidance,
         bool webSearchEnabled,
-        LibraryStore? libraryStore = null)
+        LibraryStore? libraryStore = null,
+        int? packedDocumentLength = null)
     {
         var notes = new List<string>();
         var store = libraryStore ?? LibraryStore.FromSettings(settings);
         store.EnsureInitialized();
 
         int max = settings.ClampMaxInputCharacters();
-        int remaining = Math.Max(0, max - (documentMarkdown?.Length ?? 0));
+        int remaining = Math.Max(0, max - (packedDocumentLength ?? documentMarkdown?.Length ?? 0));
 
         var guidanceStore = GlobalGuidanceStore.ForLibrary(store);
-        int guidanceBudget = Math.Min(GlobalGuidanceStore.DefaultPromptBudget, Math.Max(0, remaining / 3));
+        // MORAL.md gets its room first. Without that room the session does not start.
+        int guidanceBudget = Math.Min(
+            GlobalGuidanceStore.DefaultPromptBudget,
+            Math.Max(guidanceStore.LoadMoralPromptMarkdown(remaining).Length, remaining / 3));
         string? guidance;
         if (includeGuidance)
         {
             guidance = guidanceStore.LoadPromptMarkdown(guidanceBudget);
-            notes.Add("Global guidance included.");
+            notes.Add(guidance.Contains("## Global instruction", StringComparison.Ordinal)
+                ? "Global guidance included."
+                : "MORAL.md included in full. There was no room for all other guidance.");
         }
         else
         {
@@ -80,7 +86,8 @@ public static class SessionAssistContext
         string? memory = null;
         if (includeMemory)
         {
-            IReadOnlyCollection<string>? excludeProjects = null;
+            // Projects marked as private stay out of a session about something else.
+            var excludeProjects = store.ListPrivateProjectIds().ToList();
             IReadOnlyCollection<string>? excludeNodes = null;
             if (attachLibrary && !string.IsNullOrWhiteSpace(projectId))
             {
@@ -92,7 +99,7 @@ public static class SessionAssistContext
                 }
                 else
                 {
-                    excludeProjects = new[] { projectId! };
+                    excludeProjects.Add(projectId!);
                 }
             }
 
@@ -104,6 +111,14 @@ public static class SessionAssistContext
                 excludeProjectIds: excludeProjects);
             memory = string.IsNullOrWhiteSpace(query.Markdown) ? null : query.Markdown;
             notes.Add(query.Summary);
+            if (memory is not null)
+            {
+                string titles = string.Join(", ", query.Hits.Take(4).Select(h => "\"" + h.Node.Title + "\""));
+                if (titles.Length > 0)
+                {
+                    notes.Add("From memory: " + titles + (query.Hits.Count > 4 ? $" and {query.Hits.Count - 4} more." : "."));
+                }
+            }
         }
 
         return new SessionAssistResult(library, memory, guidance, notes);

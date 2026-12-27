@@ -57,7 +57,8 @@ public static class RoundContextBuilder
                 includeMemory,
                 includeGuidance,
                 webSearchEnabled,
-                libraryStore),
+                libraryStore,
+                packDocumentMarkdown?.Length),
             cancellationToken).ConfigureAwait(true);
         notes.AddRange(assist.Notes);
 

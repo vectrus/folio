@@ -16,6 +16,18 @@ public static class LibraryContextBuilder
         IReadOnlyCollection<string>? itemIds,
         int maxCharacters)
     {
+        var built = BuildCore(store, projectId, itemIds, maxCharacters);
+        return built.Markdown.Length > 0 && store.GetProject(projectId)?.Sharing == ProjectSharing.LocalModelsOnly
+            ? built with { Markdown = LocalOnlyText.Label(built.Markdown) }
+            : built;
+    }
+
+    private static LibraryContextResult BuildCore(
+        LibraryStore store,
+        string projectId,
+        IReadOnlyCollection<string>? itemIds,
+        int maxCharacters)
+    {
         if (maxCharacters <= 0)
         {
             return new LibraryContextResult(string.Empty, 0, Truncated: true, "No budget left for library context.");

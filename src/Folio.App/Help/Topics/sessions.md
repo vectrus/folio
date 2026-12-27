@@ -8,7 +8,7 @@ These sessions work on the document you have open. Opening a window starts nothi
 | Red-team | Looks for weak spots and counter-arguments |
 | Summarize | Writes a summary and checks it against the text |
 | Discuss | A conversation about the document or a passage |
-| Blog post | A first draft in your own voice; nothing is published |
+| Blog post | A first draft in your own [style](help:voice); nothing is published |
 | Quick note | Keeps an idea for later, without AI |
 
 Under **Research** in the menu you also find Gap map, Prior art, Contradiction hunt, Cross-project transfer, Hypothesis sheet and Synthesis draft.
@@ -28,6 +28,16 @@ Under **Research** in the menu you also find Gap map, Prior art, Contradiction h
 
 Select text, right-click, and choose **Edit selection with AI…**. You get a draft beside the original. Nothing changes until you accept it, and Ctrl+Z undoes it.
 
+## Where your text goes
+
+The line at the top of a session names the service behind each model, and says whether it is on the internet or on this computer. After you press Start, the status line names the notes that came from memory.
+
+`%AppData%\Folio\ai-calls.jsonl` lists every question that Folio sent: when, to which service, and how long it was. It holds no text.
+
+## If Folio stops unexpectedly
+
+Folio keeps a copy of unsaved tabs and of the rounds in an open session. At the next start it asks whether you want them back.
+
 ## Check what you get
 
-Models can be wrong and still sound sure. Open the sources, and check names, numbers and quotations yourself.
+Models can be wrong and still sound sure. Open the sources, and check names, numbers and quotations yourself. Under **Links to check**, the notes list addresses that a model wrote but that were in none of your sources.
