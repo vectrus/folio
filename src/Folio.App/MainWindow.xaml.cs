@@ -186,6 +186,12 @@ public partial class MainWindow : Window
         view.LoadText(markdown, markDirty: true, displayNameOverride: displayNameOverride);
     }
 
+    private void OpenResearchNotes(string markdown, OpenedNotes notes)
+    {
+        OpenUntitledWithText(markdown);
+        GetSelectedView()?.SetResearchOrigin(notes);
+    }
+
     public IReadOnlyList<string> GetOpenSavedFilePaths()
     {
         return _views.Values
@@ -558,6 +564,7 @@ public partial class MainWindow : Window
 
         if (dialog.SavedLibraryItem is not null)
         {
+            view.KeepResearchOrigin(dialog.SavedLibraryItem.Id);
             MessageBox.Show(
                 this,
                 $"Saved and added to library project \"{dialog.SavedProjectName}\".",
@@ -633,6 +640,7 @@ public partial class MainWindow : Window
 
         if (dialog.ShowDialog() == true)
         {
+            view.KeepResearchOrigin(dialog.SavedItem?.Id);
             MessageBox.Show(
                 this,
                 $"Saved to library project \"{dialog.SavedProjectName}\".",
@@ -699,6 +707,7 @@ public partial class MainWindow : Window
         {
             Owner = this,
             WriteArticle = (input, owner) => OpenBlogFrom(input, owner, null),
+            OpenNotesTab = OpenResearchNotes,
         };
         dialog.PrefillContinue(load);
         dialog.ShowDialog();
@@ -749,6 +758,8 @@ public partial class MainWindow : Window
         {
             Owner = this,
             WriteArticle = (input, owner) => OpenBlogFrom(input, owner, view.LibraryTarget),
+            OpenNotesTab = OpenResearchNotes,
+            DocumentItem = view.LibraryTarget,
             EditorSelection = view.SelectedMarkdown,
         };
 
@@ -982,7 +993,7 @@ public partial class MainWindow : Window
 
         if (dialog.ShowDialog() == true && dialog.ArticleIdea is { } idea)
         {
-            OpenBlogDraft(idea.Title, idea.Body, idea.Body);
+            OpenBlogDraft(idea.Title, idea.Body, idea.Body, view: null);
         }
     }
 
@@ -991,7 +1002,7 @@ public partial class MainWindow : Window
         var view = GetSelectedView();
         string title = view?.DisplayName ?? "Untitled";
         string markdown = view?.MarkdownText ?? string.Empty;
-        OpenBlogDraft(title, markdown, initialBrief: null, view?.SelectedMarkdown);
+        OpenBlogDraft(title, markdown, initialBrief: null, view);
     }
 
     private void VoiceMenuItem_Click(object sender, RoutedEventArgs e) =>
@@ -1011,19 +1022,30 @@ public partial class MainWindow : Window
         new ReadAloudWindow(view.DisplayName, text) { Owner = this }.ShowDialog();
     }
 
-    private void OpenBlogDraft(string title, string markdown, string? initialBrief, string? editorSelection = null) =>
+    private void OpenBlogDraft(string title, string markdown, string? initialBrief, MarkdownTabView? view) =>
         ShowBlog(
             new BlogWindow(title, markdown, OpenBlogNotes, initialBrief)
             {
                 Owner = this,
-                EditorSelection = editorSelection ?? string.Empty,
+                EditorSelection = view?.SelectedMarkdown ?? string.Empty,
                 OpenDocuments = () => CaptureDiscussHost().OpenTabs,
-                OpenLibraryItem = OpenLibraryItem,
+                OpenLibraryItem = (article, name, target) =>
+                {
+                    // The tab still shows the text that Blog post started with. Saving it later would undo the
+                    // edits, so it follows the saved article.
+                    if (view is not null && view.LibraryTarget?.ItemId == target.ItemId && view.MarkdownText == markdown)
+                    {
+                        view.LoadText(article, markDirty: false, displayNameOverride: name);
+                    }
+
+                    OpenLibraryItem(article, name, target);
+                },
             },
-            GetSelectedView()?.LibraryTarget is { } item && !string.IsNullOrWhiteSpace(markdown)
-                ? ArticleInput.FromDocument(title, markdown, item.ItemId)
-                : null,
-            GetSelectedView()?.LibraryTarget);
+            string.IsNullOrWhiteSpace(markdown)
+                ? null
+                : ArticleInput.FromDocument(title, markdown, view?.LibraryTarget?.ItemId),
+            view?.LibraryTarget,
+            view);
 
     /// <summary>Blog post with research, a discussion, or a library item as input.</summary>
     private void OpenBlogFrom(ArticleInput input, Window owner, LibraryItemRef? documentItem) =>
@@ -1039,11 +1061,12 @@ public partial class MainWindow : Window
 
     private void OpenBlogNotes(string markdown) => OpenUntitledWithText(markdown, "Blog draft");
 
-    private static void ShowBlog(BlogWindow window, ArticleInput? input, LibraryItemRef? documentItem)
+    private static void ShowBlog(
+        BlogWindow window, ArticleInput? input, LibraryItemRef? documentItem, MarkdownTabView? tab = null)
     {
         if (input is not null)
         {
-            window.Prefill(input, documentItem);
+            window.Prefill(input, documentItem, tab?.FilePath, tab?.ResearchOriginId);
         }
 
         window.ShowDialog();

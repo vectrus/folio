@@ -32,6 +32,7 @@ public sealed class ResearchService
     private readonly AiClientFactory? _legacyFactory;
     private readonly ModelPair _pair;
     private readonly List<RedTeamTurn> _turns = new();
+    private readonly string? _originId;
     private string? _humanEditedA;
     private string? _humanEditedB;
 
@@ -53,8 +54,10 @@ public sealed class ResearchService
         ModelPair? pair = null,
         string? sessionSourcesContext = null,
         string? furtherReadingContext = null,
-        string? localCheckInstruction = null)
+        string? localCheckInstruction = null,
+        string? originId = null)
     {
+        _originId = originId;
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
         _pair = pair ?? ModelPair.Default;
         _documentTitle = string.IsNullOrWhiteSpace(documentTitle) ? "Untitled" : documentTitle;
@@ -305,6 +308,11 @@ public sealed class ResearchService
         sb.AppendLine($"- Model A: {_settings.DisplayOf(_pair.Primary)} · {_settings.DescribeSentParameters(_pair.Primary, PrimaryActivity())}");
         sb.AppendLine($"- Model B: {_settings.DisplayOf(_pair.Partner)} · {_settings.DescribeSentParameters(_pair.Partner, AiActivity.CheckAndCritique)}");
         sb.AppendLine($"- Generated: {DateTimeOffset.Now:yyyy-MM-dd HH:mm}");
+        if (_originId is not null)
+        {
+            sb.AppendLine(ResearchOriginStore.FormatLine(_originId));
+        }
+
         if (_mode != ResearchMode.Research)
         {
             sb.AppendLine($"- Research mode: {ResearchModeInfo.DisplayName(_mode)}");

@@ -14,7 +14,7 @@ Online services receive the text you send and may charge you for it.
 
 ## Models A, B and C
 
-Most sessions use two models: one writes, the other checks. Choose a connection and a model for A and B. Model C is optional, so you can use another pair for some work.
+Most sessions use two models: one writes, the other checks. Choose a connection and a model for A and B. Blog post works with one model; a second is optional there. Model C is optional, so you can use another pair for some work.
 
 If the list stays empty, choose **Refresh** or type the name of the model.
 

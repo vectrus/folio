@@ -8,7 +8,7 @@ These sessions work on the document you have open. Opening a window starts nothi
 | Red-team | Looks for weak spots and counter-arguments |
 | Summarize | Writes a summary and checks it against the text |
 | Discuss | A conversation about the document or a passage |
-| Blog post | A first draft in your own [style](help:voice); nothing is published |
+| Blog post | Write, discuss, and check an article in your own [style](help:voice); nothing is published |
 | Quick note | Keeps an idea for later, without AI |
 
 Under **Research** in the menu you also find Gap map, Prior art, Contradiction hunt, Cross-project transfer, Hypothesis sheet and Synthesis draft.
@@ -36,9 +36,18 @@ Under **Research** in the menu you also find Gap map, Prior art, Contradiction h
 ## From document to article
 
 1. Start from any document: **Write article…** in Research or Discuss, **Write article** on a library item, or **Blog post** on the open tab. In the Blog window, **Choose documents…** adds more.
-2. Say what the article is about and press Start. When the draft and its check are done, **Save article draft** puts only the article in the library project **Article drafts** and opens it as a tab.
-3. Edit it there. Save writes to the same article.
-4. When it is out, choose **Library → Mark current article as published…**. Fill in where, the web address, and the date. The article moves to **Published articles**.
+   On research notes, the sources and links of that research are already there. Select one and press **Remove** to leave it out, or use **Add** for more. If Folio does not know which sources older notes used, it says so.
+2. Say what the article is about and press Start. One model is enough. **Edit this text as the article** skips the draft and starts with your own text.
+3. Edit the article on the left. Under **Discuss** you ask about the article or a selected passage. A proposed change enters your text only when you press **Accept**.
+4. Under **Checks**, run the checks you want, and run them again after editing:
+   - **Facts**: against the attached sources.
+   - **Style**: against your voice profile and your own texts.
+   - **Moral**: against MORAL.md.
+   - **How I think**: against your own notes, articles, and discussions. Private projects are left out.
+
+   Each remark shows the passage and the text it rests on. If there is nothing to compare with, the check says so. "No remarks" is not proof: a model can miss things.
+5. **Save article draft** puts only the article in the library project **Article drafts** and opens it as a tab. Save in that tab writes to the same article.
+6. When it is out, choose **Library → Mark current article as published…**. Fill in where, the web address, and the date. The article moves to **Published articles**.
 
 Folio does not post anything to a website. It records where the article went. **Back to draft**, in the menu of a library item, undoes it.
 

@@ -87,7 +87,6 @@ public class OllamaMilestoneTests
 
         var blog = new BlogPostService(settings, "Notes", doc, brief: "Write a short note.", guidanceContext: GlobalGuidanceDefaults.Moral, factory: blogFactory);
         await blog.RunPrimaryDraftAsync();
-        await blog.RunVerificationPassAsync();
 
         AiClients.HandlerOverrideForTests = handler;
         var combine = new AiCoherenceService();

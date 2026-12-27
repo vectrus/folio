@@ -11,7 +11,7 @@ Open **Research → Style and voice…**, or use the button in the Blog window.
 3. Add texts that you wrote yourself, such as earlier blog posts. Three to five are enough.
 4. If you like, choose **Suggest a profile**. A model compares your texts with the profile and proposes a new one. Nothing changes until you save it.
 
-A blog draft uses the profile and parts of your newest texts. It takes over rhythm and tone, not facts. If it needs an example from your life, it asks you.
+A blog draft uses the profile and parts of your newest texts. It takes over rhythm and tone, not facts. If it needs an example from your life, it asks you. The **Style** check in the Blog window compares your edited article with the same profile and texts.
 
 The files are ordinary Markdown in `guidance\voice` inside your library folder.
 

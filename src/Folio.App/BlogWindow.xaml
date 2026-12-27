@@ -31,9 +31,9 @@
                 </Button>
                 <StackPanel Grid.Column="1">
                     <TextBlock x:Name="HeaderText" Style="{StaticResource FolioHeading}" TextTrimming="CharacterEllipsis" />
-                    <TextBlock Text="Unpublished. Nothing starts until you press Start." Style="{StaticResource FolioSecondaryText}" />
+                    <TextBlock Text="Unpublished. No model starts until you press a button." Style="{StaticResource FolioSecondaryText}" />
                     <TextBlock x:Name="ContextStatusText" Style="{StaticResource FolioSecondaryText}"
-                               Text="Opening this window starts nothing. The draft stays unpublished." />
+                               Text="Your text changes only when you type or accept a change." />
                 </StackPanel>
                 <StackPanel Grid.Column="2" Orientation="Horizontal">
                     <Button x:Name="SavedNoteButton" Content="Saved note…" Click="SavedNote_Click" Margin="0,0,8,0" />
@@ -41,7 +41,7 @@
                             Style="{StaticResource FolioPrimaryButton}" ToolTip="Saves only the article to Article drafts and opens it as a tab" />
                     <Button x:Name="ReadAloudButton" Content="Read draft aloud…" Click="ReadAloud_Click" IsEnabled="False" Margin="0,0,8,0" />
                     <Button x:Name="NotesButton" Content="Open as notes tab" Click="Notes_Click" IsEnabled="False" Margin="0,0,8,0" />
-                    <Button x:Name="SaveLibraryButton" Content="Save session…" Click="SaveLibrary_Click" IsEnabled="False" ToolTip="Saves the whole session, with the remarks of the checker" Margin="0,0,8,0" />
+                    <Button x:Name="SaveLibraryButton" Content="Save session…" Click="SaveLibrary_Click" IsEnabled="False" ToolTip="Saves the whole session: the article, the checks, and the discussion" Margin="0,0,8,0" />
                     <Button Content="Close" Click="Close_Click" Style="{StaticResource FolioQuietButton}" />
                 </StackPanel>
             </Grid>
@@ -50,14 +50,10 @@
         <DockPanel DockPanel.Dock="Bottom">
             <ProgressBar x:Name="RoundProgress" DockPanel.Dock="Top" Height="4" IsIndeterminate="True" Visibility="Collapsed" />
             <TextBlock x:Name="StatusText" DockPanel.Dock="Top" Margin="16,8,16,0" TextWrapping="Wrap" Style="{StaticResource FolioSecondaryText}" />
-            <TextBox x:Name="UserInput" DockPanel.Dock="Top" Margin="16,8,16,0" AcceptsReturn="True" TextWrapping="Wrap"
-                     MinHeight="56" MaxHeight="120" VerticalScrollBarVisibility="Auto" IsEnabled="False" Visibility="Collapsed" />
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="16,8,16,12">
                 <Button x:Name="StopButton" Content="Stop" Click="Stop_Click" Visibility="Collapsed" Margin="0,0,8,0" />
-                <Button x:Name="StartButton" Content="Start blog draft" Style="{StaticResource FolioPrimaryButton}" Click="Start_Click" Margin="0,0,8,0" />
-                <Button x:Name="AskAButton" Content="Ask A" Click="AskA_Click" IsEnabled="False" Margin="0,0,8,0" />
-                <Button x:Name="AskBButton" Content="Ask B" Click="AskB_Click" IsEnabled="False" Margin="0,0,8,0" />
-                <Button x:Name="AskBothButton" Content="Ask both" Click="AskBoth_Click" IsEnabled="False" />
+                <Button x:Name="BackToArticleButton" Content="Back to the article" Click="BackToArticle_Click" Visibility="Collapsed" Margin="0,0,8,0" />
+                <Button x:Name="StartButton" Content="Start blog draft" Style="{StaticResource FolioPrimaryButton}" Click="Start_Click" />
             </StackPanel>
         </DockPanel>
 
@@ -68,7 +64,7 @@
             </Grid.ColumnDefinitions>
             <ScrollViewer x:Name="SetupPanel" VerticalScrollBarVisibility="Auto" Padding="12,8">
                 <StackPanel>
-                    <Expander Header="Sources" IsExpanded="True" Style="{StaticResource FolioSection}">
+                    <Expander x:Name="SourcesExpander" Header="Sources" IsExpanded="True" Style="{StaticResource FolioSection}">
                         <StackPanel>
                             <Button x:Name="AddMenuButton" Content="Add" Click="AddMenu_Click" HorizontalAlignment="Left" Margin="0,0,0,8">
                                 <Button.ContextMenu>
@@ -96,7 +92,8 @@
                             <Button x:Name="MemoryMapButton" Content="Memory map…" Click="MemoryMap_Click" Visibility="Collapsed" />
                             <Button x:Name="SearchLinksButton" Content="Search links…" Click="SearchLinks_Click" Visibility="Collapsed" />
                             <Button x:Name="LibraryButton" Content="Library…" Click="Library_Click" Visibility="Collapsed" />
-                            <ListBox x:Name="SourceList" Height="88" SelectionMode="Extended" SelectionChanged="SourceList_SelectionChanged" />
+                            <TextBlock x:Name="SourcesNote" Style="{StaticResource FolioSecondaryText}" TextWrapping="Wrap" Visibility="Collapsed" Margin="0,0,0,8" />
+                            <ListBox x:Name="SourceList" MinHeight="88" MaxHeight="200" SelectionMode="Extended" SelectionChanged="SourceList_SelectionChanged" />
                             <Button x:Name="RemoveSourceButton" Content="Remove" Click="RemoveSource_Click" Visibility="Collapsed" Margin="0,8,0,0" HorizontalAlignment="Left" />
                             <CheckBox x:Name="SaveSourcesToMemoryCheck" Content="Keep new sources in memory" IsChecked="True" Margin="0,8,0,0"
                                       ToolTip="For files, links, and pasted text: they also go to the library, so later sessions find them. Documents from the library are in memory already." />
@@ -105,9 +102,9 @@
                                       ToolTip="Tells the models not to recalculate what the local check already covers" />
                         </StackPanel>
                     </Expander>
-                    <Expander Header="Further reading" Style="{StaticResource FolioSection}">
+                    <Expander x:Name="FurtherReadingExpander" Header="Further reading" Style="{StaticResource FolioSection}">
                         <StackPanel>
-                            <ListBox x:Name="FurtherReadingList" Height="88" SelectionMode="Extended"
+                            <ListBox x:Name="FurtherReadingList" MinHeight="88" MaxHeight="200" SelectionMode="Extended"
                                      MouseDoubleClick="FurtherReadingList_MouseDoubleClick" />
                             <WrapPanel Margin="0,8,0,0">
                                 <Button Content="Open" Click="OpenFurtherReading_Click" Margin="0,0,8,0" />
@@ -118,18 +115,22 @@
                     </Expander>
                     <Expander Header="Models" IsExpanded="True" Style="{StaticResource FolioSection}">
                         <StackPanel>
+                            <TextBlock Text="Writer" Style="{StaticResource FolioSecondaryText}" Margin="0,0,0,4" />
                             <DockPanel Margin="0,0,0,8">
                                 <Border Style="{StaticResource FolioBadge}" Background="{StaticResource RoleABackBrush}" DockPanel.Dock="Left">
                                     <TextBlock Text="A" Foreground="{StaticResource RoleAInkBrush}" FontWeight="SemiBold" />
                                 </Border>
                                 <ComboBox x:Name="PrimaryModelCombo" SelectionChanged="ModelPair_Changed" />
                             </DockPanel>
+                            <TextBlock Text="Second model (optional)" Style="{StaticResource FolioSecondaryText}" Margin="0,0,0,4" />
                             <DockPanel>
                                 <Border Style="{StaticResource FolioBadge}" Background="{StaticResource RoleBBackBrush}" DockPanel.Dock="Left">
                                     <TextBlock Text="B" Foreground="{StaticResource RoleBInkBrush}" FontWeight="SemiBold" />
                                 </Border>
-                                <ComboBox x:Name="PartnerModelCombo" SelectionChanged="ModelPair_Changed" />
+                                <ComboBox x:Name="PartnerModelCombo" SelectionChanged="ModelPair_Changed" AutomationProperties.Name="Second model" />
                             </DockPanel>
+                            <TextBlock Text="With None, the writer also answers questions and does the checks. A second model does the checks when you choose one."
+                                       Style="{StaticResource FolioSecondaryText}" TextWrapping="Wrap" Margin="0,8,0,0" />
                         </StackPanel>
                     </Expander>
                     <Expander Header="Context" Style="{StaticResource FolioSection}">
@@ -149,7 +150,7 @@
                 </StackPanel>
             </ScrollViewer>
 
-            <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto" Padding="16">
+            <ScrollViewer x:Name="BeforeDraftScroll" Grid.Column="1" VerticalScrollBarVisibility="Auto" Padding="16">
                 <StackPanel HorizontalAlignment="Stretch">
                     <StackPanel x:Name="BeforeDraftPanel" HorizontalAlignment="Stretch">
                         <TextBlock Text="What is it based on?" Style="{StaticResource FolioHeading}" />
@@ -157,6 +158,8 @@
                         <WrapPanel Margin="0,0,0,16">
                             <Button x:Name="ChooseDocumentsButton" Content="Choose documents…" Click="ChooseDocuments_Click" Margin="0,0,8,0"
                                     ToolTip="Research, discussions, notes, open tabs, or files. The first one is the main document; the others become sources." />
+                            <Button x:Name="EditDocumentButton" Content="Edit this text as the article" Click="EditDocument_Click" Margin="0,0,8,0"
+                                    ToolTip="For a text that you wrote already. No model writes a draft. You go straight to editing, discussing, and checking." />
                             <Button x:Name="NoDocumentButton" Content="Start without a document" Click="NoDocument_Click" Style="{StaticResource FolioQuietButton}" />
                         </WrapPanel>
                         <TextBlock Text="What is it about?" Style="{StaticResource FolioHeading}" />
@@ -186,13 +189,67 @@
                             </DockPanel>
                         </Expander>
                     </StackPanel>
-                    <Border x:Name="TranscriptHost" Style="{StaticResource FolioPanel}" Visibility="Collapsed" MaxWidth="760" HorizontalAlignment="Left">
-                        <ScrollViewer x:Name="TranscriptScroll" VerticalScrollBarVisibility="Auto">
-                            <StackPanel x:Name="TranscriptPanel" />
-                        </ScrollViewer>
-                    </Border>
                 </StackPanel>
             </ScrollViewer>
+
+            <Grid x:Name="ArticlePanel" Grid.Column="1" Visibility="Collapsed" Margin="8,8,16,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="6*" MinWidth="260" />
+                    <ColumnDefinition Width="8" />
+                    <ColumnDefinition Width="5*" MinWidth="260" />
+                </Grid.ColumnDefinitions>
+                <Border Style="{StaticResource FolioPanel}">
+                    <DockPanel>
+                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                            <Button x:Name="CheckDraftScienceButton" DockPanel.Dock="Right" Content="Check science" Click="CheckDraftScience_Click"
+                                    Style="{StaticResource FolioSmallButton}"
+                                    ToolTip="Checks numbers, units, and formulas in the selection, or in the whole article. On this computer, without a model." />
+                            <TextBlock Text="Article" Style="{StaticResource FolioHeading}" />
+                        </DockPanel>
+                        <TextBox x:Name="DraftBox" AcceptsReturn="True" AcceptsTab="True" TextWrapping="Wrap" SpellCheck.IsEnabled="False"
+                                 VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top" IsUndoEnabled="True"
+                                 IsInactiveSelectionHighlightEnabled="True" AutomationProperties.Name="Article text"
+                                 TextChanged="DraftBox_TextChanged" SelectionChanged="DraftBox_SelectionChanged" />
+                    </DockPanel>
+                </Border>
+                <GridSplitter Grid.Column="1" Width="8" HorizontalAlignment="Stretch" Background="Transparent" />
+                <TabControl x:Name="WorkTabs" Grid.Column="2">
+                    <TabItem Header="Discuss">
+                        <DockPanel x:Name="TranscriptHost" Margin="0,8,0,0">
+                            <StackPanel DockPanel.Dock="Bottom">
+                                <TextBlock x:Name="SelectionNote" Style="{StaticResource FolioSecondaryText}" TextWrapping="Wrap" Margin="0,8,0,0" />
+                                <TextBox x:Name="UserInput" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="64" MaxHeight="140" Margin="0,8,0,8"
+                                         VerticalScrollBarVisibility="Auto" IsEnabled="False" AutomationProperties.Name="Your question or request" />
+                                <WrapPanel HorizontalAlignment="Right">
+                                    <Button x:Name="AskAButton" Content="Ask" Click="AskA_Click" IsEnabled="False" Style="{StaticResource FolioPrimaryButton}" />
+                                    <Button x:Name="AskBButton" Content="Ask second model" Click="AskB_Click" IsEnabled="False" Margin="8,0,0,0" />
+                                    <Button x:Name="AskBothButton" Content="Ask both" Click="AskBoth_Click" IsEnabled="False" Margin="8,0,0,0" />
+                                </WrapPanel>
+                            </StackPanel>
+                            <ScrollViewer x:Name="TranscriptScroll" VerticalScrollBarVisibility="Auto">
+                                <StackPanel>
+                                    <TextBlock Style="{StaticResource FolioSecondaryText}" TextWrapping="Wrap" Margin="0,0,0,8"
+                                               Text="Ask about the article, or ask for a change. Select a passage to talk about that part. You accept or reject each proposed change." />
+                                    <StackPanel x:Name="TranscriptPanel" />
+                                </StackPanel>
+                            </ScrollViewer>
+                        </DockPanel>
+                    </TabItem>
+                    <TabItem x:Name="ChecksTab" Header="Checks">
+                        <DockPanel Margin="0,8,0,0">
+                            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                                <Button x:Name="CheckAllButton" DockPanel.Dock="Right" Content="Run all four" Click="CheckAll_Click" VerticalAlignment="Top" Margin="8,0,0,0"
+                                        ToolTip="Four questions to a model, one after another" />
+                                <TextBlock Style="{StaticResource FolioSecondaryText}" TextWrapping="Wrap"
+                                           Text="Each check reads the article as it is now. Run it again after you edit. A check changes nothing in your text." />
+                            </DockPanel>
+                            <ScrollViewer x:Name="ChecksScroll" VerticalScrollBarVisibility="Auto">
+                                <StackPanel x:Name="ChecksPanel" />
+                            </ScrollViewer>
+                        </DockPanel>
+                    </TabItem>
+                </TabControl>
+            </Grid>
         </Grid>
     </DockPanel>
 </Window>

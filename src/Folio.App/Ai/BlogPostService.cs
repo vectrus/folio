@@ -4,8 +4,9 @@ using Folio.App.Library;
 namespace Folio.App.Ai;
 
 /// <summary>
-/// Human-started blog draft in Julius Keijzer's voice. Model A writes,
-/// Model B checks claims, sources, and tone. Nothing is published.
+/// A blog article that the person leads. One model writes a draft, or the person brings a text. After that
+/// the person edits, discusses, and starts checks. The service proposes changes and never applies them.
+/// A second model is optional. Nothing is published.
 /// </summary>
 public sealed class BlogPostService
 {
@@ -27,8 +28,13 @@ public sealed class BlogPostService
     private string _furtherReadingContext;
     private string _localCheckInstruction;
     private readonly AiClientFactory? _legacyFactory;
-    private readonly ModelPair _pair;
+    private ModelPair _pair;
+    private bool _localOnly;
     private readonly List<RedTeamTurn> _turns = new();
+    private readonly List<BlogChange> _changes = new();
+    private readonly Dictionary<BlogCheckKind, BlogCheckReport> _reports = new();
+    private readonly List<string> _omittedUrls = new();
+    private bool _documentIsDraft;
 
     public BlogPostService(
         AppSettings settings,
@@ -71,6 +77,7 @@ public sealed class BlogPostService
             : guidanceContext.Trim();
         _legacyFactory = factory;
 
+        NoteLocalOnly();
         string? refuse = RefuseIfCannotStart(_documentMarkdown, _brief);
         if (refuse is not null)
         {
@@ -92,13 +99,40 @@ public sealed class BlogPostService
 
     public ModelPair Pair => _pair;
 
+    /// <summary>The person can add, change, or leave out a model at any moment.</summary>
+    public void UsePair(ModelPair pair) => _pair = pair;
+
     public string ModelALabel => _settings.RoleDisplay(_pair.Primary);
 
     public string ModelBLabel => _settings.RoleDisplay(_pair.Partner);
 
-    public bool OpeningRoundComplete =>
-        _turns.Any(t => t.Speaker == RedTeamSpeaker.ModelA)
-        && _turns.Any(t => t.Speaker == RedTeamSpeaker.ModelB);
+    /// <summary>False when one model does all the work.</summary>
+    public bool HasSecondModel => _pair.IsDistinct;
+
+    /// <summary>Checks go to the second model when there is one.</summary>
+    public string CheckerLabel => HasSecondModel ? ModelBLabel : ModelALabel;
+
+    /// <summary>The article as it stands in the editor. Null before there is one.</summary>
+    public string? Draft { get; private set; }
+
+    public bool HasDraft => !string.IsNullOrWhiteSpace(Draft);
+
+    public IReadOnlyList<BlogChange> Changes => _changes;
+
+    public IReadOnlyDictionary<BlogCheckKind, BlogCheckReport> Reports => _reports;
+
+    /// <summary>Addresses that the model wrote and that stood in none of the sources. Folio left them out.</summary>
+    public IReadOnlyList<string> OmittedUrls => _omittedUrls;
+
+    /// <summary>The text from the editor, exactly as the person has it.</summary>
+    public void SetDraft(string text) => Draft = text.Replace("\r\n", "\n");
+
+    /// <summary>The person's own text is the article. The document is then not a source as well.</summary>
+    public void StartFromDocument()
+    {
+        _documentIsDraft = true;
+        SetDraft(_documentMarkdown.Replace(LocalOnlyText.Marker + "\n", string.Empty, StringComparison.Ordinal));
+    }
 
     public bool HasAuthorExamples => !string.IsNullOrWhiteSpace(_authorExamples);
 
@@ -152,65 +186,186 @@ public sealed class BlogPostService
         {
             _furtherReadingContext = furtherReadingContext.Trim();
         }
+
+        NoteLocalOnly();
     }
 
-    public async Task<RedTeamTurn> RunPrimaryDraftAsync(CancellationToken cancellationToken = default)
+    /// <summary>
+    /// An article made with local-only material is local-only itself, also after that source is removed
+    /// and in a prompt that does not repeat the source.
+    /// </summary>
+    private void NoteLocalOnly() =>
+        _localOnly |= new[] { _documentMarkdown, _libraryContext, _sessionSourcesContext }
+            .Any(t => t.Contains(LocalOnlyText.Marker, StringComparison.Ordinal));
+
+    private string DraftForPrompt(string draft) => _localOnly ? LocalOnlyText.Label(draft.Trim()) : draft.Trim();
+
+    /// <summary>Writes a new draft and returns it. The caller decides when it goes into the editor.</summary>
+    public async Task<string> RunPrimaryDraftAsync(CancellationToken cancellationToken = default)
     {
         string reply = await CompleteAsync(
             _pair.Primary,
             AiActivity.Write,
-            BuildSystem("Model A", verifier: false),
+            BuildSystem("You write a personal blog draft in the author's voice. Plain speech, sources, humility."),
             BuildPrimaryUserPrompt(),
             cancellationToken);
-        var turn = new RedTeamTurn(RedTeamSpeaker.ModelA, ModelALabel, reply, DateTimeOffset.Now);
-        _turns.Add(turn);
-        return turn;
+        string draft = ResearchProvenance.RedactUnlistedUrls(BlogReplyParser.WithoutFence(reply), AllowedUrls(), out var unlisted);
+        _omittedUrls.AddRange(unlisted);
+        SetDraft(draft);
+        return Draft!;
     }
 
-    public async Task<RedTeamTurn> RunVerificationPassAsync(CancellationToken cancellationToken = default)
-    {
-        string priorA = _turns.LastOrDefault(t => t.Speaker == RedTeamSpeaker.ModelA)?.Text ?? "(none yet)";
-        string reply = await CompleteAsync(
-            _pair.Partner,
-            AiActivity.CheckAndCritique,
-            BuildSystem("Model B", verifier: true),
-            BuildVerificationUserPrompt(priorA),
-            cancellationToken);
-        var turn = new RedTeamTurn(RedTeamSpeaker.ModelB, ModelBLabel, reply, DateTimeOffset.Now);
-        _turns.Add(turn);
-        return turn;
-    }
-
-    public async Task<RedTeamTurn> AskModelAsync(
+    /// <summary>Answers a question about the current text. Changes come back as proposals.</summary>
+    public async Task<BlogReply> DiscussAsync(
         RedTeamSpeaker speaker,
-        string userMessage,
+        string message,
+        string? selection = null,
         CancellationToken cancellationToken = default)
     {
-        if (speaker is not (RedTeamSpeaker.ModelA or RedTeamSpeaker.ModelB))
+        if (speaker is not (RedTeamSpeaker.ModelA or RedTeamSpeaker.ModelB) ||
+            (speaker == RedTeamSpeaker.ModelB && !HasSecondModel))
         {
             throw new ArgumentOutOfRangeException(nameof(speaker));
         }
 
-        if (ResearchModeInfo.IsFollowUpEmpty(userMessage))
+        if (ResearchModeInfo.IsFollowUpEmpty(message))
         {
             throw new InvalidOperationException(ResearchModeInfo.EmptyFollowUpRefusal);
         }
 
         bool isA = speaker == RedTeamSpeaker.ModelA;
+        string label = isA ? ModelALabel : ModelBLabel;
+        string reply = await CompleteAsync(
+            isA ? _pair.Primary : _pair.Partner,
+            isA ? AiActivity.Write : AiActivity.CheckAndCritique,
+            BuildSystem("You discuss a blog draft with its author. The author decides about every word."),
+            BuildDiscussUserPrompt(message, selection),
+            cancellationToken);
+        var (text, parsed) = BlogReplyParser.Changes(reply);
+        var changes = new List<BlogChange>();
+        foreach (var (old, @new, why) in parsed)
+        {
+            changes.Add(Propose(old, @new, why, label));
+        }
+
+        var turn = new RedTeamTurn(speaker, label, text, DateTimeOffset.Now);
+        _turns.Add(turn);
+        return new BlogReply(turn, changes);
+    }
+
+    /// <summary>Adds a proposal. An address that no source holds is left out, as in the draft.</summary>
+    public BlogChange Propose(string old, string @new, string why, string from)
+    {
+        string draft = Draft ?? string.Empty;
+        string text = ResearchProvenance.RedactUnlistedUrls(@new, AllowedUrls(), out var unlisted);
+        _omittedUrls.AddRange(unlisted);
+        var change = new BlogChange(BlogReplyParser.InText(draft, old), text, why, from);
+        _changes.Add(change);
+        return change;
+    }
+
+    /// <summary>
+    /// Compares the text of this moment with one kind of material. Without material it says so and asks no model.
+    /// </summary>
+    public async Task<BlogCheckReport> RunCheckAsync(
+        BlogCheckKind kind,
+        BlogCheckBasis basis,
+        CancellationToken cancellationToken = default)
+    {
+        string draft = Draft ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(draft))
+        {
+            throw new InvalidOperationException("There is no text to check yet.");
+        }
+
+        BlogCheckReport report;
+        if (basis.IsEmpty)
+        {
+            report = new BlogCheckReport(
+                kind, BlogCheckStatus.NothingToCompare, [], basis.Missing, [], draft, string.Empty, DateTimeOffset.Now);
+        }
+        else
+        {
+            string prompt = BuildCheckUserPrompt(kind, draft, basis, out int shortened);
+            string reply = await CompleteAsync(
+                HasSecondModel ? _pair.Partner : _pair.Primary,
+                AiActivity.CheckAndCritique,
+                BuildSystem("You check a blog draft. You report; you do not rewrite the article."),
+                prompt,
+                cancellationToken);
+            var findings = BlogReplyParser.Findings(reply, draft, basis);
+            if (findings is not null && kind == BlogCheckKind.Facts)
+            {
+                findings = [.. findings, .. UnknownAddresses(draft)];
+            }
+
+            string partly = shortened == 0
+                ? string.Empty
+                : $" {shortened} of {basis.Texts.Count} texts were too long to read in full, so a remark can be wrong because of that.";
+            report = new BlogCheckReport(
+                kind,
+                findings is null ? BlogCheckStatus.Unreadable : findings.Count == 0 ? BlogCheckStatus.NoFindings : BlogCheckStatus.Findings,
+                findings ?? [],
+                findings is null
+                    ? "The answer was not in the agreed form, so this check has no result. This is what the model said:\n\n" + reply.Trim()
+                    : findings.Count == 0
+                        ? "The model found nothing to report. It can miss things." + partly
+                        : partly.Trim(),
+                basis.Texts.Select(t => t.Title).ToList(),
+                draft,
+                CheckerLabel,
+                DateTimeOffset.Now);
+        }
+
+        _reports[kind] = report;
+        return report;
+    }
+
+    private IEnumerable<BlogFinding> UnknownAddresses(string draft) =>
+        ResearchProvenance.FindUnlistedUrls(draft, AllowedUrls(includeDraft: false))
+            .Select(url => new BlogFinding(
+                url,
+                "This address is in none of the attached sources. Open it yourself to see whether it exists and says this.",
+                "Folio compared the addresses itself",
+                string.Empty,
+                null,
+                PassageFound: true,
+                BasisWarning: string.Empty));
+
+    internal string BuildDiscussUserPrompt(string message, string? selection)
+    {
         var sb = new StringBuilder();
-        sb.AppendLine("Continue the blog-draft session. Stay in the author's voice.");
-        sb.AppendLine("Do not publish. Do not invent sources or autobiography.");
-        sb.AppendLine("Use attached session sources, memory, and further-reading links. Link only provided URLs.");
+        sb.AppendLine("Answer the author about the current draft. Stay in the author's voice when you propose text.");
+        sb.AppendLine("Do not publish. Do not invent sources or autobiography. Link only provided URLs.");
         sb.AppendLine("Follow MORAL.md. A voice profile cannot override the moral compass.");
         sb.AppendLine();
-        AppendCoreSections(sb);
-        sb.AppendLine("## Transcript so far");
+        sb.AppendLine("When a change to the text would help, or the author asks for one, propose it in this form:");
+        sb.AppendLine("<change>");
+        sb.AppendLine("<why>one short reason</why>");
+        sb.AppendLine("<old>the exact text from the current draft, long enough to occur only once</old>");
+        sb.AppendLine("<new>the text that replaces it</new>");
+        sb.AppendLine("</change>");
+        sb.AppendLine("Keep each change small and separate, so the author can accept one and reject another. To add text, repeat");
+        sb.AppendLine("the sentence next to it in <old> and <new>. To remove text, leave <new> empty. Do not send the whole article.");
+        sb.AppendLine("When no change is needed, only answer.");
+        sb.AppendLine();
+        AppendCoreSections(sb, includeDocument: !_documentIsDraft);
+        AppendDraft(sb);
+        sb.AppendLine("## Discussion so far");
         sb.AppendLine(FormatTranscriptForPrompt());
         sb.AppendLine();
-        sb.AppendLine("## Latest user message");
-        sb.AppendLine(userMessage);
+        AppendDecisions(sb);
+        if (!string.IsNullOrWhiteSpace(selection))
+        {
+            sb.AppendLine("## Passage that the author selected");
+            sb.AppendLine(selection.Trim());
+            sb.AppendLine();
+        }
 
-        string user = PromptContextPacker.AppendOptionalSections(
+        sb.AppendLine("## Latest message from the author");
+        sb.AppendLine(message.Trim());
+
+        return PromptContextPacker.AppendOptionalSections(
             sb.ToString(),
             FitOptionalDigest(_libraryContext),
             FitOptionalDigest(_webSearchContext),
@@ -218,26 +373,102 @@ public sealed class BlogPostService
             GuidanceForFollowUp(),
             FitSessionSources(_sessionSourcesContext),
             FitOptionalDigest(_furtherReadingContext));
+    }
 
-        string reply = await CompleteAsync(
-            isA ? _pair.Primary : _pair.Partner,
-            isA ? AiActivity.Write : AiActivity.CheckAndCritique,
-            BuildSystem(isA ? "Model A" : "Model B", verifier: !isA),
-            user,
-            cancellationToken);
-        var turn = new RedTeamTurn(
-            speaker,
-            isA ? ModelALabel : ModelBLabel,
-            reply,
-            DateTimeOffset.Now);
-        _turns.Add(turn);
-        return turn;
+    internal string BuildCheckUserPrompt(BlogCheckKind kind, string draft, BlogCheckBasis basis, out int shortened)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine(kind switch
+        {
+            BlogCheckKind.Facts =>
+                "Check the facts in the draft against the texts below. Report each factual claim that a text contradicts, that goes " +
+                "further than its source, or that no text supports. Use basis none when no text supports it. Do not use your own " +
+                "knowledge as proof. A text marked as written by a model is weak support: say so when a claim stands only there. " +
+                "Leave opinions and the author's own experiences alone.",
+            BlogCheckKind.Style =>
+                "Check whether the draft sounds like the author. Compare it with the voice profile and with texts by the author. Report " +
+                "sentences that break a rule of the profile or that differ in rhythm, word choice, or tone. Say nothing about facts.",
+            BlogCheckKind.Moral =>
+                "Check whether the draft complies with MORAL.md. Report passages that conflict with a point in it, and quote that point. " +
+                "Say nothing about style or about facts that MORAL.md does not touch.",
+            _ =>
+                "Check whether the draft fits how the author thinks. The texts below come from the author's memory and library. Notes, " +
+                "articles, and the author's own words in discussions show the author's views. A saved document may be by someone else: " +
+                "it shows an interest, not a view. Report passages that conflict with an earlier view, or that put a view in the " +
+                "author's mouth that the texts speak against. People change their mind, so ask rather than judge. When the texts say " +
+                "nothing about a passage, do not report it.",
+        });
+        sb.AppendLine();
+        sb.AppendLine("Report each remark in this form, and copy both quotes exactly:");
+        sb.AppendLine("<finding>");
+        sb.AppendLine("<passage>the exact words from the draft, one sentence at most</passage>");
+        sb.AppendLine("<problem>what is wrong, in one or two plain sentences, in the language of the draft</problem>");
+        sb.AppendLine($"<basis>the id of the text, such as {basis.Texts[0].Id}{(kind == BlogCheckKind.Facts ? ", or none" : string.Empty)}</basis>");
+        sb.AppendLine("<basis_quote>the exact words in that text</basis_quote>");
+        sb.AppendLine("<suggestion>optional: text that can replace the passage</suggestion>");
+        sb.AppendLine("</finding>");
+        sb.AppendLine("When there is nothing to report, write only <no_findings/>. Do not invent remarks to fill the list.");
+        sb.AppendLine();
+        if (kind == BlogCheckKind.Facts && _localCheckInstruction.Length > 0)
+        {
+            sb.AppendLine(_localCheckInstruction);
+            sb.AppendLine();
+        }
+
+        if (kind != BlogCheckKind.Moral)
+        {
+            sb.AppendLine("## How you work");
+            sb.AppendLine("This compass applies to you. Do not check the draft against it here; that is a separate check.");
+            sb.AppendLine();
+            sb.AppendLine(GuidanceForFollowUp());
+            sb.AppendLine();
+        }
+
+        sb.AppendLine("## Current draft");
+        sb.AppendLine();
+        sb.AppendLine(DraftForPrompt(draft));
+        sb.AppendLine();
+        sb.AppendLine("## Texts to compare with");
+        sb.AppendLine(PromptContextPacker.SourceNotice);
+        sb.AppendLine();
+
+        int room = _settings.InputLimitForPair(_pair) - sb.Length - 1_000;
+        if (room < 1_000 || (kind == BlogCheckKind.Moral && room < basis.Texts[0].Text.Length + 100))
+        {
+            throw new InvalidOperationException(
+                "The draft leaves no room for the texts to compare with. Raise Max input characters or the local context size in Settings.");
+        }
+
+        List<string> sections = basis.Texts.Select(t =>
+        {
+            string section = $"### {t.Id}: {t.Title}\n\n{t.Text.Trim()}\n\n";
+            return t.LocalOnly ? LocalOnlyText.Label(section) : section;
+        }).ToList();
+        int[] share = SessionSourceBag.Share(sections.Select(s => s.Length).ToList(), 0, room);
+        shortened = 0;
+        const string cut = "\n(shortened)\n\n";
+        for (int i = 0; i < sections.Count; i++)
+        {
+            if (share[i] >= sections[i].Length)
+            {
+                sb.Append(sections[i]);
+                continue;
+            }
+
+            shortened++;
+            if (share[i] > cut.Length + 200)
+            {
+                sb.Append(sections[i].AsSpan(0, share[i] - cut.Length)).Append(cut);
+            }
+        }
+
+        return sb.ToString().TrimEnd();
     }
 
     internal string BuildPrimaryUserPrompt()
     {
         var sb = new StringBuilder();
-        sb.AppendLine("Write one unpublished blog draft from the material below.");
+        sb.AppendLine("Write one unpublished blog draft from the material below. Return only the article, in Markdown.");
         sb.AppendLine("Follow the voice profile exactly.");
         sb.AppendLine("Introduce every named person in one short sentence.");
         sb.AppendLine("Link sources that were actually provided. Do not invent URLs.");
@@ -250,7 +481,7 @@ public sealed class BlogPostService
         }
 
         sb.AppendLine();
-        AppendCoreSections(sb);
+        AppendCoreSections(sb, includeDocument: true);
         return PromptContextPacker.AppendOptionalSections(
             sb.ToString(),
             _libraryContext,
@@ -261,35 +492,10 @@ public sealed class BlogPostService
             _furtherReadingContext);
     }
 
-    internal string BuildVerificationUserPrompt(string priorA)
+    private HashSet<string> AllowedUrls(bool includeDraft = true)
     {
-        var sb = new StringBuilder();
-        sb.AppendLine("Model A wrote a blog draft. Your job:");
-        sb.AppendLine("- Check that named people are briefly introduced");
-        sb.AppendLine("- Strike or mark unknown any claim or URL that was not in the provided sources");
-        sb.AppendLine("- Check the draft against the voice profile and the earlier texts; name the sentences that do not sound like the author");
-        sb.AppendLine("- Flag bold claims, missing analogies, invented autobiography, and lecture tone");
-        sb.AppendLine("- Keep humour, humility, and the author's right to be ridiculous");
-        sb.AppendLine("- If personal examples are missing, keep the questions for the author visible");
-        sb.AppendLine("- Do not publish. Do not rewrite the draft into a sermon");
-        sb.AppendLine();
-        AppendCoreSections(sb);
-        sb.AppendLine("## Model A draft");
-        sb.AppendLine();
-        sb.AppendLine(priorA);
-        return PromptContextPacker.AppendOptionalSections(
-            sb.ToString(),
-            _libraryContext,
-            _webSearchContext,
-            _memoryContext,
-            _guidanceContext,
-            _sessionSourcesContext,
-            _furtherReadingContext);
-    }
-
-    private HashSet<string> AllowedUrls() =>
-        ResearchProvenance.CollectAllowedUrls(
-            _documentMarkdown,
+        var allowed = ResearchProvenance.CollectAllowedUrls(
+            _documentIsDraft && !includeDraft ? null : _documentMarkdown,
             _brief,
             _authorExamples,
             _libraryContext,
@@ -297,34 +503,31 @@ public sealed class BlogPostService
             _memoryContext,
             _guidanceContext,
             _sessionSourcesContext,
-            _furtherReadingContext);
-
-    /// <summary>
-    /// Only the article: the newest full version by the writer, without the checker's remarks. A short
-    /// answer to a follow-up question is not a new version.
-    /// </summary>
-    public string? BuildArticleMarkdown()
-    {
-        var versions = _turns.Where(t => t.Speaker == RedTeamSpeaker.ModelA).Select(t => t.Text.Trim()).ToList();
-        if (versions.Count == 0)
+            _furtherReadingContext,
+            string.Join("\n", _turns.Where(t => t.Speaker == RedTeamSpeaker.User).Select(t => t.Text)));
+        if (includeDraft)
         {
-            return null;
+            // An address that the person typed is theirs to use.
+            allowed.UnionWith(ResearchProvenance.ExtractUrls(Draft));
         }
 
-        string article = versions.LastOrDefault(text =>
-            text.StartsWith('#') && text.Length >= versions[0].Length * 0.6) ?? versions[0];
-        return ResearchProvenance.RedactUnlistedUrls(article, AllowedUrls(), out _).Trim() + "\n";
+        return allowed;
     }
+
+    /// <summary>Only the article, as the person has it now.</summary>
+    public string? BuildArticleMarkdown() => HasDraft ? Draft!.Trim() + "\n" : null;
 
     public string BuildNotesMarkdown()
     {
-        var allowed = AllowedUrls();
-
         var sb = new StringBuilder();
         sb.AppendLine($"# Blog draft: {_documentTitle}");
         sb.AppendLine();
         sb.AppendLine($"- Model A: {_settings.DisplayOf(_pair.Primary)} · {_settings.DescribeSentParameters(_pair.Primary, AiActivity.Write)}");
-        sb.AppendLine($"- Model B: {_settings.DisplayOf(_pair.Partner)} · {_settings.DescribeSentParameters(_pair.Partner, AiActivity.CheckAndCritique)}");
+        if (HasSecondModel)
+        {
+            sb.AppendLine($"- Model B: {_settings.DisplayOf(_pair.Partner)} · {_settings.DescribeSentParameters(_pair.Partner, AiActivity.CheckAndCritique)}");
+        }
+
         sb.AppendLine($"- Generated: {DateTimeOffset.Now:yyyy-MM-dd HH:mm}");
         sb.AppendLine("- Mode: Blog draft");
         sb.AppendLine($"- Language: {(BlogVoice.IsDutch(_language) ? "Dutch" : "English")}");
@@ -367,23 +570,50 @@ public sealed class BlogPostService
 
         sb.AppendLine();
 
-        var omitted = new List<string>();
-        foreach (var turn in _turns)
+        if (HasDraft)
         {
-            string text = ResearchProvenance.RedactUnlistedUrls(turn.Text.Trim(), allowed, out var unlisted);
-            omitted.AddRange(unlisted);
-            sb.AppendLine($"## {turn.Label}");
+            sb.AppendLine("## Article");
             sb.AppendLine();
-            sb.AppendLine(text);
+            sb.AppendLine(Draft!.Trim());
             sb.AppendLine();
         }
 
-        if (omitted.Count > 0)
+        foreach (BlogCheckReport report in _reports.Values.OrderBy(r => r.Kind))
+        {
+            AppendReport(sb, report);
+        }
+
+        if (_turns.Count > 0)
+        {
+            sb.AppendLine("## Discussion");
+            sb.AppendLine();
+            foreach (var turn in _turns)
+            {
+                sb.AppendLine($"### {turn.Label}");
+                sb.AppendLine();
+                sb.AppendLine(turn.Text.Trim());
+                sb.AppendLine();
+            }
+        }
+
+        if (_changes.Count > 0)
+        {
+            sb.AppendLine("## Proposed changes");
+            sb.AppendLine();
+            foreach (BlogChange change in _changes)
+            {
+                sb.AppendLine($"- {change.State}: \"{OneLine(change.Old)}\" to \"{OneLine(change.New)}\". {OneLine(change.Why)}".TrimEnd());
+            }
+
+            sb.AppendLine();
+        }
+
+        if (_omittedUrls.Count > 0)
         {
             sb.AppendLine("## Provenance check");
             sb.AppendLine();
-            sb.AppendLine("These URLs were omitted because they were not in the document, brief, author examples, library, geometric memory, guidance, or provided web snippets:");
-            foreach (string url in omitted.Distinct(StringComparer.OrdinalIgnoreCase))
+            sb.AppendLine("A model wrote these addresses. They were in none of the provided material, so Folio left them out:");
+            foreach (string url in _omittedUrls.Distinct(StringComparer.OrdinalIgnoreCase))
             {
                 sb.AppendLine($"- `{url}`");
             }
@@ -402,20 +632,86 @@ public sealed class BlogPostService
         return sb.ToString();
     }
 
-    internal string BuildSystem(string roleName, bool verifier)
+    private void AppendReport(StringBuilder sb, BlogCheckReport report)
     {
-        string focus = verifier
-            ? "You verify a blog draft. Catch missing introductions, invented sources, bold claims, and lecture tone."
-            : "You write a personal blog draft in the author's voice. Plain speech, sources, humility.";
+        sb.AppendLine($"## Check: {CheckName(report.Kind)}");
+        sb.AppendLine();
+        sb.AppendLine($"- Checked: {report.At:yyyy-MM-dd HH:mm}{(report.ModelLabel.Length > 0 ? " by " + report.ModelLabel : string.Empty)}");
+        if (report.CheckedText != Draft)
+        {
+            sb.AppendLine("- The article changed after this check");
+        }
 
-        return
-            $"You are {roleName} helping Julius Keijzer draft a blog post. {focus} " +
-            "Do not fabricate URLs, papers, quotes, or autobiography. " +
-            "MORAL.md always applies. Give reasons. The human starts every round. Do not publish. " +
-            PromptContextPacker.SourceNotice;
+        if (report.ComparedWith.Count > 0)
+        {
+            sb.AppendLine("- Compared with: " + string.Join("; ", report.ComparedWith));
+        }
+
+        sb.AppendLine();
+        if (report.Message.Length > 0)
+        {
+            sb.AppendLine(report.Message);
+            sb.AppendLine();
+        }
+
+        foreach (BlogFinding finding in report.Findings)
+        {
+            sb.AppendLine($"- \"{OneLine(finding.Passage)}\": {OneLine(finding.Problem)}");
+            string quote = finding.BasisQuote.Length > 0 ? $": \"{OneLine(finding.BasisQuote)}\"" : string.Empty;
+            sb.AppendLine($"  - Based on: {finding.BasisTitle}{quote}");
+            if (finding.BasisWarning.Length > 0)
+            {
+                sb.AppendLine("  - " + finding.BasisWarning);
+            }
+        }
+
+        sb.AppendLine();
     }
 
-    private void AppendCoreSections(StringBuilder sb)
+    public static string CheckName(BlogCheckKind kind) => kind switch
+    {
+        BlogCheckKind.Facts => "Facts",
+        BlogCheckKind.Style => "Style",
+        BlogCheckKind.Moral => "Moral",
+        _ => "How I think",
+    };
+
+    private static string OneLine(string text) =>
+        string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+
+    internal static string BuildSystem(string focus) =>
+        $"You help Julius Keijzer with a blog post. {focus} " +
+        "Do not fabricate URLs, papers, quotes, or autobiography. " +
+        "MORAL.md always applies. Give reasons. The human starts every round. Do not publish. " +
+        PromptContextPacker.SourceNotice;
+
+    private void AppendDraft(StringBuilder sb)
+    {
+        sb.AppendLine("## Current draft");
+        sb.AppendLine();
+        sb.AppendLine(HasDraft ? DraftForPrompt(Draft!) : "(empty)");
+        sb.AppendLine();
+    }
+
+    private void AppendDecisions(StringBuilder sb)
+    {
+        var decided = _changes.Where(c => c.State != BlogChangeState.Open).TakeLast(12).ToList();
+        if (decided.Count == 0)
+        {
+            return;
+        }
+
+        sb.AppendLine("## What the author did with earlier proposals");
+        sb.AppendLine("Do not propose a rejected change again.");
+        foreach (BlogChange change in decided)
+        {
+            sb.AppendLine($"- {change.State}: \"{OneLine(change.New)}\"");
+        }
+
+        sb.AppendLine();
+    }
+
+    private void AppendCoreSections(StringBuilder sb, bool includeDocument)
     {
         if (_localCheckInstruction.Length > 0)
         {
@@ -463,6 +759,11 @@ public sealed class BlogPostService
             sb.AppendLine();
             sb.AppendLine("(none supplied — ask Julius; do not invent)");
             sb.AppendLine();
+        }
+
+        if (!includeDocument)
+        {
+            return;
         }
 
         sb.AppendLine($"## Document: {_documentTitle}");

@@ -94,6 +94,9 @@ public sealed class AppSettings
     public ModelSlot RedTeamPartnerSlot { get; set; } = ModelSlot.B;
     public ModelSlot BlogPrimarySlot { get; set; } = ModelSlot.A;
     public ModelSlot BlogPartnerSlot { get; set; } = ModelSlot.B;
+
+    /// <summary>Blog post works with one model. The second one takes part only when the person chose it.</summary>
+    public bool BlogUsesSecondModel { get; set; }
     public ModelSlot SummarizePrimarySlot { get; set; } = ModelSlot.A;
     public ModelSlot SummarizePartnerSlot { get; set; } = ModelSlot.B;
     public ModelSlot CombineSlot { get; set; } = ModelSlot.A;
@@ -619,7 +622,7 @@ public sealed class AppSettings
             parts.Add("Blog draft");
         }
 
-        if (BlogPartnerSlot == resolved)
+        if (BlogUsesSecondModel && BlogPartnerSlot == resolved)
         {
             parts.Add("Blog check");
         }

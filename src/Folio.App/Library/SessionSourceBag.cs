@@ -207,7 +207,7 @@ public sealed class SessionSourceBag
     }
 
     /// <summary>The first sections go in whole; the others share the rest, and short ones leave room for long ones.</summary>
-    private static int[] Share(List<int> lengths, int first, int budget)
+    internal static int[] Share(List<int> lengths, int first, int budget)
     {
         var room = new int[lengths.Count];
         for (int i = 0; i < first; i++)

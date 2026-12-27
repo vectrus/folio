@@ -259,8 +259,30 @@ public partial class MarkdownTabView : UserControl
     {
         LibraryTarget = item;
         DisplayNameOverride = title;
+        KeepResearchOrigin(item.ItemId);
         SetDirty(false);
         RaiseTitleChanged();
+    }
+
+    /// <summary>The research session that these notes came from.</summary>
+    public string? ResearchOriginId { get; private set; }
+
+    private bool _forgetOriginOnClose;
+
+    public void SetResearchOrigin(OpenedNotes notes)
+    {
+        ResearchOriginId = notes.OriginId;
+        _forgetOriginOnClose = !notes.SavedInLibrary;
+    }
+
+    /// <summary>The notes are stored somewhere, so the record of their sources stays as well.</summary>
+    public void KeepResearchOrigin(string? libraryItemId = null)
+    {
+        _forgetOriginOnClose = false;
+        if (libraryItemId is not null && ResearchOriginId is not null)
+        {
+            new ResearchOriginStore(LibraryStore.FromSettings()).KeepForItem(ResearchOriginId, libraryItemId);
+        }
     }
 
     /// <summary>Where a recovered text came from, offered as the place to save it.</summary>
@@ -512,6 +534,7 @@ public partial class MarkdownTabView : UserControl
         IsDirty = dirty;
         if (!dirty)
         {
+            _forgetOriginOnClose = false;
             RecoveryStore.Forget(_recoveryId);
         }
 
@@ -1013,6 +1036,11 @@ public partial class MarkdownTabView : UserControl
 
         _disposed = true;
         RecoveryStore.Forget(_recoveryId);
+        if (_forgetOriginOnClose && ResearchOriginId is not null)
+        {
+            // Notes that were thrown away leave nothing behind.
+            new ResearchOriginStore(LibraryStore.FromSettings()).Forget(ResearchOriginId);
+        }
 
         try { _editDebounceTimer?.Stop(); } catch { }
         TeardownWatcher();

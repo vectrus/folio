@@ -9,6 +9,9 @@ using Folio.App.Theme;
 
 namespace Folio.App;
 
+/// <summary>Notes that Research puts in a tab: the session they came from, and whether that session is saved.</summary>
+public sealed record OpenedNotes(string OriginId, bool SavedInLibrary);
+
 public partial class ResearchWindow : Window
 {
     private string _documentTitle;
@@ -32,6 +35,9 @@ public partial class ResearchWindow : Window
     private bool _uiReady;
     private bool _suppressPairEvents;
     private bool _suppressResultEvents;
+    private readonly string _originId = ResearchOriginStore.NewId();
+    private LibraryItemRef? _continuedDocument;
+    private bool _continued;
 
     internal void SetBusyForTests(bool busy)
     {
@@ -196,6 +202,10 @@ public partial class ResearchWindow : Window
         _documentMarkdown = load.DocumentMarkdown;
         _priorNotes = load.PriorNotes ?? string.Empty;
         _continueNotesItemId = load.Dossier.NotesItemId;
+        _continued = true;
+        _continuedDocument = string.IsNullOrWhiteSpace(load.Dossier.OriginalItemId)
+            ? null
+            : new LibraryItemRef(load.Dossier.ProjectId, load.Dossier.OriginalItemId);
         PrefillLibraryAttach(load.Dossier.ProjectId, load.Dossier.SourceItemIds);
         PrefillDerivedFrom(load.Dossier.SourceItemIds);
         PrefillAttachedNotes(_priorNotes, load.Dossier.SourceItemIds);
@@ -389,7 +399,8 @@ public partial class ResearchWindow : Window
                 pair: SelectedPair(),
                 sessionSourcesContext: _sources.FormatSourcesMarkdown(budget),
                 furtherReadingContext: _sources.FormatFurtherReadingMarkdown(),
-                localCheckInstruction: LocalCheckInstruction);
+                localCheckInstruction: LocalCheckInstruction,
+                originId: _originId);
             _session.RestorePriorNotes(_priorNotes);
             TranscriptPanel.Children.Clear();
             foreach (var turn in _session.Turns)
@@ -1294,7 +1305,8 @@ public partial class ResearchWindow : Window
                 pair: pair,
                 sessionSourcesContext: packed.SessionSourcesMarkdown,
                 furtherReadingContext: packed.FurtherReadingMarkdown,
-                localCheckInstruction: LocalCheckInstruction);
+                localCheckInstruction: LocalCheckInstruction,
+                originId: _originId);
 
             StatusText.Text = packed.StatusSummary + " Model A researching…";
             AppendTurn(await _session.RunPrimaryResearchAsync(_cts.Token));
@@ -1512,10 +1524,82 @@ public partial class ResearchWindow : Window
         }
 
         FlushResultEdits();
-        _openNotesTab(_session.BuildNotesMarkdown());
+        KeepOrigin();
+        if (OpenNotesTab is null)
+        {
+            _openNotesTab(_session.BuildNotesMarkdown());
+        }
+        else
+        {
+            OpenNotesTab(_session.BuildNotesMarkdown(), new OpenedNotes(_originId, SavedInLibrary: _continueNotesItemId is not null));
+        }
+
         DialogResult = true;
         Close();
     }
+
+    /// <summary>Opens the notes in a tab that remembers this session. Without it, only the text is passed on.</summary>
+    public Action<string, OpenedNotes>? OpenNotesTab { get; init; }
+
+    /// <summary>The library item of the document in the tab, when it has one.</summary>
+    public LibraryItemRef? DocumentItem { get; init; }
+
+    /// <summary>
+    /// Records the document, the sources, and the links under the id in the notes. Notes in a tab can then
+    /// find them back, for example in Blog post.
+    /// </summary>
+    internal void KeepOrigin()
+    {
+        try
+        {
+            var store = LibraryStore.FromSettings();
+            LibraryItemRef? documentItem = _continued ? _continuedDocument : DocumentItem;
+            SessionSource? document = string.IsNullOrWhiteSpace(_documentMarkdown)
+                ? null
+                : new SessionSource(
+                    _documentTitle,
+                    documentItem is null ? SessionSourceKind.Text : SessionSourceKind.Library,
+                    _documentMarkdown,
+                    libraryProjectId: documentItem?.ProjectId,
+                    libraryItemId: documentItem?.ItemId);
+            var sources = _sources.Sources.ToList();
+            var known = sources.Select(s => s.LibraryItemId)
+                .Append(documentItem?.ItemId)
+                .Append(_continueNotesItemId)
+                .OfType<string>()
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            foreach (string id in UsedLibraryItemIds(store).Where(id => known.Add(id)))
+            {
+                if (LibraryItemSaver.Resolve(store, new LibraryItemRef(_attachProjectId ?? string.Empty, id)) is { } item)
+                {
+                    sources.Add(new SessionSource(
+                        store.GetProject(item.ProjectId)!.Items.First(i => string.Equals(i.Id, id, StringComparison.OrdinalIgnoreCase)).Title,
+                        SessionSourceKind.Library,
+                        store.ReadItemMarkdown(item.ProjectId, item.ItemId),
+                        libraryProjectId: item.ProjectId,
+                        libraryItemId: item.ItemId));
+                }
+            }
+
+            new ResearchOriginStore(store).Keep(
+                _originId,
+                document,
+                sources.Where(s => _continueNotesItemId is null ||
+                                   !string.Equals(s.LibraryItemId, _continueNotesItemId, StringComparison.OrdinalIgnoreCase)),
+                _sources.FurtherReading);
+        }
+        catch (Exception ex)
+        {
+            // The notes themselves are worth more than their link to the sources.
+            CrashLog.Write("ResearchWindow.KeepOrigin", ex);
+        }
+    }
+
+    /// <summary>Chosen library items, and the items of an attached project when none were chosen.</summary>
+    private IEnumerable<string> UsedLibraryItemIds(LibraryStore store) =>
+        _attachLibrary && _attachItemIds.Count == 0 && _attachProjectId is not null
+            ? CombinedSourceIds().Concat(LibraryContextBuilder.DefaultItems(store, _attachProjectId).Select(i => i.Id))
+            : CombinedSourceIds();
 
     /// <summary>Opens Blog post with this input.</summary>
     public Action<ArticleInput, Window>? WriteArticle { get; init; }
@@ -1571,6 +1655,7 @@ public partial class ResearchWindow : Window
                     notesItemId: _continueNotesItemId);
                 _continueNotesItemId = dossier.NotesItemId;
                 PersistSourcesToAttachedProject();
+                KeepOriginForItem(store);
                 var project = store.GetProject(_attachProjectId);
                 StatusText.Text =
                     $"Updated the existing research notes in \"{project?.Name ?? "the saved project"}\": original document, used files, notes, and links.";
@@ -1615,6 +1700,7 @@ public partial class ResearchWindow : Window
                 _attachLibrary = true;
                 _attachProjectId = dialog.SavedProjectId;
                 PersistSourcesToAttachedProject();
+                KeepOriginForItem(store);
 
                 StatusText.Text =
                     $"Saved research dossier to \"{dialog.SavedProjectName}\": original document, used files, notes, and links.";
@@ -1623,6 +1709,15 @@ public partial class ResearchWindow : Window
             {
                 StatusText.Text = $"Notes saved, but the dossier could not keep every file together: {ex.Message}";
             }
+        }
+    }
+
+    private void KeepOriginForItem(LibraryStore store)
+    {
+        KeepOrigin();
+        if (_continueNotesItemId is not null)
+        {
+            new ResearchOriginStore(store).KeepForItem(_originId, _continueNotesItemId);
         }
     }
 

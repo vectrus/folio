@@ -22,6 +22,19 @@ public static class LibraryContextBuilder
             : built;
     }
 
+    /// <summary>The items that a session reads when a project is attached without choosing any.</summary>
+    public static IReadOnlyList<LibraryItem> DefaultItems(LibraryStore store, string projectId) =>
+        store.GetProject(projectId) is { } project
+            ? DefaultItems(project, store.GetAgentManifest(projectId) ?? ProjectAgentSync.BuildManifest(project))
+            : [];
+
+    private static IReadOnlyList<LibraryItem> DefaultItems(LibraryProject project, ProjectAgentManifest manifest)
+    {
+        var focus = new HashSet<string>(manifest.FocusItemIds, StringComparer.OrdinalIgnoreCase);
+        var focused = project.Items.Where(i => focus.Contains(i.Id)).ToList();
+        return focused.Count > 0 ? focused : project.Items;
+    }
+
     private static LibraryContextResult BuildCore(
         LibraryStore store,
         string projectId,
@@ -52,14 +65,9 @@ public static class LibraryContextBuilder
             var wanted = new HashSet<string>(itemIds, StringComparer.OrdinalIgnoreCase);
             items = project.Items.Where(i => wanted.Contains(i.Id));
         }
-        else if (manifest.FocusItemIds.Count > 0)
+        else
         {
-            var wanted = new HashSet<string>(manifest.FocusItemIds, StringComparer.OrdinalIgnoreCase);
-            var focused = project.Items.Where(i => wanted.Contains(i.Id)).ToList();
-            if (focused.Count > 0)
-            {
-                items = focused;
-            }
+            items = DefaultItems(project, manifest);
         }
 
         var selected = items.OrderBy(i => i.CreatedUtc).ToList();

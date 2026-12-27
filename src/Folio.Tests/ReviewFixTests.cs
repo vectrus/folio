@@ -284,26 +284,22 @@ public class ReviewFixTests : IDisposable
     }
 
     [Fact]
-    public async Task ArticleFromSession_IsTheNewestFullVersion_WithoutTheChecker()
+    public async Task ArticleFromSession_IsTheTextInTheEditor_NotAnAnswerOfAModel()
     {
         var answers = new Queue<string>(
         [
             "# Sterren\n\n" + new string('a', 300) + " https://invented.example/x",
-            "The checker says this.",
-            "# Sterren, beter\n\n" + new string('b', 300),
-            "Yes, that is right.",
+            "# Heel ander stuk\n\n" + new string('b', 400),
         ]);
         var service = new BlogPostService(new AppSettings(), "Doc", "Text", factory: (_, _) => new ScriptedClient(answers));
         Assert.Null(service.BuildArticleMarkdown());
         await service.RunPrimaryDraftAsync();
-        await service.RunVerificationPassAsync();
         Assert.DoesNotContain("invented.example", service.BuildArticleMarkdown());
 
-        await service.AskModelAsync(RedTeamSpeaker.ModelA, "Improve it");
-        await service.AskModelAsync(RedTeamSpeaker.ModelA, "Is it right?");
+        service.SetDraft("# Sterren, beter\n\nMijn eigen tekst, met https://mijn.example/link");
+        await service.DiscussAsync(RedTeamSpeaker.ModelA, "Improve it");
         string article = service.BuildArticleMarkdown()!;
-        Assert.StartsWith("# Sterren, beter", article);
-        Assert.DoesNotContain("checker", article);
+        Assert.Equal("# Sterren, beter\n\nMijn eigen tekst, met https://mijn.example/link\n", article);
         Assert.Equal("Sterren, beter", ArticleStore.TitleOf(article, "x"));
     }
 

@@ -99,7 +99,7 @@ public class LocalCheckSourceTests(ITestOutputHelper output)
         service.UpdateAssistContext(
             sessionSourcesContext: bag.FormatSourcesMarkdown(20_000),
             localCheckInstruction: LocalCheckSource.InstructionFor(bag, true));
-        foreach (string prompt in new[] { service.BuildPrimaryUserPrompt(), service.BuildVerificationUserPrompt("Draft.") })
+        foreach (string prompt in new[] { service.BuildPrimaryUserPrompt(), service.BuildDiscussUserPrompt("Shorter, please.", null) })
         {
             Assert.Equal(2, prompt.Split(LocalCheckSource.Instruction).Length);
             Assert.Contains("disagrees", prompt);

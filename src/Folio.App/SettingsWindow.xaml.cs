@@ -639,7 +639,11 @@ public partial class SettingsWindow : Window
         var notes = new List<string>();
         CheckPair(_settings.ResearchPair(), "Research", notes);
         CheckPair(_settings.RedTeamPair(), "Red-team", notes);
-        CheckPair(_settings.BlogPair(), "Blog", notes);
+        if (_settings.BlogUsesSecondModel)
+        {
+            CheckPair(_settings.BlogPair(), "Blog", notes);
+        }
+
         CheckPair(_settings.SummarizePair(), "Summarize", notes);
         return string.Join(" ", notes);
     }

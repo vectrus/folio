@@ -1,5 +1,4 @@
 using System.IO;
-using System.Text;
 using Folio.App.Ai;
 using Folio.App.Library;
 
@@ -123,23 +122,29 @@ public sealed class VoiceProfileStore(string libraryRoot)
         File.Delete(Path.Combine(SampleFolder(language), Path.GetFileName(sample.FileName)));
 
     /// <summary>The start of several texts, newest first, so one long text does not crowd out the others.</summary>
-    public string BuildSamplesPrompt(string language, int maxCharacters = SamplePromptBudget)
+    public string BuildSamplesPrompt(string language, int maxCharacters = SamplePromptBudget) =>
+        string.Join("\n\n", LoadSamples(language, maxCharacters).Select(s => $"### {s.Title}\n\n{s.Text}"));
+
+    /// <summary>The same parts as <see cref="BuildSamplesPrompt"/>, each with the title of its text.</summary>
+    public IReadOnlyList<(string Title, string Text)> LoadSamples(string language, int maxCharacters = SamplePromptBudget)
     {
-        var sb = new StringBuilder();
+        var samples = new List<(string, string)>();
+        int used = 0;
         foreach (WritingSample sample in ListSamples(language))
         {
-            int room = Math.Min(CharactersPerSample, maxCharacters - sb.Length - sample.Title.Length - 10);
+            int room = Math.Min(CharactersPerSample, maxCharacters - used - sample.Title.Length - 10);
             if (room < 300)
             {
                 break;
             }
 
             string text = File.ReadAllText(Path.Combine(SampleFolder(language), sample.FileName)).Trim();
-            sb.Append("### ").Append(sample.Title).Append("\n\n");
-            sb.Append(text.Length <= room ? text : CutAtParagraph(text, room)).Append("\n\n");
+            text = text.Length <= room ? text : CutAtParagraph(text, room);
+            samples.Add((sample.Title, text));
+            used += sample.Title.Length + text.Length + 8;
         }
 
-        return sb.ToString().Trim();
+        return samples;
     }
 
     private static string CutAtParagraph(string text, int room)
