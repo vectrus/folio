@@ -505,13 +505,7 @@ public partial class DiscussWindow : Window
         {
             Margin = new Thickness(0, 0, 0, 12),
             Padding = new Thickness(10),
-            Background = turn.Speaker switch
-            {
-                RedTeamSpeaker.User => new SolidColorBrush(Color.FromRgb(0xEE, 0xF5, 0xFF)),
-                RedTeamSpeaker.ModelA => new SolidColorBrush(Color.FromRgb(0xFF, 0xF8, 0xE7)),
-                RedTeamSpeaker.ModelC => new SolidColorBrush(Color.FromRgb(0xF3, 0xEC, 0xFA)),
-                _ => new SolidColorBrush(Color.FromRgb(0xE8, 0xF4, 0xFC)),
-            },
+            Background = SpeakerPalette.Background(turn.Speaker),
             CornerRadius = new CornerRadius(4),
         };
 

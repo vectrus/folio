@@ -352,12 +352,7 @@ public partial class RedTeamWindow : Window
         {
             Margin = new Thickness(0, 0, 0, 12),
             Padding = new Thickness(10),
-            Background = turn.Speaker switch
-            {
-                RedTeamSpeaker.User => new SolidColorBrush(Color.FromRgb(0xEE, 0xF5, 0xFF)),
-                RedTeamSpeaker.ModelA => new SolidColorBrush(Color.FromRgb(0xF4, 0xF0, 0xFA)),
-                _ => new SolidColorBrush(Color.FromRgb(0xF0, 0xF7, 0xF0)),
-            },
+            Background = SpeakerPalette.Background(turn.Speaker),
             CornerRadius = new CornerRadius(4),
         };
 

@@ -10,8 +10,8 @@
         <Color x:Key="PaperColor">#FFF7F5F2</Color>
         <Color x:Key="PaperElevatedColor">#FFFFFFFF</Color>
         <Color x:Key="LineColor">#FFE4E0DA</Color>
-        <Color x:Key="AccentColor">#FF0D9488</Color>
-        <Color x:Key="AccentHoverColor">#FF0F766E</Color>
+        <Color x:Key="AccentColor">#FF0F766E</Color>
+        <Color x:Key="AccentHoverColor">#FF0B5F59</Color>
         <Color x:Key="DangerSoftColor">#FFFCE8E8</Color>
         <Color x:Key="InfoSoftColor">#FFEEF6F5</Color>
 
