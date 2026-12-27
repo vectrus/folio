@@ -10,7 +10,7 @@
         Width="1100"
         MinHeight="520"
         MinWidth="800"
-        Icon="pack://application:,,,/app.ico"
+        Icon="/Folio;component/app.ico"
         PreviewKeyDown="Window_PreviewKeyDown"
         Closing="Window_Closing">
     <DockPanel>
@@ -220,7 +220,7 @@
                             Background="{StaticResource PaperElevatedBrush}"
                             BorderBrush="{StaticResource LineBrush}"
                             BorderThickness="1">
-                        <Image Source="pack://application:,,,/Assets/folio-mark.png"
+                        <Image Source="/Folio;component/Assets/folio-mark.png"
                                Stretch="Uniform" Margin="10" />
                     </Border>
 

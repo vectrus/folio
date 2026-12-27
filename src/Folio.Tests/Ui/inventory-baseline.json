@@ -1,0 +1,837 @@
+{
+    "windows":  [
+                    {
+                        "file":  "AddTextSourceDialog.xaml",
+                        "names":  [
+                                      "AddButton",
+                                      "BodyBox",
+                                      "PasteClipboardButton",
+                                      "StatusText",
+                                      "TitleBox"
+                                  ],
+                        "handlers":  [
+                                         "Add_Click",
+                                         "Cancel_Click",
+                                         "PasteClipboard_Click"
+                                     ]
+                    },
+                    {
+                        "file":  "BlogWindow.xaml",
+                        "names":  [
+                                      "AddFileButton",
+                                      "AddPasteContextButton",
+                                      "AddTextButton",
+                                      "AddUrlButton",
+                                      "AskAButton",
+                                      "AskBButton",
+                                      "AskBothButton",
+                                      "BriefBox",
+                                      "ContextStatusText",
+                                      "ExamplesBox",
+                                      "FurtherReadingList",
+                                      "GuidanceCheck",
+                                      "HeaderText",
+                                      "LanguageCombo",
+                                      "LibraryButton",
+                                      "MemoryCheck",
+                                      "MemoryMapButton",
+                                      "NotesButton",
+                                      "PartnerModelCombo",
+                                      "PasteContextBox",
+                                      "PasteContextPanel",
+                                      "PrimaryModelCombo",
+                                      "RemoveFurtherReadingButton",
+                                      "RemoveSourceButton",
+                                      "SavedNoteButton",
+                                      "SaveLibraryButton",
+                                      "SaveSourcesToMemoryCheck",
+                                      "SearchLinksButton",
+                                      "SearchMemoryButton",
+                                      "SearchQueriesBox",
+                                      "SourceList",
+                                      "StartButton",
+                                      "StatusText",
+                                      "TranscriptHost",
+                                      "TranscriptPanel",
+                                      "TranscriptScroll",
+                                      "UserInput",
+                                      "VoiceBox",
+                                      "WebProviderCombo",
+                                      "WebSearchCheck"
+                                  ],
+                        "handlers":  [
+                                         "AddFile_Click",
+                                         "AddFurtherReadingSource_Click",
+                                         "AddPasteContext_Click",
+                                         "AddText_Click",
+                                         "AddUrl_Click",
+                                         "AskA_Click",
+                                         "AskB_Click",
+                                         "AskBoth_Click",
+                                         "Close_Click",
+                                         "FurtherReadingList_MouseDoubleClick",
+                                         "LanguageCombo_SelectionChanged",
+                                         "Library_Click",
+                                         "MemoryMap_Click",
+                                         "ModelPair_Changed",
+                                         "Notes_Click",
+                                         "OpenFurtherReading_Click",
+                                         "RemoveFurtherReading_Click",
+                                         "RemoveSource_Click",
+                                         "ResetVoice_Click",
+                                         "SavedNote_Click",
+                                         "SaveLibrary_Click",
+                                         "SearchLinks_Click",
+                                         "SearchMemory_Click",
+                                         "Start_Click",
+                                         "WebSearch_Changed"
+                                     ]
+                    },
+                    {
+                        "file":  "CombineDialog.xaml",
+                        "names":  [
+                                      "AiCheck",
+                                      "AiHint",
+                                      "CancelButton",
+                                      "CombineButton",
+                                      "CombineModelCombo",
+                                      "FileList",
+                                      "StatusText"
+                                  ],
+                        "handlers":  [
+                                         "Add_Click",
+                                         "AddOpenTabs_Click",
+                                         "Cancel_Click",
+                                         "Combine_Click",
+                                         "CombineModel_Changed",
+                                         "Down_Click",
+                                         "Remove_Click",
+                                         "Up_Click"
+                                     ]
+                    },
+                    {
+                        "file":  "ContinueResearchDialog.xaml",
+                        "names":  [
+                                      "SessionList",
+                                      "StatusText"
+                                  ],
+                        "handlers":  [
+                                         "Cancel_Click",
+                                         "Continue_Click",
+                                         "SessionList_MouseDoubleClick"
+                                     ]
+                    },
+                    {
+                        "file":  "ConvertDialog.xaml",
+                        "names":  [
+                                      "ConvertButton",
+                                      "FormatCombo",
+                                      "HintText",
+                                      "OutputPathBox",
+                                      "StatusText"
+                                  ],
+                        "handlers":  [
+                                         "Browse_Click",
+                                         "Cancel_Click",
+                                         "Convert_Click",
+                                         "LatexLink_RequestNavigate"
+                                     ]
+                    },
+                    {
+                        "file":  "DiscussLibraryPickDialog.xaml",
+                        "names":  [
+                                      "ItemList",
+                                      "ProjectCombo"
+                                  ],
+                        "handlers":  [
+                                         "Cancel_Click",
+                                         "ItemList_MouseDoubleClick",
+                                         "Ok_Click",
+                                         "ProjectCombo_SelectionChanged"
+                                     ]
+                    },
+                    {
+                        "file":  "DiscussWindow.xaml",
+                        "names":  [
+                                      "AgentCombo",
+                                      "AskAButton",
+                                      "AskBButton",
+                                      "AskBothButton",
+                                      "AskCButton",
+                                      "ClearQuoteButton",
+                                      "ContextStatusText",
+                                      "GuidanceCheck",
+                                      "HeaderText",
+                                      "InsertButton",
+                                      "LibraryButton",
+                                      "LibraryItemButton",
+                                      "MemoryCheck",
+                                      "NotesButton",
+                                      "OpenTabButton",
+                                      "QuoteBox",
+                                      "QuoteButton",
+                                      "SaveLibraryButton",
+                                      "SearchQueriesBox",
+                                      "SendButton",
+                                      "SkillButton",
+                                      "SkillText",
+                                      "SourceCombo",
+                                      "StatusText",
+                                      "TranscriptPanel",
+                                      "TranscriptScroll",
+                                      "UserInput",
+                                      "WebProviderCombo",
+                                      "WebSearchCheck"
+                                  ],
+                        "handlers":  [
+                                         "AskA_Click",
+                                         "AskB_Click",
+                                         "AskBoth_Click",
+                                         "AskC_Click",
+                                         "Assist_Changed",
+                                         "ClearQuote_Click",
+                                         "Close_Click",
+                                         "Insert_Click",
+                                         "Library_Click",
+                                         "LibraryItem_Click",
+                                         "Notes_Click",
+                                         "OpenTab_Click",
+                                         "Quote_Click",
+                                         "Refresh_Click",
+                                         "SaveLibrary_Click",
+                                         "Send_Click",
+                                         "Skill_Click",
+                                         "SourceCombo_SelectionChanged",
+                                         "UserInput_PreviewKeyDown",
+                                         "WebSearch_Changed"
+                                     ]
+                    },
+                    {
+                        "file":  "FolioSkillWindow.xaml",
+                        "names":  [
+                                      "GenerateButton",
+                                      "SkillBox",
+                                      "StatusText"
+                                  ],
+                        "handlers":  [
+                                         "Close_Click",
+                                         "Generate_Click",
+                                         "Save_Click"
+                                     ]
+                    },
+                    {
+                        "file":  "GuidanceWindow.xaml",
+                        "names":  [
+                                      "InstructionBox",
+                                      "MoralBox",
+                                      "PathText",
+                                      "RestoreSkillButton",
+                                      "RulesBox",
+                                      "SkillBox",
+                                      "SkillList",
+                                      "StatusText",
+                                      "Tabs"
+                                  ],
+                        "handlers":  [
+                                         "Close_Click",
+                                         "Restore_Click",
+                                         "RestoreSkill_Click",
+                                         "Save_Click",
+                                         "SkillList_SelectionChanged"
+                                     ]
+                    },
+                    {
+                        "file":  "ImportProgressWindow.xaml",
+                        "names":  [
+                                      "Bar",
+                                      "CancelButton",
+                                      "ElapsedText",
+                                      "PercentText",
+                                      "StatusText",
+                                      "TitleText"
+                                  ],
+                        "handlers":  [
+                                         "Cancel_Click"
+                                     ]
+                    },
+                    {
+                        "file":  "ImportUrlDialog.xaml",
+                        "names":  [
+                                      "BusyBar",
+                                      "ImportButton",
+                                      "StatusText",
+                                      "UrlBox"
+                                  ],
+                        "handlers":  [
+                                         "Cancel_Click",
+                                         "Import_Click"
+                                     ]
+                    },
+                    {
+                        "file":  "LibraryAttachDialog.xaml",
+                        "names":  [
+                                      "BudgetText",
+                                      "IncludeCheck",
+                                      "ItemList",
+                                      "ProjectCombo"
+                                  ],
+                        "handlers":  [
+                                         "Cancel_Click",
+                                         "Include_Changed",
+                                         "Ok_Click",
+                                         "ProjectCombo_SelectionChanged",
+                                         "SelectAll_Click"
+                                     ]
+                    },
+                    {
+                        "file":  "LibraryWindow.xaml",
+                        "names":  [
+                                      "ItemList",
+                                      "ProjectList",
+                                      "RootText",
+                                      "WorkspaceText"
+                                  ],
+                        "handlers":  [
+                                         "AddFile_Click",
+                                         "Close_Click",
+                                         "ContinueResearch_Click",
+                                         "DeleteProject_Click",
+                                         "Discuss_Click",
+                                         "Guidance_Click",
+                                         "ItemList_MouseDoubleClick",
+                                         "LinkFolder_Click",
+                                         "Memory_Click",
+                                         "NewProject_Click",
+                                         "OpenFolder_Click",
+                                         "OpenItem_Click",
+                                         "ProjectList_SelectionChanged",
+                                         "RedTeam_Click",
+                                         "RemoveItem_Click",
+                                         "RenameProject_Click"
+                                     ]
+                    },
+                    {
+                        "file":  "LinkSearchDialog.xaml",
+                        "names":  [
+                                      "HitList",
+                                      "ProviderCombo",
+                                      "QueryBox",
+                                      "SearchButton",
+                                      "StatusText"
+                                  ],
+                        "handlers":  [
+                                         "AddSources_Click",
+                                         "Close_Click",
+                                         "HitList_MouseDoubleClick",
+                                         "Keep_Click",
+                                         "Open_Click",
+                                         "Search_Click"
+                                     ]
+                    },
+                    {
+                        "file":  "MainWindow.xaml",
+                        "names":  [
+                                      "EmptyStatePanel",
+                                      "Tabs"
+                                  ],
+                        "handlers":  [
+                                         "AddToProjectMenuItem_Click",
+                                         "AiEditSelectionMenuItem_Click",
+                                         "AiRedTeamSelectionMenuItem_Click",
+                                         "AiResearchSelectionMenuItem_Click",
+                                         "BlogMenuItem_Click",
+                                         "CloseTabMenuItem_Click",
+                                         "CombineMenuItem_Click",
+                                         "ContinueResearchMenuItem_Click",
+                                         "ContradictionMenuItem_Click",
+                                         "ConvertMenuItem_Click",
+                                         "DiscussMenuItem_Click",
+                                         "ExitMenuItem_Click",
+                                         "GapMapMenuItem_Click",
+                                         "GuidanceMenuItem_Click",
+                                         "HypothesisMenuItem_Click",
+                                         "ImportMenuItem_Click",
+                                         "ImportUrlMenuItem_Click",
+                                         "LibraryMenuItem_Click",
+                                         "MemoryMenuItem_Click",
+                                         "NewMenuItem_Click",
+                                         "OpenMenuItem_Click",
+                                         "PriorArtMenuItem_Click",
+                                         "QuickNoteMenuItem_Click",
+                                         "RedTeamMenuItem_Click",
+                                         "ResearchMenuItem_Click",
+                                         "SaveAsMenuItem_Click",
+                                         "SaveMenuItem_Click",
+                                         "SettingsMenuItem_Click",
+                                         "SummarizeMenuItem_Click",
+                                         "SynthesisMenuItem_Click",
+                                         "Tabs_SelectionChanged",
+                                         "TransferMenuItem_Click",
+                                         "Window_Closing",
+                                         "Window_PreviewKeyDown"
+                                     ]
+                    },
+                    {
+                        "file":  "MarkdownTabView.xaml",
+                        "names":  [
+                                      "AiEditMenuItem",
+                                      "AiRedTeamMenuItem",
+                                      "AiResearchMenuItem",
+                                      "Editor",
+                                      "PreviewView"
+                                  ],
+                        "handlers":  [
+                                         "AiEditMenuItem_Click",
+                                         "AiRedTeamMenuItem_Click",
+                                         "AiResearchMenuItem_Click",
+                                         "Editor_TextChanged"
+                                     ]
+                    },
+                    {
+                        "file":  "MemoryAnalyzeWindow.xaml",
+                        "names":  [
+                                      "LineList",
+                                      "MethodText",
+                                      "StatusText"
+                                  ],
+                        "handlers":  [
+                                         "AddToSession_Click",
+                                         "Close_Click",
+                                         "Discuss_Click",
+                                         "Export_Click",
+                                         "Hide_Click",
+                                         "LineList_SelectionChanged",
+                                         "SaveLibrary_Click"
+                                     ]
+                    },
+                    {
+                        "file":  "MemoryListDialog.xaml",
+                        "names":  [
+                                      "AcceptButton",
+                                      "ExtraButton",
+                                      "HintText",
+                                      "ItemList"
+                                  ],
+                        "handlers":  [
+                                         "Accept_Click",
+                                         "Cancel_Click",
+                                         "Extra_Click",
+                                         "ItemList_MouseDoubleClick"
+                                     ]
+                    },
+                    {
+                        "file":  "MemorySearchDialog.xaml",
+                        "names":  [
+                                      "AddSelectedButton",
+                                      "HitList",
+                                      "NoteBodyBox",
+                                      "NoteTitleBox",
+                                      "QueryBox",
+                                      "SearchButton",
+                                      "StatusText"
+                                  ],
+                        "handlers":  [
+                                         "AddFile_Click",
+                                         "AddSelected_Click",
+                                         "AddUrl_Click",
+                                         "Close_Click",
+                                         "HitList_MouseDoubleClick",
+                                         "SaveNote_Click",
+                                         "Search_Click"
+                                     ]
+                    },
+                    {
+                        "file":  "MemoryWindow.xaml",
+                        "names":  [
+                                      "DetailBox",
+                                      "MapCanvas",
+                                      "MapFallbackReason",
+                                      "MapHost",
+                                      "NodeList",
+                                      "SearchBox",
+                                      "StatusText"
+                                  ],
+                        "handlers":  [
+                                         "AddFile_Click",
+                                         "AddNote_Click",
+                                         "AddUrl_Click",
+                                         "Analyze_Click",
+                                         "Close_Click",
+                                         "Delete_Click",
+                                         "Filter_Click",
+                                         "Hide_Click",
+                                         "MapCanvas_SizeChanged",
+                                         "NodeList_KeyDown",
+                                         "NodeList_MouseDoubleClick",
+                                         "NodeList_SelectionChanged",
+                                         "OpenItem_Click",
+                                         "Rebuild_Click",
+                                         "Search_Click",
+                                         "ShowHidden_Click",
+                                         "Trash_Click"
+                                     ]
+                    },
+                    {
+                        "file":  "QuickNotePickDialog.xaml",
+                        "names":  [
+                                      "NoteList"
+                                  ],
+                        "handlers":  [
+                                         "Cancel_Click",
+                                         "NoteList_MouseDoubleClick",
+                                         "Ok_Click"
+                                     ]
+                    },
+                    {
+                        "file":  "QuickNoteWindow.xaml",
+                        "names":  [
+                                      "ArticleButton",
+                                      "BodyBox",
+                                      "DeleteButton",
+                                      "NewButton",
+                                      "NoteList",
+                                      "OpenTabButton",
+                                      "SaveButton",
+                                      "StatusText",
+                                      "TitleBox"
+                                  ],
+                        "handlers":  [
+                                         "Article_Click",
+                                         "Close_Click",
+                                         "Delete_Click",
+                                         "New_Click",
+                                         "NoteList_SelectionChanged",
+                                         "OpenTab_Click",
+                                         "Save_Click"
+                                     ]
+                    },
+                    {
+                        "file":  "RedTeamWindow.xaml",
+                        "names":  [
+                                      "AskAButton",
+                                      "AskBButton",
+                                      "AskBothButton",
+                                      "ContextStatusText",
+                                      "GuidanceCheck",
+                                      "HeaderText",
+                                      "LibraryButton",
+                                      "MemoryCheck",
+                                      "NotesButton",
+                                      "PartnerModelCombo",
+                                      "PrimaryModelCombo",
+                                      "SaveLibraryButton",
+                                      "SearchQueriesBox",
+                                      "SkillButton",
+                                      "SkillText",
+                                      "StartButton",
+                                      "StatusText",
+                                      "TranscriptPanel",
+                                      "TranscriptScroll",
+                                      "UserInput",
+                                      "WebProviderCombo",
+                                      "WebSearchCheck"
+                                  ],
+                        "handlers":  [
+                                         "AskA_Click",
+                                         "AskB_Click",
+                                         "AskBoth_Click",
+                                         "Assist_Changed",
+                                         "Close_Click",
+                                         "Library_Click",
+                                         "ModelPair_Changed",
+                                         "Notes_Click",
+                                         "SaveLibrary_Click",
+                                         "Skill_Click",
+                                         "Start_Click",
+                                         "WebSearch_Changed"
+                                     ]
+                    },
+                    {
+                        "file":  "ResearchWindow.xaml",
+                        "names":  [
+                                      "AddFileButton",
+                                      "AddModelASelectionButton",
+                                      "AddModelBSelectionButton",
+                                      "AddPasteContextButton",
+                                      "AddTextButton",
+                                      "AddUrlButton",
+                                      "AskAButton",
+                                      "AskBButton",
+                                      "AskBothButton",
+                                      "AttachedNotesBox",
+                                      "AttachedNotesPanel",
+                                      "AttachNotesButton",
+                                      "ConstraintBriefBox",
+                                      "ConstraintPanel",
+                                      "ContextStatusText",
+                                      "ContinueButton",
+                                      "FurtherReadingList",
+                                      "GuidanceCheck",
+                                      "HeaderText",
+                                      "LibraryButton",
+                                      "MemoryCheck",
+                                      "MemoryMapButton",
+                                      "ModelAResultBox",
+                                      "ModelAResultHeader",
+                                      "ModelBResultBox",
+                                      "ModelBResultHeader",
+                                      "NotesButton",
+                                      "PartnerModelCombo",
+                                      "PasteContextBox",
+                                      "PasteContextPanel",
+                                      "PrimaryModelCombo",
+                                      "RemoveFurtherReadingButton",
+                                      "RemoveSourceButton",
+                                      "SaveLibraryButton",
+                                      "SaveSourcesToMemoryCheck",
+                                      "SearchLinksButton",
+                                      "SearchMemoryButton",
+                                      "SearchQueriesBox",
+                                      "SkillButton",
+                                      "SkillText",
+                                      "SourceList",
+                                      "StartButton",
+                                      "StatusText",
+                                      "TranscriptHost",
+                                      "TranscriptPanel",
+                                      "TranscriptScroll",
+                                      "UserInput",
+                                      "WebProviderCombo",
+                                      "WebSearchCheck"
+                                  ],
+                        "handlers":  [
+                                         "AddFile_Click",
+                                         "AddFurtherReadingSource_Click",
+                                         "AddModelASelection_Click",
+                                         "AddModelBSelection_Click",
+                                         "AddPasteContext_Click",
+                                         "AddText_Click",
+                                         "AddUrl_Click",
+                                         "AskA_Click",
+                                         "AskB_Click",
+                                         "AskBoth_Click",
+                                         "Assist_Changed",
+                                         "AttachNotes_Click",
+                                         "Close_Click",
+                                         "Continue_Click",
+                                         "FurtherReadingList_MouseDoubleClick",
+                                         "Library_Click",
+                                         "MemoryMap_Click",
+                                         "ModelPair_Changed",
+                                         "Notes_Click",
+                                         "OpenFurtherReading_Click",
+                                         "RemoveFurtherReading_Click",
+                                         "RemoveSource_Click",
+                                         "SaveLibrary_Click",
+                                         "SearchLinks_Click",
+                                         "SearchMemory_Click",
+                                         "Skill_Click",
+                                         "Start_Click",
+                                         "WebSearch_Changed"
+                                     ]
+                    },
+                    {
+                        "file":  "SaveToLibraryDialog.xaml",
+                        "names":  [
+                                      "KindCombo",
+                                      "ProjectCombo",
+                                      "StatusText",
+                                      "TitleBox"
+                                  ],
+                        "handlers":  [
+                                         "Cancel_Click",
+                                         "NewProject_Click",
+                                         "Save_Click"
+                                     ]
+                    },
+                    {
+                        "file":  "SaveWithLibraryDialog.xaml",
+                        "names":  [
+                                      "AddToLibraryCheck",
+                                      "FileNameBox",
+                                      "FolderBox",
+                                      "ProjectCombo",
+                                      "StatusText"
+                                  ],
+                        "handlers":  [
+                                         "BrowseFolder_Click",
+                                         "Cancel_Click",
+                                         "NewProject_Click",
+                                         "ProjectCombo_SelectionChanged",
+                                         "Save_Click"
+                                     ]
+                    },
+                    {
+                        "file":  "SelectionAssistWindow.xaml",
+                        "names":  [
+                                      "AcceptButton",
+                                      "BuildOnDraftCheck",
+                                      "CancelButton",
+                                      "DraftBox",
+                                      "DraftLabel",
+                                      "DraftTab",
+                                      "InstructionBox",
+                                      "ModelARadio",
+                                      "ModelBRadio",
+                                      "ModelCRadio",
+                                      "OriginalBox",
+                                      "ProviderHintText",
+                                      "RedTeamBox",
+                                      "RedTeamButton",
+                                      "RedTeamTab",
+                                      "ResearchBox",
+                                      "ResearchButton",
+                                      "ResearchTab",
+                                      "ResultTabs",
+                                      "RewriteButton",
+                                      "SearchQueriesBox",
+                                      "StatusText",
+                                      "StopButton",
+                                      "UseRedTeamCheck",
+                                      "UseResearchCheck",
+                                      "WebBox",
+                                      "WebProviderCombo",
+                                      "WebSearchCheck",
+                                      "WebTab"
+                                  ],
+                        "handlers":  [
+                                         "Accept_Click",
+                                         "Cancel_Click",
+                                         "DraftBox_TextChanged",
+                                         "Model_Changed",
+                                         "RedTeam_Click",
+                                         "Research_Click",
+                                         "Rewrite_Click",
+                                         "Stop_Click",
+                                         "WebSearch_Changed"
+                                     ]
+                    },
+                    {
+                        "file":  "SettingsWindow.xaml",
+                        "names":  [
+                                      "AnswersTab",
+                                      "BraveKeyBox",
+                                      "BraveKeyStatus",
+                                      "CancelButton",
+                                      "CheckCustomBox",
+                                      "CheckTemperatureCombo",
+                                      "ConnectionAddressBox",
+                                      "ConnectionEnvBox",
+                                      "ConnectionHeaderCombo",
+                                      "ConnectionKeyBox",
+                                      "ConnectionKeyStatus",
+                                      "ConnectionKindCombo",
+                                      "ConnectionList",
+                                      "ConnectionNameBox",
+                                      "ConnectionsTab",
+                                      "ConnectionStatusText",
+                                      "ContinuationsBox",
+                                      "DiscussCustomBox",
+                                      "DiscussTemperatureCombo",
+                                      "IdeasCustomBox",
+                                      "IdeasTemperatureCombo",
+                                      "LibraryRootBox",
+                                      "LibraryTab",
+                                      "LimitsTab",
+                                      "MaxInputBox",
+                                      "MaxOutputBox",
+                                      "ModelACombo",
+                                      "ModelAConnectionCombo",
+                                      "ModelAContextBox",
+                                      "ModelAContextPanel",
+                                      "ModelAEffortCombo",
+                                      "ModelAEffortReason",
+                                      "ModelAOutputBox",
+                                      "ModelBCombo",
+                                      "ModelBConnectionCombo",
+                                      "ModelBContextBox",
+                                      "ModelBContextPanel",
+                                      "ModelBEffortCombo",
+                                      "ModelBEffortReason",
+                                      "ModelBOutputBox",
+                                      "ModelCCombo",
+                                      "ModelCConnectionCombo",
+                                      "ModelCContextBox",
+                                      "ModelCContextPanel",
+                                      "ModelCEffortCombo",
+                                      "ModelCEffortReason",
+                                      "ModelCEnabledCheck",
+                                      "ModelCOutputBox",
+                                      "ModelCPanel",
+                                      "ModelsTab",
+                                      "OutputTokenCompatWarning",
+                                      "PairIndependenceWarning",
+                                      "PreviewActivityCombo",
+                                      "PreviewSlotCombo",
+                                      "PreviewText",
+                                      "RefreshModelCButton",
+                                      "ResearchCustomBox",
+                                      "ResearchTemperatureCombo",
+                                      "SaveButton",
+                                      "SettingsTabs",
+                                      "StatusText",
+                                      "SummarizeCustomBox",
+                                      "SummarizeTemperatureCombo",
+                                      "TavilyKeyBox",
+                                      "TavilyKeyStatus",
+                                      "TemperatureSupportText",
+                                      "TestButton",
+                                      "UsedForA",
+                                      "UsedForB",
+                                      "UsedForC",
+                                      "WriteCustomBox",
+                                      "WriteTemperatureCombo"
+                                  ],
+                        "handlers":  [
+                                         "AddConnection_Click",
+                                         "AnswerOption_Changed",
+                                         "BrowseLibrary_Click",
+                                         "Cancel_Click",
+                                         "ConnectionField_Changed",
+                                         "ConnectionHeader_SelectionChanged",
+                                         "ConnectionKind_SelectionChanged",
+                                         "ConnectionList_SelectionChanged",
+                                         "LimitsOrModels_Changed",
+                                         "ModelAConnection_SelectionChanged",
+                                         "ModelBConnection_SelectionChanged",
+                                         "ModelCConnection_SelectionChanged",
+                                         "ModelCEnabled_Changed",
+                                         "RefreshModelA_Click",
+                                         "RefreshModelB_Click",
+                                         "RefreshModelC_Click",
+                                         "RemoveBraveKey_Click",
+                                         "RemoveConnection_Click",
+                                         "RemoveConnectionKey_Click",
+                                         "RemoveTavilyKey_Click",
+                                         "ReplaceBraveKey_Click",
+                                         "ReplaceConnectionKey_Click",
+                                         "ReplaceTavilyKey_Click",
+                                         "ResetLibrary_Click",
+                                         "Save_Click",
+                                         "SlotOption_Changed",
+                                         "Test_Click"
+                                     ]
+                    },
+                    {
+                        "file":  "SummarizeWindow.xaml",
+                        "names":  [
+                                      "CloseButton",
+                                      "HeaderText",
+                                      "NotesButton",
+                                      "PartnerModelCombo",
+                                      "PreviewBox",
+                                      "PrimaryModelCombo",
+                                      "SaveLibraryButton",
+                                      "StartButton",
+                                      "StatusText"
+                                  ],
+                        "handlers":  [
+                                         "Close_Click",
+                                         "ModelPair_Changed",
+                                         "Notes_Click",
+                                         "SaveLibrary_Click",
+                                         "Start_Click"
+                                     ]
+                    }
+                ]
+}
