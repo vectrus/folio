@@ -13,7 +13,7 @@
         <Border DockPanel.Dock="Bottom" Background="#FFFFFF" BorderBrush="#E3E5E8" BorderThickness="0,1,0,0" Padding="24,12">
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                 <Button x:Name="AddButton" Content="Add as source" MinWidth="120" Margin="0,0,8,0"
-                        Background="#0F766E" Foreground="White" IsDefault="True" Click="Add_Click" />
+                        Style="{DynamicResource FolioPrimaryButton}" IsDefault="True" Click="Add_Click" />
                 <Button Content="Cancel" MinWidth="100" IsCancel="True" Click="Cancel_Click" />
             </StackPanel>
         </Border>

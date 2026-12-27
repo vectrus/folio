@@ -124,7 +124,10 @@ public partial class MemoryAnalyzePanel : UserControl
 
         var rest = _report.Lines.Where(l => l.Section is not "Themes" and not "Bridges").ToList();
         var ordered = themes.Concat(bridges).Concat(rest).ToList();
-        LineList.ItemsSource = ordered.Select(line => new AnalysisLineChoice(line, DisplayText(line))).ToList();
+        var view = new System.Windows.Data.ListCollectionView(
+            ordered.Select(line => new AnalysisLineChoice(line, DisplayText(line))).ToList());
+        view.GroupDescriptions.Add(new System.Windows.Data.PropertyGroupDescription(nameof(AnalysisLineChoice.Section)));
+        LineList.ItemsSource = view;
     }
 
     private int BridgeProjectCount(GeometricMemoryAnalysisLine line)
@@ -334,6 +337,8 @@ public partial class MemoryAnalyzePanel : UserControl
 
         public GeometricMemoryAnalysisLine Line { get; }
         public string Display { get; }
+        public string Section => Line.Section;
+        public string Text => Line.Text;
         public override string ToString() => Display;
     }
 }

@@ -19,16 +19,18 @@
         </ResourceDictionary>
     </Window.Resources>
     <DockPanel>
-        <Border DockPanel.Dock="Top" Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1" Padding="12,8">
+        <Border DockPanel.Dock="Top" Padding="16,10">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <Button x:Name="SetupToggleButton" Content="Setup" Style="{StaticResource FolioQuietButton}" Click="SetupToggle_Click" Margin="0,0,12,0" />
+                <Button x:Name="SetupToggleButton" Style="{StaticResource FolioQuietButton}" Click="SetupToggle_Click" Margin="0,0,8,0" Padding="8,5" ToolTip="Show or hide the setup panel" AutomationProperties.Name="Setup">
+                    <TextBlock Style="{StaticResource FolioIcon}" Text="&#xE700;" />
+                </Button>
                 <StackPanel Grid.Column="1">
-                    <TextBlock x:Name="HeaderText" Style="{StaticResource FolioHeading}" TextWrapping="Wrap" MaxHeight="48" />
+                    <TextBlock x:Name="HeaderText" Style="{StaticResource FolioHeading}" TextTrimming="CharacterEllipsis" />
                     <TextBlock Text="Unpublished. Nothing starts until you press Start." Style="{StaticResource FolioSecondaryText}" />
                     <TextBlock x:Name="ContextStatusText" Style="{StaticResource FolioSecondaryText}"
                                Text="Opening this window starts nothing. The draft stays unpublished." />
@@ -37,15 +39,15 @@
                     <Button x:Name="SavedNoteButton" Content="Saved note…" Click="SavedNote_Click" Margin="0,0,8,0" />
                     <Button x:Name="NotesButton" Content="Open as notes tab" Click="Notes_Click" IsEnabled="False" Margin="0,0,8,0" />
                     <Button x:Name="SaveLibraryButton" Content="Save to library…" Click="SaveLibrary_Click" IsEnabled="False" Margin="0,0,8,0" />
-                    <Button Content="Close" Click="Close_Click" />
+                    <Button Content="Close" Click="Close_Click" Style="{StaticResource FolioQuietButton}" />
                 </StackPanel>
             </Grid>
         </Border>
 
         <DockPanel DockPanel.Dock="Bottom">
             <ProgressBar x:Name="RoundProgress" DockPanel.Dock="Top" Height="4" IsIndeterminate="True" Visibility="Collapsed" />
-            <TextBlock x:Name="StatusText" Margin="16,8,16,0" TextWrapping="Wrap" Style="{StaticResource FolioSecondaryText}" />
-            <TextBox x:Name="UserInput" Margin="16,8,16,0" AcceptsReturn="True" TextWrapping="Wrap"
+            <TextBlock x:Name="StatusText" DockPanel.Dock="Top" Margin="16,8,16,0" TextWrapping="Wrap" Style="{StaticResource FolioSecondaryText}" />
+            <TextBox x:Name="UserInput" DockPanel.Dock="Top" Margin="16,8,16,0" AcceptsReturn="True" TextWrapping="Wrap"
                      MinHeight="56" MaxHeight="120" VerticalScrollBarVisibility="Auto" IsEnabled="False" Visibility="Collapsed" />
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="16,8,16,12">
                 <Button x:Name="StopButton" Content="Stop" Click="Stop_Click" Visibility="Collapsed" Margin="0,0,8,0" />
@@ -88,7 +90,7 @@
                             <Button x:Name="LibraryButton" Content="Library…" Click="Library_Click" Visibility="Collapsed" />
                             <ListBox x:Name="SourceList" Height="88" SelectionMode="Extended" SelectionChanged="SourceList_SelectionChanged" />
                             <Button x:Name="RemoveSourceButton" Content="Remove" Click="RemoveSource_Click" Visibility="Collapsed" Margin="0,8,0,0" HorizontalAlignment="Left" />
-                            <CheckBox x:Name="SaveSourcesToMemoryCheck" Content="Also save added sources to memory" IsChecked="True" Margin="0,8,0,0" />
+                            <CheckBox x:Name="SaveSourcesToMemoryCheck" Content="Also save to memory" ToolTip="Added sources are kept in memory as well" IsChecked="True" Margin="0,8,0,0" />
                         </StackPanel>
                     </Expander>
                     <Expander Header="Further reading" Style="{StaticResource FolioSection}">

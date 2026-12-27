@@ -10,7 +10,7 @@ namespace Folio.Tests.Ui;
 /// </summary>
 internal static class WindowScreenshot
 {
-    internal static string Capture(Window window, string path, double scale = 1.0)
+    internal static string Capture(Window window, string path, double scale = 1.0, Action<Window>? prepare = null)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         window.WindowStartupLocation = WindowStartupLocation.Manual;
@@ -22,7 +22,7 @@ internal static class WindowScreenshot
             window.Width = window.MinWidth > 0 ? window.MinWidth : 960;
         }
 
-        if (window.Height <= 0 || double.IsNaN(window.Height))
+        if (window.SizeToContent == SizeToContent.Manual && (window.Height <= 0 || double.IsNaN(window.Height)))
         {
             window.Height = window.MinHeight > 0 ? window.MinHeight : 640;
         }
@@ -31,6 +31,12 @@ internal static class WindowScreenshot
         window.UpdateLayout();
         window.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.Loaded);
         WaitForAsyncContent(window);
+        if (prepare is not null)
+        {
+            prepare(window);
+            window.UpdateLayout();
+            window.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.Background);
+        }
 
         FrameworkElement target = window;
         if (Math.Abs(scale - 1.0) > 0.01)
@@ -73,6 +79,12 @@ internal static class WindowScreenshot
                        !status.Text.Contains("Reading memory", StringComparison.Ordinal);
             });
         }
+    }
+
+    internal static void Pump(Window window, TimeSpan time)
+    {
+        var start = DateTime.UtcNow;
+        PumpUntil(window, () => DateTime.UtcNow - start > time);
     }
 
     private static void PumpUntil(Window window, Func<bool> ready)

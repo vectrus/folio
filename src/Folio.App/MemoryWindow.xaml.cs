@@ -2,6 +2,7 @@ using System.IO;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
@@ -28,6 +29,8 @@ public partial class MemoryWindow : Window
     private bool _listHiddenByUser;
     private bool _analysisOpen;
     private bool _closestSync;
+    private MemoryPalette _projectColors = MemoryPalette.ByProject([]);
+    private MemoryPalette _themeColors = MemoryPalette.ByTheme([]);
     internal double LastMeasuredFps { get; private set; }
 
     public MemoryWindow(
@@ -79,6 +82,8 @@ public partial class MemoryWindow : Window
                 return _memory.Load();
             });
             _index = index;
+            _projectColors = MemoryPalette.ByProject(_index.Nodes);
+            _themeColors = MemoryPalette.ByTheme(_index.Nodes);
             ApplyNodeList(_index.Nodes);
             string skipped = _index.Skipped.Count == 0
                 ? string.Empty
@@ -87,8 +92,10 @@ public partial class MemoryWindow : Window
                 ? string.Empty
                 : " " + _index.LoadWarning;
             int projects = _index.Nodes.Select(n => n.ProjectId).Distinct(StringComparer.OrdinalIgnoreCase).Count();
+            CountText.Text =
+                $"{_index.NodeCount} {(_index.NodeCount == 1 ? "item" : "items")} in " +
+                $"{projects} {(projects == 1 ? "project" : "projects")}";
             StatusText.Text =
-                $"{_index.NodeCount} item(s) in {projects} project(s). " +
                 "Research and Blog can use these items. Closeness means shared words, not proof." +
                 skipped + warning;
             StatusText.ToolTip = _memory.MemoryDirectory;
@@ -141,19 +148,22 @@ public partial class MemoryWindow : Window
         double maxY = _index.Nodes.Max(n => n.Y);
         double spanX = Math.Max(1e-6, maxX - minX);
         double spanY = Math.Max(1e-6, maxY - minY);
+        double pad = Math.Min(48, Math.Min(width, height) / 6);
+        double MapX(double value) => ((value - minX) / spanX * (width - (2 * pad))) + pad;
+        double MapY(double value) => ((1.0 - ((value - minY) / spanY)) * (height - (2 * pad))) + pad;
         foreach (var node in _index.Nodes)
         {
-            double x = ((node.X - minX) / spanX) * (width - 16) + 8;
-            double y = (1.0 - ((node.Y - minY) / spanY)) * (height - 16) + 8;
+            double x = MapX(node.X);
+            double y = MapY(node.Y);
             bool isSelected = selected is not null &&
                               string.Equals(selected.Id, node.Id, StringComparison.OrdinalIgnoreCase);
             var ellipse = new Ellipse
             {
-                Width = isSelected ? 12 : 8,
-                Height = isSelected ? 12 : 8,
-                Fill = BrushForProject(_analysisOpen ? (node.ClusterId ?? node.ProjectId) : node.ProjectId),
+                Width = isSelected ? 18 : 12,
+                Height = isSelected ? 18 : 12,
+                Fill = _analysisOpen ? _themeColors.For(MemoryPalette.ThemeKey(node)) : _projectColors.For(node.ProjectId),
                 Stroke = isSelected ? Brushes.Black : Brushes.White,
-                StrokeThickness = isSelected ? 1.5 : 0.8,
+                StrokeThickness = isSelected ? 2 : 1.5,
                 ToolTip = $"{node.Title} · {node.ProjectName}",
                 Cursor = Cursors.Hand,
                 Tag = node,
@@ -174,11 +184,11 @@ public partial class MemoryWindow : Window
 
             var line = new Line
             {
-                X1 = ((from.X - minX) / spanX) * (width - 16) + 8,
-                Y1 = (1.0 - ((from.Y - minY) / spanY)) * (height - 16) + 8,
-                X2 = ((to.X - minX) / spanX) * (width - 16) + 8,
-                Y2 = (1.0 - ((to.Y - minY) / spanY)) * (height - 16) + 8,
-                Stroke = Brushes.SteelBlue,
+                X1 = MapX(from.X),
+                Y1 = MapY(from.Y),
+                X2 = MapX(to.X),
+                Y2 = MapY(to.Y),
+                Stroke = new SolidColorBrush(Color.FromRgb(0x8B, 0x95, 0xA3)),
                 StrokeThickness = edge.Kind == GeometricEdgeKind.Similar ? 1 : 1.6,
                 Opacity = 0.7,
             };
@@ -346,14 +356,14 @@ public partial class MemoryWindow : Window
             {
                 var from = _index.Nodes.FirstOrDefault(n => string.Equals(n.Id, edge.FromId, StringComparison.OrdinalIgnoreCase));
                 var to = _index.Nodes.FirstOrDefault(n => string.Equals(n.Id, edge.ToId, StringComparison.OrdinalIgnoreCase));
-                DetailBox.Text =
-                    $"{from?.Title} and {to?.Title}\n" +
-                    $"{edge.Kind} · strength {edge.Score:0.000}\n" +
-                    (edge.SharedTerms.Count == 0
+                SetDetailText(
+                    $"{edge.Kind} · strength {edge.Score:0.000}",
+                    $"{from?.Title} and {to?.Title}",
+                    edge.SharedTerms.Count == 0
                         ? "Closeness means shared words, not proof."
-                        : "Shared words: " + string.Join(", ", edge.SharedTerms) +
-                          ". Closeness means shared words, not proof.");
-                ClosestList.ItemsSource = null;
+                        : "These items share the words below. Closeness means shared words, not proof.",
+                    edge.SharedTerms);
+                SetClosest(string.Empty, []);
                 ShowRightPanel(true);
             }
 
@@ -432,31 +442,38 @@ public partial class MemoryWindow : Window
         var selected = NodeList.SelectedItems.OfType<GeometricMemoryNode>().ToList();
         if (selected.Count > 1)
         {
-            DetailBox.Text = $"{selected.Count} items selected.\nHide from memory keeps every library item.\nDelete asks first.";
-            ClosestList.ItemsSource = selected.Select(n => n.DisplayLabel).ToList();
+            SetDetailText(
+                "Selection",
+                $"{selected.Count} items selected",
+                "Hide from memory keeps every library item. Delete asks first.",
+                []);
+            SetClosest("Selected items", selected
+                .Select(n => new ClosestChoice(null, n.Title, n.ProjectName, _projectColors.For(n.ProjectId), null))
+                .ToList());
             ShowRightPanel(true);
             return;
         }
 
         if (node is null)
         {
-            DetailBox.Text = _index.NodeCount == 0
-                ? "No memories yet. Add a note, a file, or a link."
-                : "Select an item to see its closest items and concepts.";
-            ClosestList.ItemsSource = null;
+            SetDetailText(
+                string.Empty,
+                string.Empty,
+                _index.NodeCount == 0
+                    ? "No memories yet. Add a note, a file, or a link."
+                    : "Select an item to see its closest items and concepts.",
+                []);
+            SetClosest(string.Empty, []);
             ShowRightPanel(false);
             return;
         }
 
         var byId = _index.Nodes.ToDictionary(n => n.Id, StringComparer.OrdinalIgnoreCase);
-        var lines = new List<string>
-        {
-            $"{node.Kind} · {node.ProjectName}",
+        SetDetailText(
+            $"{LibraryKindLabelConverter.Label(node.Kind)} · {node.ProjectName}",
             node.Title,
-            string.IsNullOrWhiteSpace(node.Blurb) ? string.Empty : node.Blurb,
-            $"Concepts: {(node.Concepts.Count == 0 ? "(none)" : string.Join(", ", node.Concepts))}",
-        };
-        DetailBox.Text = string.Join(Environment.NewLine, lines.Where(l => !string.IsNullOrWhiteSpace(l)));
+            node.Blurb,
+            node.Concepts);
 
         var closest = new List<ClosestChoice>();
         foreach (var neighbor in node.Neighbors)
@@ -468,16 +485,36 @@ public partial class MemoryWindow : Window
 
             var edge = FindEdge(node.Id, other.Id);
             string shared = edge is { SharedTerms.Count: > 0 }
-                ? "shared words: " + string.Join(", ", edge.SharedTerms)
-                : "strength " + neighbor.Similarity.ToString("0.000");
-            closest.Add(new ClosestChoice(other, $"{other.Title} · {shared}"));
+                ? "Shared words: " + string.Join(", ", edge.SharedTerms)
+                : "Strength " + neighbor.Similarity.ToString("0.000");
+            closest.Add(new ClosestChoice(
+                other, other.Title, shared, _projectColors.For(other.ProjectId), neighbor.Similarity));
         }
 
+        SetClosest(closest.Count == 0 ? "No close items yet" : "Closest items", closest);
+        ShowRightPanel(true);
+    }
+
+    private void SetDetailText(string meta, string title, string? body, IReadOnlyCollection<string> tags)
+    {
+        DetailMetaText.Text = meta;
+        DetailMetaText.ToolTip = meta.Length == 0 ? null : meta;
+        DetailTitleText.Text = title;
+        DetailTitleText.ToolTip = title.Length == 0 ? null : title;
+        DetailBox.Text = body ?? string.Empty;
+        DetailBox.Visibility = string.IsNullOrWhiteSpace(body) ? Visibility.Collapsed : Visibility.Visible;
+        ConceptTags.ItemsSource = tags;
+        ConceptTags.Visibility = tags.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void SetClosest(string heading, IReadOnlyList<ClosestChoice> choices)
+    {
+        ClosestHeading.Text = heading;
+        ClosestHeading.Visibility = heading.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         _closestSync = true;
-        ClosestList.ItemsSource = closest;
+        ClosestList.ItemsSource = choices;
         ClosestList.SelectedItem = null;
         _closestSync = false;
-        ShowRightPanel(true);
     }
 
     private GeometricMemoryEdge? FindEdge(string fromId, string toId) =>
@@ -495,12 +532,12 @@ public partial class MemoryWindow : Window
         }
 
         DetailPanel.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
-        RightColumn.Width = show ? new GridLength(312) : new GridLength(0);
+        RightColumn.Width = show ? new GridLength(336) : new GridLength(0);
     }
 
     private void ClosestList_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (_closestSync || ClosestList.SelectedItem is not ClosestChoice choice)
+        if (_closestSync || ClosestList.SelectedItem is not ClosestChoice { Node: not null } choice)
         {
             return;
         }
@@ -510,7 +547,7 @@ public partial class MemoryWindow : Window
 
     private void ClosestList_MouseDoubleClick(object sender, MouseButtonEventArgs e)
     {
-        if (ClosestList.SelectedItem is ClosestChoice choice)
+        if (ClosestList.SelectedItem is ClosestChoice { Node: not null } choice)
         {
             SelectNodeFromMap(choice.Node.Id);
             OpenSelectedItem();
@@ -582,7 +619,6 @@ public partial class MemoryWindow : Window
             _highlightIds = Array.Empty<string>();
             PushMapGraph();
             StatusText.Text =
-                $"{_index.NodeCount} node(s) in {_memory.MemoryDirectory}. " +
                 "Search memory, or add notes, books, and links. Research and Blog can use these items.";
             return;
         }
@@ -611,10 +647,17 @@ public partial class MemoryWindow : Window
 
     private void ApplyNodeList(IEnumerable<GeometricMemoryNode> nodes)
     {
-        NodeList.ItemsSource = nodes
+        if (Resources["GroupBrush"] is MemoryGroupBrushConverter groupBrush)
+        {
+            groupBrush.Palette = _projectColors;
+        }
+
+        var view = new ListCollectionView(nodes
             .OrderBy(n => n.ProjectName, StringComparer.OrdinalIgnoreCase)
             .ThenBy(n => n.Title, StringComparer.OrdinalIgnoreCase)
-            .ToList();
+            .ToList());
+        view.GroupDescriptions.Add(new PropertyGroupDescription(nameof(GeometricMemoryNode.ProjectName)));
+        NodeList.ItemsSource = view;
     }
 
     private async void Rebuild_Click(object sender, RoutedEventArgs e)
@@ -870,7 +913,7 @@ public partial class MemoryWindow : Window
     private void ShowList()
     {
         ListPanel.Visibility = Visibility.Visible;
-        ListColumn.Width = new GridLength(248);
+        ListColumn.Width = new GridLength(260);
     }
 
     private void UpdateChrome()
@@ -1022,28 +1065,23 @@ public partial class MemoryWindow : Window
 
     private sealed class ClosestChoice
     {
-        public ClosestChoice(GeometricMemoryNode node, string label)
+        public ClosestChoice(GeometricMemoryNode? node, string title, string detail, Brush dot, double? strength)
         {
             Node = node;
-            Label = label;
+            Title = title;
+            Detail = detail;
+            Dot = dot;
+            BarWidth = Math.Clamp(strength ?? 0, 0, 1) * 52;
+            BarVisibility = strength is null ? Visibility.Collapsed : Visibility.Visible;
         }
 
-        public GeometricMemoryNode Node { get; }
-        public string Label { get; }
+        public GeometricMemoryNode? Node { get; }
+        public string Title { get; }
+        public string Detail { get; }
+        public Brush Dot { get; }
+        public double BarWidth { get; }
+        public Visibility BarVisibility { get; }
+        public string Label => $"{Title} · {Detail}";
         public override string ToString() => Label;
-    }
-
-    private static Brush BrushForProject(string projectId)
-    {
-        int hash = 0;
-        foreach (char c in projectId ?? string.Empty)
-        {
-            hash = (hash * 33) + c;
-        }
-
-        byte r = (byte)(60 + (Math.Abs(hash) % 140));
-        byte g = (byte)(80 + (Math.Abs(hash / 7) % 120));
-        byte b = (byte)(90 + (Math.Abs(hash / 13) % 110));
-        return new SolidColorBrush(Color.FromRgb(r, g, b));
     }
 }

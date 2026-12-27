@@ -21,6 +21,7 @@ internal static class FolioTheme
             dictionary["MutedBrush"] = SystemColors.GrayTextBrush;
             dictionary["AccentBrush"] = SystemColors.HighlightBrush;
             dictionary["AccentHoverBrush"] = SystemColors.HighlightBrush;
+            dictionary["AccentSoftBrush"] = SystemColors.WindowBrush;
             dictionary["LineBrush"] = SystemColors.WindowTextBrush;
             dictionary["LineStrongBrush"] = SystemColors.WindowTextBrush;
         }

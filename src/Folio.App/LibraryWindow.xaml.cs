@@ -51,8 +51,8 @@ public partial class LibraryWindow : Window
             }
         };
 
-        RootText.Text = $"Library catalog: {_store.Root}";
-        HeadingText.ToolTip = RootText.Text;
+        HeadingText.ToolTip = $"Library catalog: {_store.Root}";
+        RootText.ToolTip = HeadingText.ToolTip;
         ReloadProjects();
     }
 
@@ -60,6 +60,7 @@ public partial class LibraryWindow : Window
     {
         var projects = _store.ListProjects();
         ProjectList.ItemsSource = projects;
+        RootText.Text = $"{projects.Count} {(projects.Count == 1 ? "project" : "projects")} · {_store.Root}";
         if (projects.Count == 0)
         {
             ItemList.ItemsSource = null;
@@ -94,8 +95,9 @@ public partial class LibraryWindow : Window
             ItemList.ItemsSource = items;
             ProjectTitleText.Text = project.Name;
             WorkspaceText.Text = string.IsNullOrWhiteSpace(project.WorkspaceRootPath)
-                ? "No linked folder — use Link folder… (e.g. Documents\\MyTopic)."
-                : $"Linked folder:\n{project.WorkspaceRootPath}";
+                ? "No linked folder"
+                : $"Linked to {project.WorkspaceRootPath}";
+            WorkspaceText.ToolTip = WorkspaceText.Text;
             if (items.Count == 0)
             {
                 ShowEmpty("This project has no items yet", "Add a file to start. Research and red-team can use these items.", newProject: false);
@@ -389,7 +391,21 @@ public partial class LibraryWindow : Window
 
     private void OpenItem_Click(object sender, RoutedEventArgs e) => OpenSelectedItem();
 
-    private void ItemList_MouseDoubleClick(object sender, MouseButtonEventArgs e) => OpenSelectedItem();
+    private void ItemList_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        // The selected row holds its own buttons; a quick double click on one must not also open the item.
+        for (var part = e.OriginalSource as DependencyObject;
+             part is System.Windows.Media.Visual && part is not System.Windows.Controls.ListBoxItem;
+             part = System.Windows.Media.VisualTreeHelper.GetParent(part))
+        {
+            if (part is System.Windows.Controls.Primitives.ButtonBase)
+            {
+                return;
+            }
+        }
+
+        OpenSelectedItem();
+    }
 
     private void OpenSelectedItem()
     {

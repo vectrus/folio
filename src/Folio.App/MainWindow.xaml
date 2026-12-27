@@ -88,16 +88,14 @@
             <DockPanel Grid.Column="0" Margin="8,4,8,8">
                 <Button x:Name="SidebarToggleButton"
                         DockPanel.Dock="Top"
-                        Style="{StaticResource FolioQuietButton}"
+                        Style="{StaticResource FolioSidebarItem}"
                         HorizontalAlignment="Left"
                         Click="SidebarToggle_Click"
                         ToolTip="Show or hide the sidebar"
                         AutomationProperties.Name="Show or hide the sidebar"
-                        Content="&#xE700;"
-                        FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
-                        FontSize="16"
-                        Width="36"
-                        Margin="0,0,0,8" />
+                        Width="40">
+                    <TextBlock Style="{StaticResource FolioIcon}" Text="&#xE700;" />
+                </Button>
 
                 <Button DockPanel.Dock="Bottom"
                         Style="{StaticResource FolioSidebarItem}"
@@ -105,55 +103,59 @@
                         ToolTip="Settings"
                         AutomationProperties.Name="Settings">
                     <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="&#xE713;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Width="20" />
-                        <TextBlock x:Name="SettingsLabel" Text="Settings" Margin="12,0,0,0" />
+                        <TextBlock Text="&#xE713;" Style="{StaticResource FolioIcon}" Width="16" />
+                        <TextBlock x:Name="SettingsLabel" Text="Settings" Margin="12,0,0,0" VerticalAlignment="Center" />
                     </StackPanel>
                 </Button>
+
+
+                <Border DockPanel.Dock="Bottom" Height="1" Background="{StaticResource LineBrush}" Margin="0,6,0,0" />
 
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel>
                         <TextBlock x:Name="WriteHeading" Text="Write" Style="{StaticResource FolioSecondaryText}" Margin="12,8,0,4" FontWeight="SemiBold" />
                         <Button Style="{StaticResource FolioSidebarItem}" Click="NewMenuItem_Click" ToolTip="New (Ctrl+N)" AutomationProperties.Name="New">
-                            <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE710;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Width="20" /><TextBlock Text="New" Margin="12,0,0,0" Tag="SidebarLabel" /></StackPanel>
+                            <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE710;" Style="{StaticResource FolioIcon}" Width="16" /><TextBlock Text="New" Margin="12,0,0,0" VerticalAlignment="Center" Tag="SidebarLabel" /></StackPanel>
                         </Button>
                         <Button Style="{StaticResource FolioSidebarItem}" Click="OpenMenuItem_Click" ToolTip="Open (Ctrl+O)" AutomationProperties.Name="Open">
-                            <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8E5;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Width="20" /><TextBlock Text="Open" Margin="12,0,0,0" Tag="SidebarLabel" /></StackPanel>
+                            <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8E5;" Style="{StaticResource FolioIcon}" Width="16" /><TextBlock Text="Open" Margin="12,0,0,0" VerticalAlignment="Center" Tag="SidebarLabel" /></StackPanel>
                         </Button>
                         <Button Style="{StaticResource FolioSidebarItem}" Click="QuickNoteMenuItem_Click" ToolTip="Quick note (Ctrl+Shift+N)" AutomationProperties.Name="Quick note">
-                            <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE70B;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Width="20" /><TextBlock Text="Quick note" Margin="12,0,0,0" Tag="SidebarLabel" /></StackPanel>
+                            <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE70B;" Style="{StaticResource FolioIcon}" Width="16" /><TextBlock Text="Quick note" Margin="12,0,0,0" VerticalAlignment="Center" Tag="SidebarLabel" /></StackPanel>
                         </Button>
                         <Button Style="{StaticResource FolioSidebarItem}" Click="ImportMenuItem_Click" ToolTip="Import document" AutomationProperties.Name="Import">
-                            <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE896;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Width="20" /><TextBlock Text="Import" Margin="12,0,0,0" Tag="SidebarLabel" /></StackPanel>
+                            <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE896;" Style="{StaticResource FolioIcon}" Width="16" /><TextBlock Text="Import" Margin="12,0,0,0" VerticalAlignment="Center" Tag="SidebarLabel" /></StackPanel>
                         </Button>
                         <Button Style="{StaticResource FolioSidebarItem}" Click="CombineMenuItem_Click" ToolTip="Combine documents" AutomationProperties.Name="Combine">
-                            <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE71B;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Width="20" /><TextBlock Text="Combine" Margin="12,0,0,0" Tag="SidebarLabel" /></StackPanel>
+                            <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE71B;" Style="{StaticResource FolioIcon}" Width="16" /><TextBlock Text="Combine" Margin="12,0,0,0" VerticalAlignment="Center" Tag="SidebarLabel" /></StackPanel>
                         </Button>
                         <Button Style="{StaticResource FolioSidebarItem}" Click="BlogMenuItem_Click" ToolTip="Blog post" AutomationProperties.Name="Blog post">
-                            <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE70F;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Width="20" /><TextBlock Text="Blog post" Margin="12,0,0,0" Tag="SidebarLabel" /></StackPanel>
+                            <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE70F;" Style="{StaticResource FolioIcon}" Width="16" /><TextBlock Text="Blog post" Margin="12,0,0,0" VerticalAlignment="Center" Tag="SidebarLabel" /></StackPanel>
                         </Button>
 
                         <TextBlock x:Name="InvestigateHeading" Text="Investigate" Style="{StaticResource FolioSecondaryText}" Margin="12,12,0,4" FontWeight="SemiBold" />
                         <Button Style="{StaticResource FolioSidebarItem}" Click="ResearchMenuItem_Click" ToolTip="Research document" AutomationProperties.Name="Research">
-                            <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE721;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Width="20" /><TextBlock Text="Research" Margin="12,0,0,0" Tag="SidebarLabel" /></StackPanel>
+                            <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE721;" Style="{StaticResource FolioIcon}" Width="16" /><TextBlock Text="Research" Margin="12,0,0,0" VerticalAlignment="Center" Tag="SidebarLabel" /></StackPanel>
                         </Button>
                         <Button Style="{StaticResource FolioSidebarItem}" Click="RedTeamMenuItem_Click" ToolTip="Red-team document" AutomationProperties.Name="Red-team">
-                            <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE7BA;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Width="20" /><TextBlock Text="Red-team" Margin="12,0,0,0" Tag="SidebarLabel" /></StackPanel>
+                            <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE7BA;" Style="{StaticResource FolioIcon}" Width="16" /><TextBlock Text="Red-team" Margin="12,0,0,0" VerticalAlignment="Center" Tag="SidebarLabel" /></StackPanel>
                         </Button>
                         <Button Style="{StaticResource FolioSidebarItem}" Click="SummarizeMenuItem_Click" ToolTip="Summarize" AutomationProperties.Name="Summarize">
-                            <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8A5;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Width="20" /><TextBlock Text="Summarize" Margin="12,0,0,0" Tag="SidebarLabel" /></StackPanel>
+                            <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8A5;" Style="{StaticResource FolioIcon}" Width="16" /><TextBlock Text="Summarize" Margin="12,0,0,0" VerticalAlignment="Center" Tag="SidebarLabel" /></StackPanel>
                         </Button>
                         <Button Style="{StaticResource FolioSidebarItem}" Click="DiscussMenuItem_Click" ToolTip="Discuss document" AutomationProperties.Name="Discuss">
-                            <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8BD;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Width="20" /><TextBlock Text="Discuss" Margin="12,0,0,0" Tag="SidebarLabel" /></StackPanel>
+                            <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8BD;" Style="{StaticResource FolioIcon}" Width="16" /><TextBlock Text="Discuss" Margin="12,0,0,0" VerticalAlignment="Center" Tag="SidebarLabel" /></StackPanel>
                         </Button>
                         <Button x:Name="GapMapMoreButton"
                                 Style="{StaticResource FolioSidebarItem}"
                                 Click="GapMapMore_Click"
                                 ToolTip="Gap map and more"
                                 AutomationProperties.Name="Gap map and more">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="&#xE9D9;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Width="20" />
-                                <TextBlock Text="Gap map and more" Margin="12,0,0,0" Tag="SidebarLabel" />
-                            </StackPanel>
+                            <DockPanel>
+                                <TextBlock DockPanel.Dock="Right" Text="&#xE76C;" Style="{StaticResource FolioIcon}" FontSize="10" Foreground="{StaticResource MutedBrush}" Tag="SidebarLabel" />
+                                <TextBlock DockPanel.Dock="Left" Text="&#xE9D9;" Style="{StaticResource FolioIcon}" Width="16" />
+                                <TextBlock Text="Gap map and more" Margin="12,0,0,0" VerticalAlignment="Center" Tag="SidebarLabel" />
+                            </DockPanel>
                             <Button.ContextMenu>
                                 <ContextMenu>
                                     <MenuItem Header="Gap map" Click="GapMapMenuItem_Click" />
@@ -170,13 +172,13 @@
 
                         <TextBlock x:Name="KnowledgeHeading" Text="Knowledge" Style="{StaticResource FolioSecondaryText}" Margin="12,12,0,4" FontWeight="SemiBold" />
                         <Button Style="{StaticResource FolioSidebarItem}" Click="LibraryMenuItem_Click" ToolTip="Library" AutomationProperties.Name="Library">
-                            <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8F1;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Width="20" /><TextBlock Text="Library" Margin="12,0,0,0" Tag="SidebarLabel" /></StackPanel>
+                            <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8F1;" Style="{StaticResource FolioIcon}" Width="16" /><TextBlock Text="Library" Margin="12,0,0,0" VerticalAlignment="Center" Tag="SidebarLabel" /></StackPanel>
                         </Button>
                         <Button Style="{StaticResource FolioSidebarItem}" Click="MemoryMenuItem_Click" ToolTip="Geometric memory" AutomationProperties.Name="Memory">
-                            <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE81E;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Width="20" /><TextBlock Text="Memory" Margin="12,0,0,0" Tag="SidebarLabel" /></StackPanel>
+                            <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE81E;" Style="{StaticResource FolioIcon}" Width="16" /><TextBlock Text="Memory" Margin="12,0,0,0" VerticalAlignment="Center" Tag="SidebarLabel" /></StackPanel>
                         </Button>
                         <Button Style="{StaticResource FolioSidebarItem}" Click="GuidanceMenuItem_Click" ToolTip="Guidance, rules, and moral" AutomationProperties.Name="Guidance">
-                            <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8F2;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Width="20" /><TextBlock Text="Guidance" Margin="12,0,0,0" Tag="SidebarLabel" /></StackPanel>
+                            <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8F2;" Style="{StaticResource FolioIcon}" Width="16" /><TextBlock Text="Guidance" Margin="12,0,0,0" VerticalAlignment="Center" Tag="SidebarLabel" /></StackPanel>
                         </Button>
                     </StackPanel>
                 </ScrollViewer>
@@ -203,62 +205,77 @@
 
                     <Grid x:Name="EmptyStatePanel" Visibility="Collapsed">
                         <ScrollViewer VerticalScrollBarVisibility="Auto">
-                            <StackPanel Margin="48,40,48,32">
+                            <StackPanel Margin="48,40,48,32" MaxWidth="1200">
                                 <Image Source="/Folio;component/Assets/folio-mark.png" Width="28" Height="28" HorizontalAlignment="Left" Margin="0,0,0,12" />
                                 <TextBlock Text="What are you working on?"
-                                           FontFamily="Segoe UI Variable Display, Segoe UI"
+                                           FontFamily="{StaticResource DisplayFont}"
                                            FontSize="36"
                                            FontWeight="SemiBold"
-                                           Foreground="{StaticResource InkBrush}" />
+                                           Foreground="{StaticResource InkBrush}"
+                                           TextWrapping="Wrap" />
                                 <TextBlock Text="Write it, question it, and keep the sources with it."
                                            Style="{StaticResource FolioSecondaryText}"
                                            FontSize="15"
-                                           Margin="0,8,0,28" />
-                                <UniformGrid Columns="3" Rows="2">
-                                    <Button Style="{StaticResource FolioPrimaryButton}"
-                                            Click="NewMenuItem_Click"
-                                            Margin="0,0,12,12"
-                                            MinHeight="120"
-                                            HorizontalContentAlignment="Left"
-                                            Padding="16">
+                                           Margin="0,6,0,28" />
+                                <UniformGrid Columns="3" Rows="2" Margin="-8">
+                                    <Button Style="{StaticResource FolioStartCardPrimary}" Click="NewMenuItem_Click">
                                         <StackPanel>
-                                            <TextBlock Text="New document" FontWeight="SemiBold" FontSize="15" Foreground="White" />
-                                            <TextBlock Text="Start with an empty Markdown page" Foreground="#E2F3F1" Margin="0,4,0,0" TextWrapping="Wrap" />
+                                            <Border Style="{StaticResource FolioCardIcon}" Background="#2EFFFFFF">
+                                                <TextBlock Style="{StaticResource FolioIcon}" Text="&#xE710;" Foreground="White" HorizontalAlignment="Center" />
+                                            </Border>
+                                            <TextBlock Text="New document" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                            <TextBlock Text="Start with an empty Markdown page" FontSize="13" Foreground="#E2F3F1" Margin="0,2,0,0" TextWrapping="Wrap" />
                                         </StackPanel>
                                     </Button>
-                                    <Button Style="{StaticResource FolioStandardButton}" Click="OpenMenuItem_Click" Margin="0,0,12,12" MinHeight="120" HorizontalContentAlignment="Left" Padding="16">
+                                    <Button Style="{StaticResource FolioStartCard}" Click="OpenMenuItem_Click">
                                         <StackPanel>
-                                            <TextBlock Text="Open a document" FontWeight="SemiBold" FontSize="15" />
-                                            <TextBlock Text="Markdown, Word or PDF" Style="{StaticResource FolioSecondaryText}" Margin="0,4,0,0" />
+                                            <Border Style="{StaticResource FolioCardIcon}">
+                                                <TextBlock Style="{StaticResource FolioIcon}" Text="&#xE8E5;" Foreground="{StaticResource AccentBrush}" HorizontalAlignment="Center" />
+                                            </Border>
+                                            <TextBlock Text="Open a document" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                            <TextBlock Text="Markdown, Word or PDF" FontSize="13" Foreground="{StaticResource MutedBrush}" Margin="0,2,0,0" TextWrapping="Wrap" />
                                         </StackPanel>
                                     </Button>
-                                    <Button Style="{StaticResource FolioStandardButton}" Click="ImportUrlMenuItem_Click" Margin="0,0,0,12" MinHeight="120" HorizontalContentAlignment="Left" Padding="16">
+                                    <Button Style="{StaticResource FolioStartCard}" Click="ImportUrlMenuItem_Click">
                                         <StackPanel>
-                                            <TextBlock Text="Import from the web" FontWeight="SemiBold" FontSize="15" />
-                                            <TextBlock Text="A web page or YouTube transcript" Style="{StaticResource FolioSecondaryText}" Margin="0,4,0,0" TextWrapping="Wrap" />
+                                            <Border Style="{StaticResource FolioCardIcon}">
+                                                <TextBlock Style="{StaticResource FolioIcon}" Text="&#xE774;" Foreground="{StaticResource AccentBrush}" HorizontalAlignment="Center" />
+                                            </Border>
+                                            <TextBlock Text="Import from the web" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                            <TextBlock Text="A web page or YouTube transcript" FontSize="13" Foreground="{StaticResource MutedBrush}" Margin="0,2,0,0" TextWrapping="Wrap" />
                                         </StackPanel>
                                     </Button>
-                                    <Button Style="{StaticResource FolioStandardButton}" Click="QuickNoteMenuItem_Click" Margin="0,0,12,0" MinHeight="120" HorizontalContentAlignment="Left" Padding="16">
+                                    <Button Style="{StaticResource FolioStartCard}" Click="QuickNoteMenuItem_Click">
                                         <StackPanel>
-                                            <TextBlock Text="Quick note" FontWeight="SemiBold" FontSize="15" />
-                                            <TextBlock Text="Keep an idea for a later article" Style="{StaticResource FolioSecondaryText}" Margin="0,4,0,0" TextWrapping="Wrap" />
+                                            <Border Style="{StaticResource FolioCardIcon}">
+                                                <TextBlock Style="{StaticResource FolioIcon}" Text="&#xE70B;" Foreground="{StaticResource AccentBrush}" HorizontalAlignment="Center" />
+                                            </Border>
+                                            <TextBlock Text="Quick note" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                            <TextBlock Text="Keep an idea for a later article" FontSize="13" Foreground="{StaticResource MutedBrush}" Margin="0,2,0,0" TextWrapping="Wrap" />
                                         </StackPanel>
                                     </Button>
-                                    <Button Style="{StaticResource FolioStandardButton}" Click="ContinueResearchMenuItem_Click" Margin="0,0,12,0" MinHeight="120" HorizontalContentAlignment="Left" Padding="16">
+                                    <Button Style="{StaticResource FolioStartCard}" Click="ContinueResearchMenuItem_Click">
                                         <StackPanel>
-                                            <TextBlock Text="Continue research" FontWeight="SemiBold" FontSize="15" />
-                                            <TextBlock Text="Reopen a session with its sources" Style="{StaticResource FolioSecondaryText}" Margin="0,4,0,0" TextWrapping="Wrap" />
+                                            <Border Style="{StaticResource FolioCardIcon}">
+                                                <TextBlock Style="{StaticResource FolioIcon}" Text="&#xE81C;" Foreground="{StaticResource AccentBrush}" HorizontalAlignment="Center" />
+                                            </Border>
+                                            <TextBlock Text="Continue research" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                            <TextBlock Text="Reopen a session with its sources" FontSize="13" Foreground="{StaticResource MutedBrush}" Margin="0,2,0,0" TextWrapping="Wrap" />
                                         </StackPanel>
                                     </Button>
-                                    <Button Style="{StaticResource FolioStandardButton}" Click="BlogMenuItem_Click" Margin="0" MinHeight="120" HorizontalContentAlignment="Left" Padding="16">
+                                    <Button Style="{StaticResource FolioStartCard}" Click="BlogMenuItem_Click">
                                         <StackPanel>
-                                            <TextBlock Text="Write a blog post" FontWeight="SemiBold" FontSize="15" />
-                                            <TextBlock Text="Draft from a brief or a saved note" Style="{StaticResource FolioSecondaryText}" Margin="0,4,0,0" TextWrapping="Wrap" />
+                                            <Border Style="{StaticResource FolioCardIcon}">
+                                                <TextBlock Style="{StaticResource FolioIcon}" Text="&#xE70F;" Foreground="{StaticResource AccentBrush}" HorizontalAlignment="Center" />
+                                            </Border>
+                                            <TextBlock Text="Write a blog post" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                            <TextBlock Text="Draft from a brief or a saved note" FontSize="13" Foreground="{StaticResource MutedBrush}" Margin="0,2,0,0" TextWrapping="Wrap" />
                                         </StackPanel>
                                     </Button>
                                 </UniformGrid>
                                 <TextBlock Style="{StaticResource FolioSecondaryText}"
-                                           Margin="0,24,0,0"
+                                           FontSize="13"
+                                           Margin="0,28,0,0"
                                            Text="Research, Red-team and Summarize work on the document you have open." />
                             </StackPanel>
                         </ScrollViewer>

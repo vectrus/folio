@@ -278,9 +278,7 @@ public partial class ResearchWindow : Window
     private void RefreshHeader()
     {
         var settings = AppSettings.Load();
-        HeaderText.Text =
-            $"Document: {_documentTitle}\n" +
-            ModelPairUi.HeaderLine(settings, SelectedPair());
+        SessionHeader.Show(HeaderText, _documentTitle, ModelPairUi.HeaderLine(settings, SelectedPair()));
     }
 
     private void WebSearch_Changed(object sender, RoutedEventArgs e)

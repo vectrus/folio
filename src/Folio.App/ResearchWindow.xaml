@@ -20,14 +20,16 @@
         </ResourceDictionary>
     </Window.Resources>
     <DockPanel>
-        <Border DockPanel.Dock="Top" Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1" Padding="12,8">
+        <Border DockPanel.Dock="Top" Padding="16,10">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <Button x:Name="SetupToggleButton" Content="Setup" Style="{StaticResource FolioQuietButton}" Click="SetupToggle_Click" Margin="0,0,12,0" VerticalAlignment="Center" />
+                <Button x:Name="SetupToggleButton" Style="{StaticResource FolioQuietButton}" Click="SetupToggle_Click" Margin="0,0,8,0" Padding="8,5" ToolTip="Show or hide the setup panel" AutomationProperties.Name="Setup">
+                    <TextBlock Style="{StaticResource FolioIcon}" Text="&#xE700;" />
+                </Button>
                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
                     <TextBlock x:Name="HeaderText" Style="{StaticResource FolioHeading}" TextWrapping="Wrap" />
                     <TextBlock x:Name="ContextStatusText" Style="{StaticResource FolioSecondaryText}"
@@ -36,15 +38,15 @@
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                     <Button Content="Open as notes tab" x:Name="NotesButton" Click="Notes_Click" IsEnabled="False" Margin="0,0,8,0" />
                     <Button Content="Save to library…" x:Name="SaveLibraryButton" Click="SaveLibrary_Click" IsEnabled="False" Margin="0,0,8,0" />
-                    <Button Content="Close" Click="Close_Click" />
+                    <Button Content="Close" Click="Close_Click" Style="{StaticResource FolioQuietButton}" />
                 </StackPanel>
             </Grid>
         </Border>
 
         <DockPanel DockPanel.Dock="Bottom" Background="{StaticResource CanvasBrush}" Margin="0">
             <ProgressBar x:Name="RoundProgress" DockPanel.Dock="Top" Height="4" IsIndeterminate="True" Visibility="Collapsed" />
-            <TextBlock x:Name="StatusText" Margin="16,8,16,0" TextWrapping="Wrap" Style="{StaticResource FolioSecondaryText}" />
-            <TextBox x:Name="UserInput"
+            <TextBlock x:Name="StatusText" DockPanel.Dock="Top" Margin="16,8,16,0" TextWrapping="Wrap" Style="{StaticResource FolioSecondaryText}" />
+            <TextBox x:Name="UserInput" DockPanel.Dock="Top"
                      Margin="16,8,16,0"
                      AcceptsReturn="True"
                      TextWrapping="Wrap"
@@ -55,7 +57,7 @@
                      Visibility="Collapsed"
                      ToolTip="Type a follow-up. Select a passage in Model A or Model B and add it here." />
             <DockPanel Margin="16,8,16,12">
-                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                     <Button x:Name="StopButton" Content="Stop" Click="Stop_Click" Visibility="Collapsed" Margin="0,0,8,0" />
                     <Button x:Name="StartButton" Content="Start research round" Style="{StaticResource FolioPrimaryButton}" Click="Start_Click" Margin="0,0,8,0" />
                     <Button x:Name="AskAButton" Content="Ask A" Click="AskA_Click" IsEnabled="False" Margin="0,0,8,0" />
@@ -102,7 +104,7 @@
                             <Button x:Name="ContinueButton" Content="Continue…" Click="Continue_Click" Visibility="Collapsed" />
                             <ListBox x:Name="SourceList" MinHeight="88" Height="88" SelectionMode="Extended" SelectionChanged="SourceList_SelectionChanged" />
                             <Button x:Name="RemoveSourceButton" Content="Remove" Click="RemoveSource_Click" Visibility="Collapsed" Margin="0,8,0,0" HorizontalAlignment="Left" />
-                            <CheckBox x:Name="SaveSourcesToMemoryCheck" Content="Also save added sources to memory" IsChecked="True" Margin="0,8,0,0" />
+                            <CheckBox x:Name="SaveSourcesToMemoryCheck" Content="Also save to memory" ToolTip="Added sources are kept in memory as well" IsChecked="True" Margin="0,8,0,0" />
                         </StackPanel>
                     </Expander>
 
@@ -205,23 +207,25 @@
                 </Border>
             </Grid>
 
-            <GridSplitter Grid.Column="2" Width="6" HorizontalAlignment="Stretch" Background="{StaticResource LineBrush}" />
+            <GridSplitter Grid.Column="2" Width="6" HorizontalAlignment="Stretch" Background="Transparent" />
 
             <Grid Grid.Column="3" Margin="8">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="*" MinHeight="120" />
-                    <RowDefinition Height="6" />
+                    <RowDefinition Height="10" />
                     <RowDefinition Height="*" MinHeight="120" />
                 </Grid.RowDefinitions>
-                <Border Grid.Row="0" Background="{StaticResource RoleABackBrush}" Padding="8" CornerRadius="8">
+                <Border Grid.Row="0" Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="8">
                     <DockPanel>
-                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                        <Border DockPanel.Dock="Top" Background="{StaticResource RoleABackBrush}" CornerRadius="7,7,0,0" Padding="12,8">
+                        <DockPanel>
                             <Button x:Name="AddModelASelectionButton" DockPanel.Dock="Right" Content="Add selection to chat"
                                     Click="AddModelASelection_Click" IsEnabled="False" Margin="8,0,0,0" />
                             <TextBlock x:Name="ModelAResultHeader" FontWeight="SemiBold" VerticalAlignment="Center"
                                        Foreground="{StaticResource RoleAInkBrush}" Text="Model A result" TextWrapping="Wrap" />
                         </DockPanel>
-                        <Grid>
+                        </Border>
+                        <Grid Margin="6">
                             <TextBox x:Name="ModelAResultBox" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
                                      IsReadOnly="True" Background="Transparent" BorderThickness="0" />
                             <TextBlock x:Name="ModelAEmptyHint" Style="{StaticResource FolioSecondaryText}" Margin="4"
@@ -229,17 +233,19 @@
                         </Grid>
                     </DockPanel>
                 </Border>
-                <GridSplitter Grid.Row="1" Height="6" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
-                              Background="{StaticResource LineBrush}" ResizeDirection="Rows" />
-                <Border Grid.Row="2" Background="{StaticResource RoleBBackBrush}" Padding="8" CornerRadius="8">
+                <GridSplitter Grid.Row="1" Height="10" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                              Background="Transparent" ResizeDirection="Rows" />
+                <Border Grid.Row="2" Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="8">
                     <DockPanel>
-                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                        <Border DockPanel.Dock="Top" Background="{StaticResource RoleBBackBrush}" CornerRadius="7,7,0,0" Padding="12,8">
+                        <DockPanel>
                             <Button x:Name="AddModelBSelectionButton" DockPanel.Dock="Right" Content="Add selection to chat"
                                     Click="AddModelBSelection_Click" IsEnabled="False" Margin="8,0,0,0" />
                             <TextBlock x:Name="ModelBResultHeader" FontWeight="SemiBold" VerticalAlignment="Center"
                                        Foreground="{StaticResource RoleBInkBrush}" Text="Model B result" TextWrapping="Wrap" />
                         </DockPanel>
-                        <Grid>
+                        </Border>
+                        <Grid Margin="6">
                             <TextBox x:Name="ModelBResultBox" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
                                      IsReadOnly="True" Background="Transparent" BorderThickness="0" />
                             <TextBlock x:Name="ModelBEmptyHint" Style="{StaticResource FolioSecondaryText}" Margin="4"

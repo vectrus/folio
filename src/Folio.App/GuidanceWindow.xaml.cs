@@ -138,6 +138,7 @@ public partial class GuidanceWindow : Window
 
     private void UpdateEditorTitle()
     {
+        SkillList.Visibility = Tabs.SelectedIndex == 3 ? Visibility.Visible : Visibility.Collapsed;
         string title = Tabs.SelectedIndex switch
         {
             1 => "Rules",

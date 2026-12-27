@@ -2,7 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Save to library"
-        Height="360"
+        SizeToContent="Height"
         Width="480"
         WindowStartupLocation="CenterOwner"
         ResizeMode="NoResize"
@@ -11,7 +11,7 @@
     <DockPanel>
         <Border DockPanel.Dock="Bottom" Background="#FFFFFF" BorderBrush="#E3E5E8" BorderThickness="0,1,0,0" Padding="24,12">
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                <Button Content="Save" MinWidth="100" Margin="0,0,8,0" Background="#0F766E" Foreground="White"
+                <Button Content="Save" MinWidth="100" Margin="0,0,8,0" Style="{DynamicResource FolioPrimaryButton}"
                         IsDefault="True" Click="Save_Click" />
                 <Button Content="Cancel" MinWidth="100" IsCancel="True" Click="Cancel_Click" />
             </StackPanel>

@@ -92,10 +92,7 @@ public partial class SummarizeWindow : Window
     {
         var settings = AppSettings.Load();
         ModelPair pair = SelectedPair();
-        HeaderText.Text =
-            $"Document: {_documentTitle}\n" +
-            $"Role A summarizes · Role B fact-checks\n" +
-            ModelPairUi.HeaderLine(settings, pair);
+        SessionHeader.Show(HeaderText, _documentTitle, ModelPairUi.HeaderLine(settings, pair));
     }
 
     private async void Start_Click(object sender, RoutedEventArgs e)

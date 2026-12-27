@@ -12,9 +12,9 @@
         Closing="Window_Closing"
         PreviewKeyDown="Window_PreviewKeyDown">
     <DockPanel>
-        <Border DockPanel.Dock="Top" Background="#FFFFFF" BorderBrush="#E3E5E8" BorderThickness="0,0,0,1" Padding="16,10">
+        <Border DockPanel.Dock="Top" Padding="16,10">
             <DockPanel>
-                <Button Content="Close" DockPanel.Dock="Right" Click="Close_Click" />
+                <Button Content="Close" DockPanel.Dock="Right" Margin="16,0,0,0" Click="Close_Click" />
                 <StackPanel>
                     <TextBlock Text="Guidance" FontSize="16" FontWeight="SemiBold" Foreground="#1A2332" />
                     <TextBlock x:Name="PathText" Foreground="#5C6675" TextWrapping="Wrap" FontSize="12"
@@ -28,13 +28,13 @@
         <Border DockPanel.Dock="Bottom" Background="#FFFFFF" BorderBrush="#E3E5E8" BorderThickness="0,1,0,0" Padding="16,10">
             <DockPanel>
                 <Button Content="Save" DockPanel.Dock="Right" MinWidth="100" Margin="8,0,0,0"
-                        Background="#0F766E" Foreground="White" IsDefault="True" Click="Save_Click" />
+                        Style="{DynamicResource FolioPrimaryButton}" IsDefault="True" Click="Save_Click" />
                 <Button Content="Restore defaults…" DockPanel.Dock="Right" Click="Restore_Click" />
                 <TextBlock x:Name="StatusText" VerticalAlignment="Center" Foreground="#5C6675" TextWrapping="Wrap" />
             </DockPanel>
         </Border>
 
-        <Grid Margin="12">
+        <Grid Margin="16,4,16,12">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="240" />
                 <ColumnDefinition Width="12" />
@@ -42,14 +42,14 @@
             </Grid.ColumnDefinitions>
 
             <DockPanel Grid.Column="0">
-                <ListBox x:Name="SectionList" DockPanel.Dock="Top" MinHeight="148" Margin="0,0,0,8"
+                <ListBox x:Name="SectionList" DockPanel.Dock="Top" Margin="0,0,0,8" Style="{DynamicResource FolioPlainList}"
                          SelectionChanged="SectionList_SelectionChanged">
                     <ListBoxItem Content="Instruction" Tag="0" />
                     <ListBoxItem Content="Rules" Tag="1" />
                     <ListBoxItem Content="Moral" Tag="2" />
                     <ListBoxItem Content="Skills per subject" Tag="3" />
                 </ListBox>
-                <ListBox x:Name="SkillList" DisplayMemberPath="DisplayLabel"
+                <ListBox x:Name="SkillList" Visibility="Collapsed" DisplayMemberPath="DisplayLabel"
                          SelectionChanged="SkillList_SelectionChanged" />
             </DockPanel>
 

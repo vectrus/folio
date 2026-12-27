@@ -16,7 +16,7 @@
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                     <Button x:Name="NewButton" Content="New note" MinWidth="100" Margin="0,0,8,0" Click="New_Click" />
                     <Button x:Name="SaveButton" Content="Save note" MinWidth="100" Margin="0,0,8,0"
-                            Background="#0F766E" Foreground="White" IsDefault="True" Click="Save_Click" />
+                            Style="{DynamicResource FolioPrimaryButton}" IsDefault="True" Click="Save_Click" />
                     <Button x:Name="ArticleButton" Content="Use as article idea" MinWidth="150" Margin="0,0,8,0"
                             Click="Article_Click" ToolTip="Save this note, then open Blog post with it as the brief." />
                     <Button x:Name="OpenTabButton" Content="Open as tab" MinWidth="110" Margin="0,0,8,0" Click="OpenTab_Click" />

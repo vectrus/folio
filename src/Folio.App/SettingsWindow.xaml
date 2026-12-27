@@ -1,6 +1,7 @@
 <Window x:Class="Folio.App.SettingsWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:theme="clr-namespace:Folio.App.Theme"
         Title="Settings"
         Height="700"
         Width="960"
@@ -10,12 +11,61 @@
         ResizeMode="CanResize"
         Background="#F3F4F6"
         ShowInTaskbar="False">
+    <Window.Resources>
+        <theme:EnumWordsConverter x:Key="EnumWords" />
+        <DataTemplate x:Key="EnumItem">
+            <TextBlock Text="{Binding Converter={StaticResource EnumWords}}" />
+        </DataTemplate>
+        <Style x:Key="PageTitle" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="Segoe UI Variable Display, Segoe UI" />
+            <Setter Property="FontSize" Value="20" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="#1A2332" />
+        </Style>
+        <Style x:Key="PageIntro" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="#5C6675" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="Margin" Value="0,2,0,14" />
+        </Style>
+        <Style x:Key="GroupTitle" TargetType="TextBlock">
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="#1A2332" />
+        </Style>
+        <Style x:Key="FieldLabel" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="#1A2332" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="Margin" Value="0,12,0,4" />
+        </Style>
+        <Style x:Key="Hint" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="#5C6675" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="Margin" Value="0,4,0,0" />
+            <Style.Triggers>
+                <Trigger Property="Text" Value="">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="Warning" TargetType="TextBlock" BasedOn="{StaticResource Hint}">
+            <Setter Property="Foreground" Value="#7A4E00" />
+            <Setter Property="FontSize" Value="14" />
+        </Style>
+        <Style x:Key="Group" TargetType="Border">
+            <Setter Property="Background" Value="#FFFFFF" />
+            <Setter Property="BorderBrush" Value="#E3E5E8" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="16,14,16,16" />
+            <Setter Property="Margin" Value="0,0,0,12" />
+        </Style>
+    </Window.Resources>
     <DockPanel>
         <Border DockPanel.Dock="Bottom" Background="#FFFFFF" BorderBrush="#E3E5E8" BorderThickness="0,1,0,0" Padding="16,10">
             <DockPanel>
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" DockPanel.Dock="Right">
                     <Button x:Name="SaveButton" Content="Save" MinWidth="100" Margin="0,0,8,0"
-                            Background="#0F766E" Foreground="White"
+                            Style="{DynamicResource FolioPrimaryButton}"
                             IsDefault="True" Click="Save_Click" />
                     <Button x:Name="CancelButton" Content="Cancel" MinWidth="100"
                             IsCancel="True" Click="Cancel_Click" />
@@ -24,13 +74,13 @@
             </DockPanel>
         </Border>
 
-        <Grid Margin="12">
+        <Grid Margin="16,16,4,0">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="200" />
-                <ColumnDefinition Width="12" />
+                <ColumnDefinition Width="20" />
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
-            <ListBox x:Name="SectionList" SelectionChanged="SectionList_SelectionChanged">
+            <ListBox x:Name="SectionList" Style="{DynamicResource FolioPlainList}" SelectionChanged="SectionList_SelectionChanged">
                 <ListBoxItem Content="Connections" />
                 <ListBoxItem Content="Models" />
                 <ListBoxItem Content="Answers" />
@@ -44,267 +94,495 @@
                 </ControlTemplate>
             </TabControl.Template>
             <TabItem x:Name="ConnectionsTab" Header="Connections">
-                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="8">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,0,12,0">
                     <StackPanel>
-                        <TextBlock Text="Where your text is sent. &quot;This computer&quot; means it does not leave your PC."
-                                   TextWrapping="Wrap" Margin="0,0,0,8" />
-                        <ListBox x:Name="ConnectionList" MinHeight="140" Margin="0,0,0,8"
-                                 SelectionChanged="ConnectionList_SelectionChanged" />
-                        <TextBlock x:Name="ConnectionStatusText" TextWrapping="Wrap" Margin="0,0,0,8" />
-                        <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
-                            <Button Content="Add" Width="80" MinHeight="28" Margin="0,0,8,0" Click="AddConnection_Click" />
-                            <Button Content="Remove" Width="80" MinHeight="28" Margin="0,0,8,0" Click="RemoveConnection_Click" />
-                            <Button x:Name="TestButton" Content="Test" Width="80" MinHeight="28" Click="Test_Click" />
-                        </StackPanel>
-
-                        <TextBlock Text="Name" Margin="0,0,0,4" />
-                        <TextBox x:Name="ConnectionNameBox" MinHeight="28" Margin="0,0,0,8" LostFocus="ConnectionField_Changed" />
-
-                        <TextBlock Text="Kind" Margin="0,0,0,4" />
-                        <ComboBox x:Name="ConnectionKindCombo" MinHeight="28" Margin="0,0,0,8"
-                                  SelectionChanged="ConnectionKind_SelectionChanged" />
-
-                        <TextBlock Text="Address" Margin="0,0,0,4" />
-                        <TextBox x:Name="ConnectionAddressBox" MinHeight="28" Margin="0,0,0,4" LostFocus="ConnectionField_Changed" />
-                        <TextBlock Text="Where the text goes. Use https, except on this computer."
-                                   TextWrapping="Wrap" Foreground="#555" Margin="0,0,0,8" />
-
-                        <TextBlock Text="Key" Margin="0,0,0,4" />
-                        <TextBlock x:Name="ConnectionKeyStatus" TextWrapping="Wrap" Margin="0,0,0,4" />
-                        <PasswordBox x:Name="ConnectionKeyBox" MinHeight="28" Margin="0,0,0,4" />
-                        <TextBlock Text="A saved key is never shown. An empty box leaves it unchanged. Replace types a new key. Remove deletes it."
-                                   TextWrapping="Wrap" Foreground="#555" Margin="0,0,0,6" />
-                        <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
-                            <Button Content="Replace" Width="80" MinHeight="28" Margin="0,0,8,0" Click="ReplaceConnectionKey_Click" />
-                            <Button Content="Remove key" Width="100" MinHeight="28" Click="RemoveConnectionKey_Click" />
-                        </StackPanel>
-
-                        <TextBlock Text="Environment variable (optional)" Margin="0,0,0,4" />
-                        <TextBox x:Name="ConnectionEnvBox" MinHeight="28" Margin="0,0,0,4" LostFocus="ConnectionField_Changed" />
-                        <TextBlock Text="If set, Folio reads the key from that variable. A custom connection never uses OPENAI_API_KEY unless you name it."
-                                   TextWrapping="Wrap" Foreground="#555" Margin="0,0,0,8" />
-
-                        <TextBlock Text="Key header" Margin="0,0,0,4" />
-                        <ComboBox x:Name="ConnectionHeaderCombo" MinHeight="28" Margin="0,0,0,8"
-                                  SelectionChanged="ConnectionHeader_SelectionChanged" />
+                        <TextBlock Text="Connections" Style="{StaticResource PageTitle}" />
+                        <TextBlock Text="Where your text is sent. &quot;This computer&quot; means it does not leave your PC." Style="{StaticResource PageIntro}" />
+                        <Border Style="{StaticResource Group}">
+                            <StackPanel>
+                                <ListBox x:Name="ConnectionList" MinHeight="96" MaxHeight="200" SelectionChanged="ConnectionList_SelectionChanged" />
+                                <TextBlock x:Name="ConnectionStatusText" Style="{StaticResource Hint}" Margin="0,8,0,0" />
+                                <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                                    <Button Content="Add" MinWidth="80" Margin="0,0,8,0" Click="AddConnection_Click" />
+                                    <Button Content="Remove" MinWidth="80" Margin="0,0,8,0" Click="RemoveConnection_Click" />
+                                    <Button x:Name="TestButton" Content="Test" MinWidth="80" Click="Test_Click" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Group}">
+                            <StackPanel>
+                                <TextBlock Text="Details" Style="{StaticResource GroupTitle}" />
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="16" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel>
+                                        <TextBlock Text="Name" Style="{StaticResource FieldLabel}" />
+                                        <TextBox x:Name="ConnectionNameBox" LostFocus="ConnectionField_Changed" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2">
+                                        <TextBlock Text="Kind" Style="{StaticResource FieldLabel}" />
+                                        <ComboBox x:Name="ConnectionKindCombo" SelectionChanged="ConnectionKind_SelectionChanged" />
+                                    </StackPanel>
+                                </Grid>
+                                <TextBlock Text="Address" Style="{StaticResource FieldLabel}" />
+                                <TextBox x:Name="ConnectionAddressBox" LostFocus="ConnectionField_Changed" />
+                                <TextBlock Text="Where the text goes. Use https, except on this computer." Style="{StaticResource Hint}" />
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Group}">
+                            <StackPanel>
+                                <TextBlock Text="Key" Style="{StaticResource GroupTitle}" />
+                                <TextBlock x:Name="ConnectionKeyStatus" Style="{StaticResource Hint}" />
+                                <DockPanel Margin="0,8,0,0">
+                                    <Button DockPanel.Dock="Right" Content="Remove key" Margin="8,0,0,0" Click="RemoveConnectionKey_Click" />
+                                    <Button DockPanel.Dock="Right" Content="Replace" Margin="8,0,0,0" Click="ReplaceConnectionKey_Click" />
+                                    <PasswordBox x:Name="ConnectionKeyBox" />
+                                </DockPanel>
+                                <TextBlock Text="A saved key is never shown. An empty box leaves it unchanged. Replace types a new key. Remove deletes it." Style="{StaticResource Hint}" />
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="16" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel>
+                                        <TextBlock Text="Environment variable (optional)" Style="{StaticResource FieldLabel}" />
+                                        <TextBox x:Name="ConnectionEnvBox" LostFocus="ConnectionField_Changed" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2">
+                                        <TextBlock Text="Key header" Style="{StaticResource FieldLabel}" />
+                                        <ComboBox x:Name="ConnectionHeaderCombo" SelectionChanged="ConnectionHeader_SelectionChanged" />
+                                    </StackPanel>
+                                </Grid>
+                                <TextBlock Text="If set, Folio reads the key from that variable. A custom connection never uses OPENAI_API_KEY unless you name it." Style="{StaticResource Hint}" />
+                            </StackPanel>
+                        </Border>
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>
-
             <TabItem x:Name="ModelsTab" Header="Models">
-                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="8">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,0,12,0">
                     <StackPanel>
-                        <CheckBox x:Name="ModelCEnabledCheck" Content="Add a third model (Model C)"
-                                  Margin="0,0,0,10"
+                        <TextBlock Text="Models" Style="{StaticResource PageTitle}" />
+                        <TextBlock Text="Which model answers, and which one checks." Style="{StaticResource PageIntro}" />
+                        <CheckBox x:Name="ModelCEnabledCheck" Content="Add a third model (Model C)" Margin="0,0,0,12"
                                   Checked="ModelCEnabled_Changed" Unchecked="ModelCEnabled_Changed" />
-
-                        <TextBlock Text="Model A" FontWeight="SemiBold" Margin="0,0,0,4" />
-                        <TextBlock Text="Who answers. Larger models usually reason better, and are slower or cost more."
-                                   TextWrapping="Wrap" Foreground="#555" Margin="0,0,0,6" />
-                        <TextBlock Text="Connection" />
-                        <ComboBox x:Name="ModelAConnectionCombo" MinHeight="28" Margin="0,0,0,6"
-                                  SelectionChanged="ModelAConnection_SelectionChanged" />
-                        <TextBlock Text="Model" />
-                        <Grid Margin="0,0,0,6">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <ComboBox x:Name="ModelACombo" MinHeight="28" IsEditable="True" IsTextSearchEnabled="True" StaysOpenOnEdit="True" />
-                            <Button Grid.Column="1" Content="Refresh" Width="80" MinHeight="28" Margin="8,0,0,0"
-                                    Click="RefreshModelA_Click" />
-                        </Grid>
-                        <TextBlock Text="How long the model thinks first. Higher is slower and uses more output tokens."
-                                   TextWrapping="Wrap" Foreground="#555" />
-                        <ComboBox x:Name="ModelAEffortCombo" MinHeight="28" Margin="0,0,0,4"
-                                  SelectionChanged="SlotOption_Changed" />
-                        <TextBlock x:Name="ModelAEffortReason" TextWrapping="Wrap" Foreground="#555" Margin="0,0,0,6" />
-                        <TextBlock Text="Output size" />
-                        <TextBox x:Name="ModelAOutputBox" MinHeight="28" Margin="0,0,0,6" LostFocus="SlotOption_Changed" />
-                        <StackPanel x:Name="ModelAContextPanel">
-                            <TextBlock Text="How much text a local model can hold. Higher needs more graphics memory and can be slower."
-                                       TextWrapping="Wrap" Foreground="#555" />
-                            <TextBox x:Name="ModelAContextBox" MinHeight="28" Margin="0,0,0,6" LostFocus="SlotOption_Changed" />
-                        </StackPanel>
-                        <TextBlock x:Name="UsedForA" TextWrapping="Wrap" Margin="0,0,0,12" />
-
-                        <TextBlock Text="Model B" FontWeight="SemiBold" Margin="0,0,0,4" />
-                        <TextBlock Text="Who answers. Larger models usually reason better, and are slower or cost more."
-                                   TextWrapping="Wrap" Foreground="#555" Margin="0,0,0,6" />
-                        <TextBlock Text="Connection" />
-                        <ComboBox x:Name="ModelBConnectionCombo" MinHeight="28" Margin="0,0,0,6"
-                                  SelectionChanged="ModelBConnection_SelectionChanged" />
-                        <TextBlock Text="Model" />
-                        <Grid Margin="0,0,0,6">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <ComboBox x:Name="ModelBCombo" MinHeight="28" IsEditable="True" IsTextSearchEnabled="True" StaysOpenOnEdit="True" />
-                            <Button Grid.Column="1" Content="Refresh" Width="80" MinHeight="28" Margin="8,0,0,0"
-                                    Click="RefreshModelB_Click" />
-                        </Grid>
-                        <TextBlock Text="How long the model thinks first. Higher is slower and uses more output tokens."
-                                   TextWrapping="Wrap" Foreground="#555" />
-                        <ComboBox x:Name="ModelBEffortCombo" MinHeight="28" Margin="0,0,0,4"
-                                  SelectionChanged="SlotOption_Changed" />
-                        <TextBlock x:Name="ModelBEffortReason" TextWrapping="Wrap" Foreground="#555" Margin="0,0,0,6" />
-                        <TextBlock Text="Output size" />
-                        <TextBox x:Name="ModelBOutputBox" MinHeight="28" Margin="0,0,0,6" LostFocus="SlotOption_Changed" />
-                        <StackPanel x:Name="ModelBContextPanel">
-                            <TextBlock Text="How much text a local model can hold. Higher needs more graphics memory and can be slower."
-                                       TextWrapping="Wrap" Foreground="#555" />
-                            <TextBox x:Name="ModelBContextBox" MinHeight="28" Margin="0,0,0,6" LostFocus="SlotOption_Changed" />
-                        </StackPanel>
-                        <TextBlock x:Name="UsedForB" TextWrapping="Wrap" Margin="0,0,0,12" />
-
-                        <StackPanel x:Name="ModelCPanel">
-                            <TextBlock Text="Model C" FontWeight="SemiBold" Margin="0,0,0,4" />
-                            <TextBlock Text="Who answers. Larger models usually reason better, and are slower or cost more."
-                                       TextWrapping="Wrap" Foreground="#555" Margin="0,0,0,6" />
-                            <TextBlock Text="Connection" />
-                            <ComboBox x:Name="ModelCConnectionCombo" MinHeight="28" Margin="0,0,0,6"
-                                      SelectionChanged="ModelCConnection_SelectionChanged" />
-                            <TextBlock Text="Model" />
-                            <Grid Margin="0,0,0,6">
+                        <TextBlock x:Name="PairIndependenceWarning" Style="{StaticResource Warning}" Margin="0,0,0,12" />
+                        <Border Style="{StaticResource Group}">
+                            <StackPanel>
+                                <TextBlock Text="Model A" Style="{StaticResource GroupTitle}" />
+                                <TextBlock Text="Who answers. Larger models usually reason better, and are slower or cost more." Style="{StaticResource Hint}" />
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="16" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel>
+                                        <TextBlock Text="Connection" Style="{StaticResource FieldLabel}" />
+                                        <ComboBox x:Name="ModelAConnectionCombo" SelectionChanged="ModelAConnection_SelectionChanged" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2">
+                                        <TextBlock Text="Model" Style="{StaticResource FieldLabel}" />
+                                        <DockPanel>
+                                            <Button DockPanel.Dock="Right" Content="Refresh" Margin="8,0,0,0" Click="RefreshModelA_Click" />
+                                            <ComboBox x:Name="ModelACombo" IsEditable="True" IsTextSearchEnabled="True" StaysOpenOnEdit="True" />
+                                        </DockPanel>
+                                    </StackPanel>
+                                </Grid>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="16" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel>
+                                        <TextBlock Text="Thinking effort" Style="{StaticResource FieldLabel}" />
+                                        <ComboBox x:Name="ModelAEffortCombo" ItemTemplate="{StaticResource EnumItem}" SelectionChanged="SlotOption_Changed" />
+                                        <TextBlock Text="How long the model thinks first. Higher is slower and uses more output tokens." Style="{StaticResource Hint}" />
+                                        <TextBlock x:Name="ModelAEffortReason" Style="{StaticResource Hint}" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2">
+                                        <TextBlock Text="Output size" Style="{StaticResource FieldLabel}" />
+                                        <TextBox x:Name="ModelAOutputBox" LostFocus="SlotOption_Changed" />
+                                        <StackPanel x:Name="ModelAContextPanel">
+                                            <TextBlock Text="Context size" Style="{StaticResource FieldLabel}" />
+                                            <TextBox x:Name="ModelAContextBox" LostFocus="SlotOption_Changed" />
+                                            <TextBlock Text="How much text a local model can hold. Higher needs more graphics memory and can be slower." Style="{StaticResource Hint}" />
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Grid>
+                                <TextBlock x:Name="UsedForA" Style="{StaticResource Hint}" Margin="0,12,0,0" />
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Group}">
+                            <StackPanel>
+                                <TextBlock Text="Model B" Style="{StaticResource GroupTitle}" />
+                                <TextBlock Text="Who answers. Larger models usually reason better, and are slower or cost more." Style="{StaticResource Hint}" />
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="16" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel>
+                                        <TextBlock Text="Connection" Style="{StaticResource FieldLabel}" />
+                                        <ComboBox x:Name="ModelBConnectionCombo" SelectionChanged="ModelBConnection_SelectionChanged" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2">
+                                        <TextBlock Text="Model" Style="{StaticResource FieldLabel}" />
+                                        <DockPanel>
+                                            <Button DockPanel.Dock="Right" Content="Refresh" Margin="8,0,0,0" Click="RefreshModelB_Click" />
+                                            <ComboBox x:Name="ModelBCombo" IsEditable="True" IsTextSearchEnabled="True" StaysOpenOnEdit="True" />
+                                        </DockPanel>
+                                    </StackPanel>
+                                </Grid>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="16" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel>
+                                        <TextBlock Text="Thinking effort" Style="{StaticResource FieldLabel}" />
+                                        <ComboBox x:Name="ModelBEffortCombo" ItemTemplate="{StaticResource EnumItem}" SelectionChanged="SlotOption_Changed" />
+                                        <TextBlock Text="How long the model thinks first. Higher is slower and uses more output tokens." Style="{StaticResource Hint}" />
+                                        <TextBlock x:Name="ModelBEffortReason" Style="{StaticResource Hint}" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2">
+                                        <TextBlock Text="Output size" Style="{StaticResource FieldLabel}" />
+                                        <TextBox x:Name="ModelBOutputBox" LostFocus="SlotOption_Changed" />
+                                        <StackPanel x:Name="ModelBContextPanel">
+                                            <TextBlock Text="Context size" Style="{StaticResource FieldLabel}" />
+                                            <TextBox x:Name="ModelBContextBox" LostFocus="SlotOption_Changed" />
+                                            <TextBlock Text="How much text a local model can hold. Higher needs more graphics memory and can be slower." Style="{StaticResource Hint}" />
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Grid>
+                                <TextBlock x:Name="UsedForB" Style="{StaticResource Hint}" Margin="0,12,0,0" />
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Group}" x:Name="ModelCPanel">
+                            <StackPanel>
+                                <TextBlock Text="Model C" Style="{StaticResource GroupTitle}" />
+                                <TextBlock Text="Who answers. Larger models usually reason better, and are slower or cost more." Style="{StaticResource Hint}" />
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="16" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel>
+                                        <TextBlock Text="Connection" Style="{StaticResource FieldLabel}" />
+                                        <ComboBox x:Name="ModelCConnectionCombo" SelectionChanged="ModelCConnection_SelectionChanged" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2">
+                                        <TextBlock Text="Model" Style="{StaticResource FieldLabel}" />
+                                        <DockPanel>
+                                            <Button x:Name="RefreshModelCButton" DockPanel.Dock="Right" Content="Refresh" Margin="8,0,0,0" Click="RefreshModelC_Click" />
+                                            <ComboBox x:Name="ModelCCombo" IsEditable="True" IsTextSearchEnabled="True" StaysOpenOnEdit="True" />
+                                        </DockPanel>
+                                    </StackPanel>
+                                </Grid>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="16" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel>
+                                        <TextBlock Text="Thinking effort" Style="{StaticResource FieldLabel}" />
+                                        <ComboBox x:Name="ModelCEffortCombo" ItemTemplate="{StaticResource EnumItem}" SelectionChanged="SlotOption_Changed" />
+                                        <TextBlock Text="How long the model thinks first. Higher is slower and uses more output tokens." Style="{StaticResource Hint}" />
+                                        <TextBlock x:Name="ModelCEffortReason" Style="{StaticResource Hint}" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2">
+                                        <TextBlock Text="Output size" Style="{StaticResource FieldLabel}" />
+                                        <TextBox x:Name="ModelCOutputBox" LostFocus="SlotOption_Changed" />
+                                        <StackPanel x:Name="ModelCContextPanel">
+                                            <TextBlock Text="Context size" Style="{StaticResource FieldLabel}" />
+                                            <TextBox x:Name="ModelCContextBox" LostFocus="SlotOption_Changed" />
+                                            <TextBlock Text="How much text a local model can hold. Higher needs more graphics memory and can be slower." Style="{StaticResource Hint}" />
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Grid>
+                                <TextBlock x:Name="UsedForC" Style="{StaticResource Hint}" Margin="0,12,0,0" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+            <TabItem x:Name="AnswersTab" Header="Answers">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,0,12,0">
+                    <StackPanel>
+                        <TextBlock Text="Answers" Style="{StaticResource PageTitle}" />
+                        <TextBlock Text="How much answers may vary. It does not make them more or less true." Style="{StaticResource PageIntro}" />
+                        <Border Style="{StaticResource Group}">
+                            <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="16" />
+                                    <ColumnDefinition Width="240" />
                                 </Grid.ColumnDefinitions>
-                                <ComboBox x:Name="ModelCCombo" MinHeight="28" IsEditable="True" IsTextSearchEnabled="True" StaysOpenOnEdit="True" />
-                                <Button x:Name="RefreshModelCButton" Grid.Column="1" Content="Refresh" Width="80" MinHeight="28" Margin="8,0,0,0"
-                                        Click="RefreshModelC_Click" />
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="Check and critique" Style="{StaticResource GroupTitle}" />
+                                    <TextBlock Text="Partner in Research, Blog, and Summarize; Red-team. Lower is steadier; higher varies more." Style="{StaticResource Hint}" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                    <ComboBox x:Name="CheckTemperatureCombo" ItemTemplate="{StaticResource EnumItem}" SelectionChanged="AnswerOption_Changed" />
+                                    <Border Margin="0,6,0,0">
+                                        <Border.Style>
+                                            <Style TargetType="Border">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding SelectedItem, ElementName=CheckTemperatureCombo}" Value="Custom">
+                                                        <Setter Property="Visibility" Value="Visible" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Border.Style>
+                                        <TextBox x:Name="CheckCustomBox" LostFocus="AnswerOption_Changed" ToolTip="Your own temperature" />
+                                    </Border>
+                                </StackPanel>
                             </Grid>
-                            <TextBlock Text="How long the model thinks first. Higher is slower and uses more output tokens."
-                                       TextWrapping="Wrap" Foreground="#555" />
-                            <ComboBox x:Name="ModelCEffortCombo" MinHeight="28" Margin="0,0,0,4"
-                                      SelectionChanged="SlotOption_Changed" />
-                            <TextBlock x:Name="ModelCEffortReason" TextWrapping="Wrap" Foreground="#555" Margin="0,0,0,6" />
-                            <TextBlock Text="Output size" />
-                            <TextBox x:Name="ModelCOutputBox" MinHeight="28" Margin="0,0,0,6" LostFocus="SlotOption_Changed" />
-                            <StackPanel x:Name="ModelCContextPanel">
-                                <TextBlock Text="How much text a local model can hold. Higher needs more graphics memory and can be slower."
-                                           TextWrapping="Wrap" Foreground="#555" />
-                                <TextBox x:Name="ModelCContextBox" MinHeight="28" Margin="0,0,0,6" LostFocus="SlotOption_Changed" />
+                        </Border>
+                        <Border Style="{StaticResource Group}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="16" />
+                                    <ColumnDefinition Width="240" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="Summarize and combine" Style="{StaticResource GroupTitle}" />
+                                    <TextBlock Text="Summarize, Combine AI, skill generation. Lower stays closer to the source." Style="{StaticResource Hint}" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                    <ComboBox x:Name="SummarizeTemperatureCombo" ItemTemplate="{StaticResource EnumItem}" SelectionChanged="AnswerOption_Changed" />
+                                    <Border Margin="0,6,0,0">
+                                        <Border.Style>
+                                            <Style TargetType="Border">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding SelectedItem, ElementName=SummarizeTemperatureCombo}" Value="Custom">
+                                                        <Setter Property="Visibility" Value="Visible" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Border.Style>
+                                        <TextBox x:Name="SummarizeCustomBox" LostFocus="AnswerOption_Changed" ToolTip="Your own temperature" />
+                                    </Border>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+                        <Border Style="{StaticResource Group}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="16" />
+                                    <ColumnDefinition Width="240" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="Research" Style="{StaticResource GroupTitle}" />
+                                    <TextBlock Text="Primary in Research and related modes. Lower is more predictable." Style="{StaticResource Hint}" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                    <ComboBox x:Name="ResearchTemperatureCombo" ItemTemplate="{StaticResource EnumItem}" SelectionChanged="AnswerOption_Changed" />
+                                    <Border Margin="0,6,0,0">
+                                        <Border.Style>
+                                            <Style TargetType="Border">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding SelectedItem, ElementName=ResearchTemperatureCombo}" Value="Custom">
+                                                        <Setter Property="Visibility" Value="Visible" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Border.Style>
+                                        <TextBox x:Name="ResearchCustomBox" LostFocus="AnswerOption_Changed" ToolTip="Your own temperature" />
+                                    </Border>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+                        <Border Style="{StaticResource Group}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="16" />
+                                    <ColumnDefinition Width="240" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="Ideas" Style="{StaticResource GroupTitle}" />
+                                    <TextBlock Text="Hypothesis sheet, Cross-project transfer, Synthesis draft. Higher is more surprising." Style="{StaticResource Hint}" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                    <ComboBox x:Name="IdeasTemperatureCombo" ItemTemplate="{StaticResource EnumItem}" SelectionChanged="AnswerOption_Changed" />
+                                    <Border Margin="0,6,0,0">
+                                        <Border.Style>
+                                            <Style TargetType="Border">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding SelectedItem, ElementName=IdeasTemperatureCombo}" Value="Custom">
+                                                        <Setter Property="Visibility" Value="Visible" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Border.Style>
+                                        <TextBox x:Name="IdeasCustomBox" LostFocus="AnswerOption_Changed" ToolTip="Your own temperature" />
+                                    </Border>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+                        <Border Style="{StaticResource Group}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="16" />
+                                    <ColumnDefinition Width="240" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="Write" Style="{StaticResource GroupTitle}" />
+                                    <TextBlock Text="Blog draft, Rewrite a selection. Lower is plainer; higher drifts further." Style="{StaticResource Hint}" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                    <ComboBox x:Name="WriteTemperatureCombo" ItemTemplate="{StaticResource EnumItem}" SelectionChanged="AnswerOption_Changed" />
+                                    <Border Margin="0,6,0,0">
+                                        <Border.Style>
+                                            <Style TargetType="Border">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding SelectedItem, ElementName=WriteTemperatureCombo}" Value="Custom">
+                                                        <Setter Property="Visibility" Value="Visible" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Border.Style>
+                                        <TextBox x:Name="WriteCustomBox" LostFocus="AnswerOption_Changed" ToolTip="Your own temperature" />
+                                    </Border>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+                        <Border Style="{StaticResource Group}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="16" />
+                                    <ColumnDefinition Width="240" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="Discuss" Style="{StaticResource GroupTitle}" />
+                                    <TextBlock Text="Discuss. Lower is shorter and more consistent." Style="{StaticResource Hint}" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                    <ComboBox x:Name="DiscussTemperatureCombo" ItemTemplate="{StaticResource EnumItem}" SelectionChanged="AnswerOption_Changed" />
+                                    <Border Margin="0,6,0,0">
+                                        <Border.Style>
+                                            <Style TargetType="Border">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding SelectedItem, ElementName=DiscussTemperatureCombo}" Value="Custom">
+                                                        <Setter Property="Visibility" Value="Visible" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Border.Style>
+                                        <TextBox x:Name="DiscussCustomBox" LostFocus="AnswerOption_Changed" ToolTip="Your own temperature" />
+                                    </Border>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+                        <Border Style="{StaticResource Group}">
+                            <StackPanel>
+                                <TextBlock Text="What will be sent" Style="{StaticResource GroupTitle}" />
+                                <TextBlock Text="Pick an activity. The preview uses the same rules as the real request." Style="{StaticResource Hint}" />
+                                <Grid Margin="0,10,0,10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="16" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <ComboBox x:Name="PreviewActivityCombo" ItemTemplate="{StaticResource EnumItem}" SelectionChanged="AnswerOption_Changed" />
+                                    <ComboBox x:Name="PreviewSlotCombo" Grid.Column="2" SelectionChanged="AnswerOption_Changed" />
+                                </Grid>
+                                <TextBlock x:Name="PreviewText" TextWrapping="Wrap" />
+                                <TextBlock x:Name="TemperatureSupportText" Style="{StaticResource Hint}" Margin="0,8,0,0" />
                             </StackPanel>
-                            <TextBlock x:Name="UsedForC" TextWrapping="Wrap" Margin="0,0,0,12" />
-                        </StackPanel>
-
-                        <TextBlock x:Name="PairIndependenceWarning" TextWrapping="Wrap" Foreground="#7A4E00" />
+                        </Border>
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>
-
-            <TabItem x:Name="AnswersTab" Header="Answers">
-                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="8">
-                    <StackPanel>
-                        <TextBlock Text="How much answers may vary. It does not make them more or less true."
-                                   TextWrapping="Wrap" Margin="0,0,0,10" />
-
-                        <TextBlock Text="Check and critique" FontWeight="SemiBold" />
-                        <TextBlock Text="Partner in Research, Blog, and Summarize; Red-team. Lower is steadier; higher varies more."
-                                   TextWrapping="Wrap" Foreground="#555" />
-                        <ComboBox x:Name="CheckTemperatureCombo" MinHeight="28" Margin="0,0,0,4" SelectionChanged="AnswerOption_Changed" />
-                        <TextBox x:Name="CheckCustomBox" MinHeight="28" Margin="0,0,0,8" LostFocus="AnswerOption_Changed" />
-
-                        <TextBlock Text="Summarize and combine" FontWeight="SemiBold" />
-                        <TextBlock Text="Summarize, Combine AI, skill generation. Lower stays closer to the source."
-                                   TextWrapping="Wrap" Foreground="#555" />
-                        <ComboBox x:Name="SummarizeTemperatureCombo" MinHeight="28" Margin="0,0,0,4" SelectionChanged="AnswerOption_Changed" />
-                        <TextBox x:Name="SummarizeCustomBox" MinHeight="28" Margin="0,0,0,8" LostFocus="AnswerOption_Changed" />
-
-                        <TextBlock Text="Research" FontWeight="SemiBold" />
-                        <TextBlock Text="Primary in Research and related modes. Lower is more predictable."
-                                   TextWrapping="Wrap" Foreground="#555" />
-                        <ComboBox x:Name="ResearchTemperatureCombo" MinHeight="28" Margin="0,0,0,4" SelectionChanged="AnswerOption_Changed" />
-                        <TextBox x:Name="ResearchCustomBox" MinHeight="28" Margin="0,0,0,8" LostFocus="AnswerOption_Changed" />
-
-                        <TextBlock Text="Ideas" FontWeight="SemiBold" />
-                        <TextBlock Text="Hypothesis sheet, Cross-project transfer, Synthesis draft. Higher is more surprising."
-                                   TextWrapping="Wrap" Foreground="#555" />
-                        <ComboBox x:Name="IdeasTemperatureCombo" MinHeight="28" Margin="0,0,0,4" SelectionChanged="AnswerOption_Changed" />
-                        <TextBox x:Name="IdeasCustomBox" MinHeight="28" Margin="0,0,0,8" LostFocus="AnswerOption_Changed" />
-
-                        <TextBlock Text="Write" FontWeight="SemiBold" />
-                        <TextBlock Text="Blog draft, Rewrite a selection. Lower is plainer; higher drifts further."
-                                   TextWrapping="Wrap" Foreground="#555" />
-                        <ComboBox x:Name="WriteTemperatureCombo" MinHeight="28" Margin="0,0,0,4" SelectionChanged="AnswerOption_Changed" />
-                        <TextBox x:Name="WriteCustomBox" MinHeight="28" Margin="0,0,0,8" LostFocus="AnswerOption_Changed" />
-
-                        <TextBlock Text="Discuss" FontWeight="SemiBold" />
-                        <TextBlock Text="Discuss. Lower is shorter and more consistent."
-                                   TextWrapping="Wrap" Foreground="#555" />
-                        <ComboBox x:Name="DiscussTemperatureCombo" MinHeight="28" Margin="0,0,0,4" SelectionChanged="AnswerOption_Changed" />
-                        <TextBox x:Name="DiscussCustomBox" MinHeight="28" Margin="0,0,0,10" LostFocus="AnswerOption_Changed" />
-
-                        <TextBlock Text="What will be sent" FontWeight="SemiBold" Margin="0,4,0,4" />
-                        <TextBlock Text="Pick an activity. The preview uses the same rules as the real request."
-                                   TextWrapping="Wrap" Foreground="#555" Margin="0,0,0,6" />
-                        <ComboBox x:Name="PreviewActivityCombo" MinHeight="28" Margin="0,0,0,6"
-                                  SelectionChanged="AnswerOption_Changed" />
-                        <ComboBox x:Name="PreviewSlotCombo" MinHeight="28" Margin="0,0,0,6"
-                                  SelectionChanged="AnswerOption_Changed" />
-                        <TextBlock x:Name="PreviewText" TextWrapping="Wrap" />
-                        <TextBlock x:Name="TemperatureSupportText" TextWrapping="Wrap" Margin="0,8,0,0" />
-                    </StackPanel>
-                </ScrollViewer>
-            </TabItem>
-
             <TabItem x:Name="LimitsTab" Header="Limits">
-                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="8">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,0,12,0">
                     <StackPanel>
-                        <TextBlock Text="The longest text Folio sends at once. Summarize splits longer documents."
-                                   TextWrapping="Wrap" Margin="0,0,0,4" />
-                        <TextBox x:Name="MaxInputBox" MinHeight="28" Margin="0,0,0,10" />
-
-                        <TextBlock Text="The longest answer per call. Too low cuts text off; thinking counts too."
-                                   TextWrapping="Wrap" Margin="0,0,0,4" />
-                        <TextBox x:Name="MaxOutputBox" MinHeight="28" Margin="0,0,0,6" TextChanged="LimitsOrModels_Changed" />
-                        <TextBlock x:Name="OutputTokenCompatWarning" TextWrapping="Wrap" Foreground="#A15C00"
-                                   Visibility="Collapsed" Margin="0,0,0,10" />
-
-                        <TextBlock Text="How often Folio asks for the rest when an answer is cut off. Each one is an extra call."
-                                   TextWrapping="Wrap" Margin="0,0,0,4" />
-                        <TextBox x:Name="ContinuationsBox" MinHeight="28" Margin="0,0,0,10" />
+                        <TextBlock Text="Limits" Style="{StaticResource PageTitle}" />
+                        <TextBlock Text="How much text goes in and comes out per call." Style="{StaticResource PageIntro}" />
+                        <Border Style="{StaticResource Group}">
+                            <StackPanel>
+                                <TextBlock Text="Input" Style="{StaticResource GroupTitle}" />
+                                <TextBlock Text="The longest text Folio sends at once. Summarize splits longer documents." Style="{StaticResource Hint}" />
+                                <TextBox x:Name="MaxInputBox" Width="240" HorizontalAlignment="Left" Margin="0,8,0,0" />
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Group}">
+                            <StackPanel>
+                                <TextBlock Text="Output" Style="{StaticResource GroupTitle}" />
+                                <TextBlock Text="The longest answer per call. Too low cuts text off; thinking counts too." Style="{StaticResource Hint}" />
+                                <TextBox x:Name="MaxOutputBox" Width="240" HorizontalAlignment="Left" Margin="0,8,0,0" TextChanged="LimitsOrModels_Changed" />
+                                <TextBlock x:Name="OutputTokenCompatWarning" TextWrapping="Wrap" Foreground="#A15C00" Visibility="Collapsed" Margin="0,8,0,0" />
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Group}">
+                            <StackPanel>
+                                <TextBlock Text="Continuations" Style="{StaticResource GroupTitle}" />
+                                <TextBlock Text="How often Folio asks for the rest when an answer is cut off. Each one is an extra call." Style="{StaticResource Hint}" />
+                                <TextBox x:Name="ContinuationsBox" Width="240" HorizontalAlignment="Left" Margin="0,8,0,0" />
+                            </StackPanel>
+                        </Border>
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>
-
             <TabItem x:Name="LibraryTab" Header="Library and search">
-                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="8">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,0,12,0">
                     <StackPanel>
-                        <TextBlock Text="Library root. Empty uses %AppData%\Folio\Library."
-                                   TextWrapping="Wrap" Margin="0,0,0,4" />
-                        <Grid Margin="0,0,0,10">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <TextBox x:Name="LibraryRootBox" MinHeight="28" VerticalContentAlignment="Center" />
-                            <Button Grid.Column="1" Content="Browse…" Width="80" MinHeight="28" Margin="8,0,0,0"
-                                    Click="BrowseLibrary_Click" />
-                            <Button Grid.Column="2" Content="Default" Width="70" MinHeight="28" Margin="8,0,0,0"
-                                    Click="ResetLibrary_Click" />
-                        </Grid>
-
-                        <TextBlock Text="Tavily key" Margin="0,0,0,4" />
-                        <TextBlock x:Name="TavilyKeyStatus" Margin="0,0,0,4" />
-                        <PasswordBox x:Name="TavilyKeyBox" MinHeight="28" Margin="0,0,0,4" />
-                        <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
-                            <Button Content="Replace" Width="80" MinHeight="28" Margin="0,0,8,0" Click="ReplaceTavilyKey_Click" />
-                            <Button Content="Remove" Width="80" MinHeight="28" Click="RemoveTavilyKey_Click" />
-                        </StackPanel>
-
-                        <TextBlock Text="Brave key" Margin="0,0,0,4" />
-                        <TextBlock x:Name="BraveKeyStatus" Margin="0,0,0,4" />
-                        <PasswordBox x:Name="BraveKeyBox" MinHeight="28" Margin="0,0,0,4" />
-                        <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
-                            <Button Content="Replace" Width="80" MinHeight="28" Margin="0,0,8,0" Click="ReplaceBraveKey_Click" />
-                            <Button Content="Remove" Width="80" MinHeight="28" Click="RemoveBraveKey_Click" />
-                        </StackPanel>
-                        <TextBlock Text="A saved search key is never shown. An empty box leaves it unchanged."
-                                   TextWrapping="Wrap" Foreground="#555" />
+                        <TextBlock Text="Library and search" Style="{StaticResource PageTitle}" />
+                        <TextBlock Text="Where your library is kept, and the keys for web search." Style="{StaticResource PageIntro}" />
+                        <Border Style="{StaticResource Group}">
+                            <StackPanel>
+                                <TextBlock Text="Library folder" Style="{StaticResource GroupTitle}" />
+                                <TextBlock Text="Library root. Empty uses %AppData%\Folio\Library." Style="{StaticResource Hint}" />
+                                <DockPanel Margin="0,8,0,0">
+                                    <Button DockPanel.Dock="Right" Content="Default" Margin="8,0,0,0" Click="ResetLibrary_Click" />
+                                    <Button DockPanel.Dock="Right" Content="Browse…" Margin="8,0,0,0" Click="BrowseLibrary_Click" />
+                                    <TextBox x:Name="LibraryRootBox" VerticalContentAlignment="Center" />
+                                </DockPanel>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Group}">
+                            <StackPanel>
+                                <TextBlock Text="Tavily key" Style="{StaticResource GroupTitle}" />
+                                <TextBlock x:Name="TavilyKeyStatus" Style="{StaticResource Hint}" />
+                                <DockPanel Margin="0,8,0,0">
+                                    <Button DockPanel.Dock="Right" Content="Remove" Margin="8,0,0,0" Click="RemoveTavilyKey_Click" />
+                                    <Button DockPanel.Dock="Right" Content="Replace" Margin="8,0,0,0" Click="ReplaceTavilyKey_Click" />
+                                    <PasswordBox x:Name="TavilyKeyBox" />
+                                </DockPanel>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Group}">
+                            <StackPanel>
+                                <TextBlock Text="Brave key" Style="{StaticResource GroupTitle}" />
+                                <TextBlock x:Name="BraveKeyStatus" Style="{StaticResource Hint}" />
+                                <DockPanel Margin="0,8,0,0">
+                                    <Button DockPanel.Dock="Right" Content="Remove" Margin="8,0,0,0" Click="RemoveBraveKey_Click" />
+                                    <Button DockPanel.Dock="Right" Content="Replace" Margin="8,0,0,0" Click="ReplaceBraveKey_Click" />
+                                    <PasswordBox x:Name="BraveKeyBox" />
+                                </DockPanel>
+                            </StackPanel>
+                        </Border>
+                        <TextBlock Text="A saved search key is never shown. An empty box leaves it unchanged." Style="{StaticResource Hint}" />
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>

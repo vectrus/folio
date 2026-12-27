@@ -15,7 +15,7 @@
             <DockPanel>
                 <Button x:Name="ExtraButton" DockPanel.Dock="Left" MinWidth="130" Click="Extra_Click" Visibility="Collapsed" />
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                    <Button x:Name="AcceptButton" MinWidth="150" Margin="0,0,8,0" Background="#0F766E" Foreground="White"
+                    <Button x:Name="AcceptButton" MinWidth="150" Margin="0,0,8,0" Style="{DynamicResource FolioPrimaryButton}"
                             IsDefault="True" Click="Accept_Click" />
                     <Button Content="Cancel" MinWidth="100" IsCancel="True" Click="Cancel_Click" />
                 </StackPanel>

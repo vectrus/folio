@@ -78,7 +78,7 @@ public partial class MainWindow : Window
             _sidebarNarrow = windowWidth < 1000;
         }
 
-        SidebarColumn.Width = new GridLength(_sidebarNarrow ? 48 : 216);
+        SidebarColumn.Width = new GridLength(_sidebarNarrow ? 56 : 216);
         Visibility labels = _sidebarNarrow ? Visibility.Collapsed : Visibility.Visible;
         WriteHeading.Visibility = labels;
         InvestigateHeading.Visibility = labels;

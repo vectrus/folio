@@ -272,11 +272,11 @@ public partial class DiscussWindow : Window
     private void RefreshHeader()
     {
         var settings = AppSettings.Load();
-        HeaderText.Text = settings.ModelCEnabled
-            ? $"Document: {_documentTitle}\n" +
-              $"Model A: {settings.ModelADisplay} · Model B: {settings.ModelBDisplay} · Model C: {settings.ModelCDisplay}"
-            : $"Document: {_documentTitle}\n" +
-              $"Model A: {settings.ModelADisplay} · Model B: {settings.ModelBDisplay}";
+        SessionHeader.Show(
+            HeaderText,
+            _documentTitle,
+            $"Model A: {settings.ModelADisplay} · Model B: {settings.ModelBDisplay}" +
+            (settings.ModelCEnabled ? $" · Model C: {settings.ModelCDisplay}" : string.Empty));
     }
 
     private void WebSearch_Changed(object sender, RoutedEventArgs e)

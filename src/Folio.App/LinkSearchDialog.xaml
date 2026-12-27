@@ -12,7 +12,7 @@
     <DockPanel>
         <Border DockPanel.Dock="Bottom" Background="#FFFFFF" BorderBrush="#E3E5E8" BorderThickness="0,1,0,0" Padding="24,12">
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                <Button Content="Add as sources" MinWidth="130" Margin="0,0,8,0" Background="#0F766E" Foreground="White" Click="AddSources_Click" />
+                <Button Content="Add as sources" MinWidth="130" Margin="0,0,8,0" Style="{DynamicResource FolioPrimaryButton}" Click="AddSources_Click" />
                 <Button Content="Keep as further reading" MinWidth="170" Margin="0,0,8,0" Click="Keep_Click" />
                 <Button Content="Open link" MinWidth="100" Margin="0,0,8,0" Click="Open_Click" />
                 <Button Content="Close" MinWidth="90" IsCancel="True" Click="Close_Click" />

@@ -20,23 +20,25 @@
         </ResourceDictionary>
     </Window.Resources>
     <DockPanel>
-        <Border DockPanel.Dock="Top" Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1" Padding="12,8">
+        <Border DockPanel.Dock="Top" Padding="16,10">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <Button x:Name="SetupToggleButton" Content="Setup" Style="{StaticResource FolioQuietButton}" Click="SetupToggle_Click" Margin="0,0,12,0" />
+                <Button x:Name="SetupToggleButton" Style="{StaticResource FolioQuietButton}" Click="SetupToggle_Click" Margin="0,0,8,0" Padding="8,5" ToolTip="Show or hide the setup panel" AutomationProperties.Name="Setup">
+                    <TextBlock Style="{StaticResource FolioIcon}" Text="&#xE700;" />
+                </Button>
                 <StackPanel Grid.Column="1">
-                    <TextBlock x:Name="HeaderText" Style="{StaticResource FolioHeading}" TextWrapping="Wrap" MaxHeight="48" />
+                    <TextBlock x:Name="HeaderText" Style="{StaticResource FolioHeading}" TextTrimming="CharacterEllipsis" />
                     <TextBlock x:Name="ContextStatusText" Style="{StaticResource FolioSecondaryText}"
                                Text="Guidance and geometric memory are on by default. Optional: Library… and/or web search before Start." />
                 </StackPanel>
                 <StackPanel Grid.Column="2" Orientation="Horizontal">
                     <Button x:Name="NotesButton" Content="Open as notes tab" Click="Notes_Click" IsEnabled="False" Margin="0,0,8,0" />
                     <Button x:Name="SaveLibraryButton" Content="Save to library…" Click="SaveLibrary_Click" IsEnabled="False" Margin="0,0,8,0" />
-                    <Button Content="Close" Click="Close_Click" />
+                    <Button Content="Close" Click="Close_Click" Style="{StaticResource FolioQuietButton}" />
                 </StackPanel>
             </Grid>
         </Border>

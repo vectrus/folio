@@ -114,9 +114,7 @@ public partial class BlogWindow : Window
     private void RefreshHeader()
     {
         var settings = AppSettings.Load();
-        HeaderText.Text =
-            $"Document: {_documentTitle}\n" +
-            ModelPairUi.HeaderLine(settings, SelectedPair());
+        SessionHeader.Show(HeaderText, _documentTitle, ModelPairUi.HeaderLine(settings, SelectedPair()));
     }
 
     private void InitWebProviderCombo()

@@ -19,9 +19,9 @@
         </ResourceDictionary>
     </Window.Resources>
     <DockPanel>
-        <Border DockPanel.Dock="Top" Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1" Padding="16,12">
+        <Border DockPanel.Dock="Top" Padding="16,10">
             <DockPanel>
-                <Button x:Name="CloseButton" Content="Close" Click="Close_Click" DockPanel.Dock="Right" />
+                <Button x:Name="CloseButton" Content="Close" Style="{StaticResource FolioQuietButton}" Click="Close_Click" DockPanel.Dock="Right" />
                 <StackPanel>
                     <TextBlock x:Name="HeaderText" Style="{StaticResource FolioHeading}" TextWrapping="Wrap" />
                     <TextBlock Text="A writes the summary. B checks it against the document." Style="{StaticResource FolioSecondaryText}" />
