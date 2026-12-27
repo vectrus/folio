@@ -583,6 +583,18 @@
                                 </DockPanel>
                             </StackPanel>
                         </Border>
+                        <Border Style="{StaticResource Group}">
+                            <StackPanel>
+                                <TextBlock Text="OpenAlex key (optional)" Style="{StaticResource GroupTitle}" />
+                                <TextBlock x:Name="OpenAlexKeyStatus" Style="{StaticResource Hint}" />
+                                <TextBlock Text="Article search works without it. A free key gives ten times more daily use: make an account on openalex.org and copy the key from Settings, API key." Style="{StaticResource Hint}" />
+                                <DockPanel Margin="0,8,0,0">
+                                    <Button DockPanel.Dock="Right" Content="Remove" Margin="8,0,0,0" Click="RemoveOpenAlexKey_Click" />
+                                    <Button DockPanel.Dock="Right" Content="Replace" Margin="8,0,0,0" Click="ReplaceOpenAlexKey_Click" />
+                                    <PasswordBox x:Name="OpenAlexKeyBox" />
+                                </DockPanel>
+                            </StackPanel>
+                        </Border>
                         <TextBlock Text="A saved search key is never shown. An empty box leaves it unchanged." Style="{StaticResource Hint}" />
                     </StackPanel>
                 </ScrollViewer>

@@ -44,6 +44,7 @@ public static class RoundContextBuilder
     {
         string? web = null;
         IReadOnlyList<WebSearchHit>? webHits = null;
+        string bookNote = string.Empty;
         var notes = new List<string>();
         int max = settings.ClampMaxInputCharacters();
 
@@ -66,7 +67,7 @@ public static class RoundContextBuilder
 
         if (webSearchEnabled)
         {
-            onStatus?.Invoke("Running web search…");
+            onStatus?.Invoke(webSearchProviderKind == WebSearchProviderKind.Books ? "Looking for books…" : "Running web search…");
             var queries = WebSearchService.ParseQueries(webSearchQueriesText);
             if (queries.Count == 0)
             {
@@ -77,12 +78,13 @@ public static class RoundContextBuilder
                 WebSearchProviderKind provider,
                 IReadOnlyList<string> qs,
                 CancellationToken ct) =>
-                new WebSearchService(settings).SearchAsync(provider, qs, maxResultsPerQuery: 5, ct);
+                new WebSearchService(settings).SearchWebOrBooksAsync(provider, qs, maxResultsPerQuery: 5, onStatus, ct);
 
             var result = await (webSearchRunner ?? RunDefaultAsync)(webSearchProviderKind, queries, cancellationToken);
             web = result.Markdown;
             webHits = result.Hits;
             notes.Add(result.StatusSummary);
+            bookNote = webSearchProviderKind == WebSearchProviderKind.Books ? result.StatusSummary : string.Empty;
             if (includeWebSearchWarnings)
             {
                 foreach (string warning in result.Warnings.Take(3))
@@ -107,6 +109,6 @@ public static class RoundContextBuilder
             packed = packed with { StatusSummary = string.Join(" ", notes) + " " + packed.StatusSummary };
         }
 
-        return packed;
+        return packed with { BookNote = bookNote };
     }
 }

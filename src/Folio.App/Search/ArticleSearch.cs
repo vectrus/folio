@@ -1,14 +1,14 @@
 namespace Folio.App.Search;
 
 /// <summary>
-/// Keyless scholarly article indexes used by Search links and the Articles provider.
+/// Scholarly article indexes used by Search links and the Articles provider.
 /// </summary>
 public static class ArticleSearch
 {
-    public static IReadOnlyList<IWebSearchProvider> CreateProviders() =>
+    public static IReadOnlyList<IWebSearchProvider> CreateProviders(string openAlexKey = "") =>
     [
         new DoajSearchClient(),
-        new OpenAlexSearchClient(),
+        new OpenAlexSearchClient(openAlexKey),
         new CrossrefSearchClient(),
         new PubMedSearchClient(),
         new EuropePmcSearchClient(),

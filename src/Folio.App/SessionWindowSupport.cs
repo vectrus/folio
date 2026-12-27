@@ -15,6 +15,33 @@ internal static class SessionWindowSupport
         list.DisplayMemberPath = nameof(SessionSource.DisplayLabel);
     }
 
+    public const string SearchProviderTip =
+        "Both searches the web and scholarly articles, but not books. Articles searches scholarly articles only. " +
+        "Books reads books and gives the passages that fit. That takes longer, and the first time Folio also downloads a catalogue.";
+
+    /// <summary>Lists the places to search. Both stays the choice until the person takes another.</summary>
+    public static void FillSearchProviders(ComboBox combo, AppSettings settings)
+    {
+        combo.Items.Clear();
+        if (settings.HasTavilyKey())
+        {
+            combo.Items.Add(WebSearchProviderKind.Tavily);
+        }
+
+        if (settings.HasBraveKey())
+        {
+            combo.Items.Add(WebSearchProviderKind.Brave);
+        }
+
+        // Articles and Both also work without a key.
+        combo.Items.Add(WebSearchProviderKind.Articles);
+        combo.Items.Add(WebSearchProviderKind.Books);
+        combo.Items.Add(WebSearchProviderKind.Both);
+        combo.SelectedIndex = combo.Items.Count - 1;
+        combo.ToolTip = SearchProviderTip;
+        ToolTipService.SetShowOnDisabled(combo, true);
+    }
+
     /// <summary>Lets the person choose library documents that both models then read in full.</summary>
     public static IReadOnlyList<SessionSource> PickLibrarySources(Window owner, string? projectId = null)
     {
@@ -134,7 +161,7 @@ internal static class SessionWindowSupport
             return null;
         }
 
-        return await SessionSourceIngest.IngestUrlAsync(owner, choice.Hit.Url, choice.Hit.Title, saveToMemory);
+        return await SessionSourceIngest.FromHitAsync(owner, choice.Hit, saveToMemory);
     }
 
     internal sealed class FurtherReadingChoice

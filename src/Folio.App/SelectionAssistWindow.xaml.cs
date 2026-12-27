@@ -21,6 +21,7 @@ public partial class SelectionAssistWindow : Window
     private bool _uiReady;
     private string? _webMarkdown;
     private string? _webKey;
+    private string _bookNote = string.Empty;
 
     /// <summary>The accepted replacement text. Set only when DialogResult is true.</summary>
     public string? ResultText { get; private set; }
@@ -146,9 +147,12 @@ public partial class SelectionAssistWindow : Window
         WebProviderCombo.Items.Clear();
         WebProviderCombo.Items.Add(WebSearchProviderKind.Both);
         WebProviderCombo.Items.Add(WebSearchProviderKind.Articles);
+        WebProviderCombo.Items.Add(WebSearchProviderKind.Books);
         WebProviderCombo.Items.Add(WebSearchProviderKind.Tavily);
         WebProviderCombo.Items.Add(WebSearchProviderKind.Brave);
 
+        WebProviderCombo.ToolTip = SessionWindowSupport.SearchProviderTip;
+        ToolTipService.SetShowOnDisabled(WebProviderCombo, true);
         WebProviderCombo.SelectedItem = (_settings.HasTavilyKey(), _settings.HasBraveKey()) switch
         {
             (true, false) => WebSearchProviderKind.Tavily,
@@ -157,8 +161,8 @@ public partial class SelectionAssistWindow : Window
         };
 
         ProviderHintText.Text = _settings.HasTavilyKey() || _settings.HasBraveKey()
-            ? "If a provider fails or returns nothing, Folio falls back to the other key, then DuckDuckGo and Wikipedia. Both also searches DOAJ and other article indexes. Articles searches those indexes only."
-            : "No Tavily/Brave key set. Folio will search with DuckDuckGo, Wikipedia, and scholarly article indexes. Choose Articles for papers only.";
+            ? "If a provider fails or returns nothing, Folio falls back to the other key, then DuckDuckGo and Wikipedia. Both also searches DOAJ and other article indexes. Articles searches those indexes only. Books reads passages from books and takes longer."
+            : "No Tavily/Brave key set. Folio will search with DuckDuckGo, Wikipedia, and scholarly article indexes. Choose Articles for papers only, or Books for passages from books, which takes longer.";
     }
 
     private void Model_Changed(object sender, RoutedEventArgs e) => RefreshButtons();
@@ -230,6 +234,7 @@ public partial class SelectionAssistWindow : Window
     {
         if (WebSearchCheck.IsChecked != true)
         {
+            _bookNote = string.Empty;
             return null;
         }
 
@@ -246,13 +251,16 @@ public partial class SelectionAssistWindow : Window
             return _webMarkdown;
         }
 
-        StatusText.Text = "Searching the web…";
+        _bookNote = string.Empty;
+        StatusText.Text = kind == WebSearchProviderKind.Books ? "Looking for books…" : "Searching the web…";
         var result = await new WebSearchService(_settings)
-            .SearchAsync(kind, queries, maxResultsPerQuery: 5, cancellationToken);
+            .SearchWebOrBooksAsync(kind, queries, maxResultsPerQuery: 5, status => StatusText.Text = status, cancellationToken);
 
-        _webKey = key;
+        // Without results, the next try searches again.
+        _webKey = result.Hits.Count == 0 ? null : key;
         _webMarkdown = result.Hits.Count == 0 ? string.Empty : result.Markdown;
-        WebBox.Text = result.Markdown +
+        _bookNote = kind == WebSearchProviderKind.Books ? " " + result.StatusSummary : string.Empty;
+        WebBox.Text = _bookNote.TrimStart() + (_bookNote.Length == 0 ? string.Empty : Environment.NewLine + Environment.NewLine) + result.Markdown +
                       (result.Warnings.Count == 0
                           ? string.Empty
                           : Environment.NewLine + Environment.NewLine + "Notes:" + Environment.NewLine +
@@ -326,6 +334,7 @@ public partial class SelectionAssistWindow : Window
                 ? "Draft ready. Edit it if needed, then Accept, or refine and rewrite again."
                 : "Draft ready, but it contains URL(s) that were not in your text or the search results. " +
                   "Check before accepting: " + string.Join(", ", unlisted.Take(3));
+            StatusText.Text += _bookNote;
         });
     }
 
@@ -345,6 +354,7 @@ public partial class SelectionAssistWindow : Window
             StatusText.Text = web is null
                 ? "Research done (no web results; treat outside claims as unverified). Tick the box on the Draft tab to use it in a rewrite."
                 : "Research done. It is ticked for the next rewrite; untick it on the Draft tab if you do not want that.";
+            StatusText.Text += _bookNote;
         });
     }
 
@@ -370,6 +380,7 @@ public partial class SelectionAssistWindow : Window
                 StatusText.Text = reviewDraft
                     ? "Critique of the draft is ready. It is ticked for the next rewrite."
                     : "Critique of the original is ready. It is ticked for the next rewrite.";
+                StatusText.Text += _bookNote;
             });
     }
 

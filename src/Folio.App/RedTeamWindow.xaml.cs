@@ -123,27 +123,8 @@ public partial class RedTeamWindow : Window
 
     private void InitWebProviderCombo()
     {
-        var settings = AppSettings.Load();
-        WebProviderCombo.Items.Clear();
-        if (settings.HasTavilyKey())
-        {
-            WebProviderCombo.Items.Add(WebSearchProviderKind.Tavily);
-        }
-
-        if (settings.HasBraveKey())
-        {
-            WebProviderCombo.Items.Add(WebSearchProviderKind.Brave);
-        }
-
-        // Articles = keyless scholarly indexes (DOAJ, OpenAlex, Crossref, PubMed, Europe PMC, arXiv).
-        WebProviderCombo.Items.Add(WebSearchProviderKind.Articles);
-        // Both = keyed providers first, then DuckDuckGo/Wikipedia, plus scholarly articles; always available.
-        WebProviderCombo.Items.Add(WebSearchProviderKind.Both);
-
-        if (WebProviderCombo.Items.Count > 0)
-        {
-            WebProviderCombo.SelectedIndex = WebProviderCombo.Items.Count - 1;
-        }
+        SessionWindowSupport.FillSearchProviders(WebProviderCombo, AppSettings.Load());
+        WebProviderCombo.SelectionChanged += (_, _) => UpdateContextStatus();
     }
 
     private void WebSearch_Changed(object sender, RoutedEventArgs e)
@@ -459,7 +440,7 @@ public partial class RedTeamWindow : Window
             StatusText.Text = "Model B responding…";
             AppendTurn(await _session.RunOpeningCritiqueBAsync(_cts.Token));
 
-            StatusText.Text = "Opening round done. Ask follow-ups below.";
+            StatusText.Text = ("Opening round done. Ask follow-ups below. " + packed.BookNote).TrimEnd();
             UserInput.IsEnabled = true;
             AskBothButton.IsEnabled = true;
             AskAButton.IsEnabled = true;

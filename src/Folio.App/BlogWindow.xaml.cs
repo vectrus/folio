@@ -394,27 +394,8 @@ public partial class BlogWindow : Window
 
     private void InitWebProviderCombo()
     {
-        var settings = AppSettings.Load();
-        WebProviderCombo.Items.Clear();
-        if (settings.HasTavilyKey())
-        {
-            WebProviderCombo.Items.Add(WebSearchProviderKind.Tavily);
-        }
-
-        if (settings.HasBraveKey())
-        {
-            WebProviderCombo.Items.Add(WebSearchProviderKind.Brave);
-        }
-
-        // Articles = keyless scholarly indexes (DOAJ, OpenAlex, Crossref, PubMed, Europe PMC, arXiv).
-        WebProviderCombo.Items.Add(WebSearchProviderKind.Articles);
-        // Both = keyed providers first, then DuckDuckGo/Wikipedia, plus scholarly articles; always available.
-        WebProviderCombo.Items.Add(WebSearchProviderKind.Both);
-
-        if (WebProviderCombo.Items.Count > 0)
-        {
-            WebProviderCombo.SelectedIndex = WebProviderCombo.Items.Count - 1;
-        }
+        SessionWindowSupport.FillSearchProviders(WebProviderCombo, AppSettings.Load());
+        WebProviderCombo.ToolTip += " This is for the draft. The help with a remark or point always looks in books too.";
     }
 
     private void LanguageCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -1015,7 +996,8 @@ public partial class BlogWindow : Window
             StatusText.Text = "The draft is in the editor. Edit it, discuss it, and run the checks when you want. Nothing is published." +
                               (session.OmittedUrls.Count == 0
                                   ? string.Empty
-                                  : $" Folio left out {session.OmittedUrls.Count} web address(es) that no source contains.");
+                                  : $" Folio left out {session.OmittedUrls.Count} web address(es) that no source contains.") +
+                              (_bookNote.Length == 0 ? string.Empty : " " + _bookNote);
         });
     }
 
@@ -1045,6 +1027,9 @@ public partial class BlogWindow : Window
             StatusText.Text = "Your text is in the editor. Edit it, discuss it, and run the checks when you want.";
         });
     }
+
+    /// <summary>What the books gave for the latest draft.</summary>
+    private string _bookNote = string.Empty;
 
     private async Task<BlogPostService> CreateSessionAsync(
         AppSettings settings, ModelPair pair, bool webSearch, CancellationToken cancellation)
@@ -1085,6 +1070,7 @@ public partial class BlogWindow : Window
 
         RefreshSourceUi();
         StatusText.Text = (fromLibrary + " " + packed.StatusSummary).Trim();
+        _bookNote = packed.BookNote;
         return new BlogPostService(
             settings,
             _documentTitle,
