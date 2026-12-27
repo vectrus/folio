@@ -24,6 +24,23 @@ Under **Research** in the menu you also find Gap map, Prior art, Contradiction h
 
 **Continue previous research** opens an earlier session with its sources.
 
+## Discuss a document
+
+**Discuss** shows the document beside the conversation. It starts with the tab you have open. **Choose document…** loads another tab, any library item, or a file on disk.
+
+- Ask about the whole text, or select a passage in it and choose **Quote selection**.
+- **Save to library…** keeps the discussion. Choose it again later to update the same item.
+- **Write article…** uses the document and the discussion as input for an article.
+
+## From document to article
+
+1. Start from any document: **Write article…** in Research or Discuss, **Write article** on a library item, or **Blog post** on the open tab. In the Blog window, **Choose documents…** adds more.
+2. Say what the article is about and press Start. When the draft and its check are done, **Save article draft** puts only the article in the library project **Article drafts** and opens it as a tab.
+3. Edit it there. Save writes to the same article.
+4. When it is out, choose **Library → Mark current article as published…**. Fill in where, the web address, and the date. The article moves to **Published articles**.
+
+Folio does not post anything to a website. It records where the article went. **Back to draft**, in the menu of a library item, undoes it.
+
 ## Change one passage
 
 Select text, right-click, and choose **Edit selection with AI…**. You get a draft beside the original. Nothing changes until you accept it, and Ctrl+Z undoes it.

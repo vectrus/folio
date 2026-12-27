@@ -40,7 +40,7 @@ public static class PdfProfiler
     {
         try
         {
-            using var document = PdfDocument.Open(path);
+            using var document = PdfDocument.Open(path, new ParsingOptions { SkipMissingFonts = true });
             int total = document.NumberOfPages;
             int sampled = 0, withText = 0, withImages = 0, rotated = 0, landscape = 0;
             var dpis = new List<double>();

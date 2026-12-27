@@ -287,9 +287,8 @@ public sealed class BlogPostService
             _furtherReadingContext);
     }
 
-    public string BuildNotesMarkdown()
-    {
-        var allowed = ResearchProvenance.CollectAllowedUrls(
+    private HashSet<string> AllowedUrls() =>
+        ResearchProvenance.CollectAllowedUrls(
             _documentMarkdown,
             _brief,
             _authorExamples,
@@ -299,6 +298,27 @@ public sealed class BlogPostService
             _guidanceContext,
             _sessionSourcesContext,
             _furtherReadingContext);
+
+    /// <summary>
+    /// Only the article: the newest full version by the writer, without the checker's remarks. A short
+    /// answer to a follow-up question is not a new version.
+    /// </summary>
+    public string? BuildArticleMarkdown()
+    {
+        var versions = _turns.Where(t => t.Speaker == RedTeamSpeaker.ModelA).Select(t => t.Text.Trim()).ToList();
+        if (versions.Count == 0)
+        {
+            return null;
+        }
+
+        string article = versions.LastOrDefault(text =>
+            text.StartsWith('#') && text.Length >= versions[0].Length * 0.6) ?? versions[0];
+        return ResearchProvenance.RedactUnlistedUrls(article, AllowedUrls(), out _).Trim() + "\n";
+    }
+
+    public string BuildNotesMarkdown()
+    {
+        var allowed = AllowedUrls();
 
         var sb = new StringBuilder();
         sb.AppendLine($"# Blog draft: {_documentTitle}");

@@ -8,5 +8,12 @@ public static class LocalOnlyText
 {
     public const string Marker = "[folio:local-models-only]";
 
+    /// <summary>The document as a model gets it: labelled when it comes from a local-only project.</summary>
+    public static string ForPrompt(LibraryItemRef? item, string markdown) =>
+        item is not null &&
+        LibraryStore.FromSettings().GetProject(item.ProjectId)?.Sharing == ProjectSharing.LocalModelsOnly
+            ? Label(markdown)
+            : markdown;
+
     public static string Label(string markdown) => Marker + "\n" + markdown;
 }

@@ -172,6 +172,10 @@
                                                     Visibility="{Binding IsLink, Mode=OneWay, Converter={StaticResource BoolToVis}}">
                                                 <TextBlock Text="linked" FontSize="12" FontWeight="Normal" TextWrapping="NoWrap" />
                                             </Border>
+                                            <Border DockPanel.Dock="Right" Style="{DynamicResource FolioTag}" Margin="8,0,0,0"
+                                                    Visibility="{Binding IsArticle, Mode=OneWay, Converter={StaticResource BoolToVis}}">
+                                                <TextBlock Text="{Binding ArticleLabel, Mode=OneWay}" FontSize="12" FontWeight="Normal" TextWrapping="NoWrap" />
+                                            </Border>
                                             <TextBlock Text="{Binding Title}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                                         </DockPanel>
                                         <TextBlock Grid.Column="2" Width="96" Text="{Binding Kind, Converter={StaticResource KindLabel}}"
@@ -200,6 +204,8 @@
                                             </StackPanel.Style>
                                             <Button Content="Open" Click="OpenItem_Click" Style="{DynamicResource FolioSmallButton}" Margin="0,0,6,0" />
                                             <Button Content="Discuss" Click="Discuss_Click" Style="{DynamicResource FolioSmallButton}" Margin="0,0,6,0" />
+                                            <Button Content="Write article" Click="WriteArticle_Click" Style="{DynamicResource FolioSmallButton}" Margin="0,0,6,0"
+                                                    ToolTip="Use this document as input for an article" />
                                             <Button Content="Remove…" Click="RemoveItem_Click" Style="{DynamicResource FolioSmallButton}" />
                                         </StackPanel>
                                     </Grid>
@@ -209,6 +215,11 @@
                                 <ContextMenu>
                                     <MenuItem Header="Open item" Click="OpenItem_Click" />
                                     <MenuItem Header="Discuss" Click="Discuss_Click" />
+                                    <MenuItem Header="Write an article from this…" Click="WriteArticle_Click" />
+                                    <Separator />
+                                    <MenuItem Header="Mark as published…" Click="Publish_Click" />
+                                    <MenuItem Header="Open published page" Click="OpenPublished_Click" />
+                                    <MenuItem Header="Back to draft" Click="BackToDraft_Click" />
                                     <Separator />
                                     <MenuItem Header="Remove item" Click="RemoveItem_Click" />
                                 </ContextMenu>

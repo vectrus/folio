@@ -109,6 +109,77 @@ public class PdfLayoutReaderTests
     }
 
     [Fact]
+    public void ToMarkdown_ManyReferencesInSmallPrint_DoNotTurnTheTextIntoHeadings()
+    {
+        PdfTextLine Line(int i, double size, string text) =>
+            new(text, 50, 50 + (text.Length * size / 2), 750 - (i * 12), size, 20, false);
+        const string sentence = "This is a line of the running text of a paper about stars";
+        List<PdfTextLine> body = Enumerable.Range(0, 20).Select(i => Line(i, 10, sentence)).ToList();
+        body.Insert(0, new PdfTextLine("A heading", 50, 120, 790, 14, 20, false));
+        List<PdfTextLine> references = Enumerable.Range(0, 40).Select(i => Line(i, 8, sentence)).ToList();
+
+        string markdown = Markdown(body, references);
+        Assert.Contains("# A heading", markdown);
+        Assert.Single(markdown.Split('\n'), l => l.StartsWith('#'));
+    }
+
+    [Fact]
+    public void ToMarkdown_AWideTitleAboveANarrowColumn_KeepsParagraphsWhole()
+    {
+        var lines = new List<PdfTextLine> { new("A centred line over the whole page", 80, 560, 760, 10, 5, false) };
+        lines.AddRange(Enumerable.Range(0, 8).Select(i =>
+            new PdfTextLine("a line that fills the narrow column", 50, 300, 720 - (i * 12), 10, 20, false)));
+        string markdown = Markdown(lines);
+        Assert.Contains("narrow column a line that fills", markdown);
+    }
+
+    [Fact]
+    public void UnwrapOpenTypeFonts_ReplacesTheWrapperByTheFontInside()
+    {
+        byte[] font = Encoding.ASCII.GetBytes("BARE-FONT-DATA");
+        using var wrapper = new MemoryStream();
+        wrapper.Write("OTTO"u8);
+        wrapper.Write([0, 1, 0, 0, 0, 0, 0, 0]);
+        wrapper.Write("CFF "u8);
+        wrapper.Write([0, 0, 0, 0, 0, 0, 0, 28, 0, 0, 0, (byte)font.Length]);
+        wrapper.Write(font);
+
+        using var pdf = new MemoryStream();
+        var offsets = new List<long>();
+        void Text(string s) => pdf.Write(Encoding.ASCII.GetBytes(s));
+        void Object(int number, string start, byte[]? data = null)
+        {
+            offsets.Add(pdf.Position);
+            Text($"{number} 0 obj\n{start}");
+            if (data is not null)
+            {
+                Text("\nstream\n");
+                pdf.Write(data);
+                Text("\nendstream");
+            }
+
+            Text("\nendobj\n");
+        }
+
+        Text("%PDF-1.7\n");
+        Object(1, "<< /Type /Catalog /Pages 2 0 R >>");
+        Object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
+        Object(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] >>");
+        Object(4, "<< /Type /FontDescriptor /FontName /X /FontFile3 5 0 R >>");
+        Object(5, $"<< /Subtype /OpenType /Length {wrapper.Length} >>", wrapper.ToArray());
+        long table = pdf.Position;
+        Text("xref\n0 6\n0000000000 65535 f \n" + string.Concat(offsets.Select(o => $"{o:0000000000} 00000 n \n")));
+        Text($"trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n{table}\n%%EOF\n");
+
+        byte[] repaired = PdfFontRepair.UnwrapOpenTypeFonts(pdf.ToArray())!;
+        using var document = UglyToad.PdfPig.PdfDocument.Open(repaired);
+        Assert.Equal(1, document.NumberOfPages);
+        var stream = (UglyToad.PdfPig.Tokens.StreamToken)document.Structure.GetObject(new UglyToad.PdfPig.Core.IndirectReference(5, 0)).Data;
+        Assert.Equal(font, stream.Data.ToArray());
+        Assert.Null(PdfFontRepair.UnwrapOpenTypeFonts(repaired));
+    }
+
+    [Fact]
     public void ToMarkdown_DropsRunningHeadsAndPageNumbers_ButKeepsOtherFirstLines()
     {
         var pages = new List<List<PdfTextLine>>();

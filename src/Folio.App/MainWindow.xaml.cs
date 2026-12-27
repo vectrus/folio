@@ -157,9 +157,15 @@ public partial class MainWindow : Window
     {
         foreach (var pair in _views)
         {
-            if (pair.Value.LibraryTarget == target)
+            if (string.Equals(pair.Value.LibraryTarget?.ItemId, target.ItemId, StringComparison.OrdinalIgnoreCase))
             {
                 Tabs.SelectedItem = pair.Key;
+                pair.Value.LibraryTarget = target;
+                if (!pair.Value.IsDirty && pair.Value.MarkdownText != markdown)
+                {
+                    pair.Value.LoadText(markdown, markDirty: false, displayNameOverride: title);
+                }
+
                 return;
             }
         }
@@ -580,6 +586,7 @@ public partial class MainWindow : Window
             (markdown, title) => OpenUntitledWithText(markdown, title),
             (markdown, title, projectId, itemId) => OpenDiscussFromLibrary(markdown, title, projectId, itemId))
         {
+            WriteArticle = OpenBlogFrom,
             OpenLibraryItem = OpenLibraryItem,
             Owner = this,
         };
@@ -691,6 +698,7 @@ public partial class MainWindow : Window
             notesMarkdown => OpenUntitledWithText(notesMarkdown))
         {
             Owner = this,
+            WriteArticle = (input, owner) => OpenBlogFrom(input, owner, null),
         };
         dialog.PrefillContinue(load);
         dialog.ShowDialog();
@@ -740,6 +748,7 @@ public partial class MainWindow : Window
             mode)
         {
             Owner = this,
+            WriteArticle = (input, owner) => OpenBlogFrom(input, owner, view.LibraryTarget),
             EditorSelection = view.SelectedMarkdown,
         };
 
@@ -1002,19 +1011,152 @@ public partial class MainWindow : Window
         new ReadAloudWindow(view.DisplayName, text) { Owner = this }.ShowDialog();
     }
 
-    private void OpenBlogDraft(string title, string markdown, string? initialBrief, string? editorSelection = null)
+    private void OpenBlogDraft(string title, string markdown, string? initialBrief, string? editorSelection = null) =>
+        ShowBlog(
+            new BlogWindow(title, markdown, OpenBlogNotes, initialBrief)
+            {
+                Owner = this,
+                EditorSelection = editorSelection ?? string.Empty,
+                OpenDocuments = () => CaptureDiscussHost().OpenTabs,
+                OpenLibraryItem = OpenLibraryItem,
+            },
+            GetSelectedView()?.LibraryTarget is { } item && !string.IsNullOrWhiteSpace(markdown)
+                ? ArticleInput.FromDocument(title, markdown, item.ItemId)
+                : null,
+            GetSelectedView()?.LibraryTarget);
+
+    /// <summary>Blog post with research, a discussion, or a library item as input.</summary>
+    private void OpenBlogFrom(ArticleInput input, Window owner, LibraryItemRef? documentItem) =>
+        ShowBlog(
+            new BlogWindow(input.Title, input.Markdown, OpenBlogNotes)
+            {
+                Owner = owner,
+                OpenDocuments = () => CaptureDiscussHost().OpenTabs,
+                OpenLibraryItem = OpenLibraryItem,
+            },
+            input,
+            documentItem);
+
+    private void OpenBlogNotes(string markdown) => OpenUntitledWithText(markdown, "Blog draft");
+
+    private static void ShowBlog(BlogWindow window, ArticleInput? input, LibraryItemRef? documentItem)
     {
-        var dialog = new BlogWindow(
-            title,
-            markdown,
-            notesMarkdown => OpenUntitledWithText(notesMarkdown, "Blog draft"),
-            initialBrief)
+        if (input is not null)
         {
-            Owner = this,
-            EditorSelection = editorSelection ?? string.Empty,
-        };
-        dialog.ShowDialog();
+            window.Prefill(input, documentItem);
+        }
+
+        window.ShowDialog();
     }
+
+    /// <summary>Puts the current tab in Article drafts. Null when there is nothing to save.</summary>
+    private (LibraryItemRef Article, string Title)? SaveTabAsArticle(MarkdownTabView view)
+    {
+        var articles = ArticleStore.FromSettings();
+        string title = ArticleStore.TitleOf(view.MarkdownText, view.DisplayName);
+        if (view.LibraryTarget is { } target && LibraryItemSaver.Resolve(articles.Library, target) is { } current)
+        {
+            if (view.IsDirty && !view.Save())
+            {
+                return null;
+            }
+
+            return (current, title);
+        }
+
+        if (!view.IsUntitled && view.IsDirty && !view.Save())
+        {
+            return null;
+        }
+
+        LibraryItemRef article = articles.SaveDraft(title, view.MarkdownText, sourceFile: view.FilePath);
+        if (view.IsUntitled)
+        {
+            view.BindLibraryItem(article, title);
+        }
+
+        return (article, title);
+    }
+
+    private void ArticleDraftMenuItem_Click(object sender, RoutedEventArgs e) => WithArticle(view =>
+    {
+        // Text from another item, such as research, stays there; the article is a copy with its own life.
+        bool copy = view.LibraryTarget is not null;
+        var articles = ArticleStore.FromSettings();
+        string title = ArticleStore.TitleOf(view.MarkdownText, view.DisplayName);
+        if (copy)
+        {
+            var item = LibraryItemSaver.Resolve(articles.Library, view.LibraryTarget!);
+            var project = item is null ? null : articles.Library.GetProject(item.ProjectId);
+            if (project?.Role is ArticleStore.DraftRole or ArticleStore.PublishedRole)
+            {
+                view.Save();
+                Inform($"\"{title}\" is already in {project.Name}. Your changes are saved there.");
+                return;
+            }
+
+            var saved = articles.Library.AddMarkdownItemDetailed(
+                articles.EnsureDrafts().Id,
+                title,
+                view.MarkdownText,
+                LibraryItemKind.Blog,
+                derivedFromItemIds: [view.LibraryTarget!.ItemId],
+                createdBy: LibraryCreatedBy.Blog,
+                keepOwnCopy: true);
+            OpenLibraryItem(view.MarkdownText, title, new LibraryItemRef(saved.ProjectId, saved.Item.Id));
+        }
+        else if (SaveTabAsArticle(view) is null)
+        {
+            return;
+        }
+
+        Inform($"Saved \"{title}\" in the library under {ArticleStore.DraftProjectName}.");
+    });
+
+    private void PublishMenuItem_Click(object sender, RoutedEventArgs e) => WithArticle(view =>
+    {
+        if (SaveTabAsArticle(view) is not var (article, title))
+        {
+            return;
+        }
+
+        var articles = ArticleStore.FromSettings();
+        ArticlePublication? current = articles.Library.GetProject(article.ProjectId)?.Items
+            .FirstOrDefault(i => i.Id == article.ItemId)?.Publication;
+        var dialog = new PublishArticleDialog(articles, article, title, view.MarkdownText, current) { Owner = this };
+        if (dialog.ShowDialog() == true)
+        {
+            if (view.LibraryTarget is not null)
+            {
+                view.LibraryTarget = dialog.Published;
+            }
+
+            Inform($"\"{title}\" is now in the library under {ArticleStore.PublishedProjectName}.");
+        }
+    });
+
+    private void WithArticle(Action<MarkdownTabView> action)
+    {
+        var view = GetSelectedView();
+        if (view is null || string.IsNullOrWhiteSpace(view.MarkdownText))
+        {
+            Inform("Open the article first.");
+            return;
+        }
+
+        try
+        {
+            action(view);
+        }
+        catch (Exception ex)
+        {
+            CrashLog.Write("Article", ex);
+            MessageBox.Show(this, ex.Message, "Folio", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private void Inform(string message) =>
+        MessageBox.Show(this, message, "Folio", MessageBoxButton.OK, MessageBoxImage.Information);
 
     private void OpenDiscussFromLibrary(string markdown, string title, string projectId, string itemId)
     {
@@ -1048,6 +1190,8 @@ public partial class MainWindow : Window
             libraryPin)
         {
             Owner = this,
+            OpenLibraryItem = OpenLibraryItem,
+            WriteArticle = OpenBlogFrom,
         };
         _discussWindow.Closed += (_, _) => _discussWindow = null;
         _discussWindow.Show();
@@ -1065,7 +1209,8 @@ public partial class MainWindow : Window
                 view.GetHashCode().ToString("X8"),
                 view.DisplayName,
                 view.MarkdownText,
-                view.SelectedMarkdown);
+                view.SelectedMarkdown,
+                view.LibraryTarget);
             tabs.Add(snap);
             if (ReferenceEquals(view, selected))
             {

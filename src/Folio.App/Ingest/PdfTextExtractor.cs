@@ -9,17 +9,18 @@ namespace Folio.App.Ingest;
 /// </summary>
 public static class PdfTextExtractor
 {
+    public const string MissingFontNote =
+        "> ⚠️ Folio could not read one of the fonts in this PDF, so some words may be missing. Check this text against the original.";
+
     public static string Extract(string path)
     {
-        var pages = new List<List<PdfTextLine>>();
-
-        using var document = PdfDocument.Open(path);
-        foreach (Page page in document.GetPages())
-        {
-            pages.Add(PdfLayoutReader.BuildLines(page.Letters.Select(ToGlyph)));
-        }
-
-        return PdfLayoutReader.ToMarkdown(pages).Trim();
+        var (pages, complete) = PdfFontRepair.Read(path, (document, allFonts) => (
+            document.GetPages()
+                .Select(page => PdfLayoutReader.BuildLines(page.Letters.Select(ToGlyph)))
+                .ToList(),
+            allFonts));
+        string text = PdfLayoutReader.ToMarkdown(pages).Trim();
+        return complete || text.Length == 0 ? text : MissingFontNote + "\n\n" + text;
     }
 
     /// <summary>Turns the page so that every glyph reads left to right, also for rotated text.</summary>

@@ -59,6 +59,9 @@ public class WindowLoadCoverageTests
                 Close(new MemoryWindow((_, _) => { }, store));
                 Close(new GuidanceWindow());
                 Close(new VoiceWindow());
+                Close(new DocumentPickDialog("Choose", "Hint", several: true));
+                var articles = new ArticleStore(store);
+                Close(new PublishArticleDialog(articles, articles.SaveDraft("Canal", "# Canal\n\nText."), "Canal", "# Canal\n\nText."));
                 Close(new VoiceWindow("en", showVoice: true));
                 Close(new ReadAloudWindow("Invented notes", "# Notes\n\nA short invented text to read aloud."));
                 Close(new ConvertDialog("# Notes", "notes.md"));
@@ -68,7 +71,6 @@ public class WindowLoadCoverageTests
                 Close(new SaveToLibraryDialog("Notes", "# Notes", LibraryItemKind.Source));
                 Close(new SaveWithLibraryDialog("notes.md", "# Notes"));
                 Close(new LibraryAttachDialog(120, 8000));
-                Close(new DiscussLibraryPickDialog());
                 Close(new MemorySearchDialog("canal", pickForSession: false));
                 Close(new LinkSearchDialog("canal", saveToMemory: false));
                 Close(new MemoryListDialog("Hidden items", "Pick one.", [new MemoryListChoice("Canal notes", project.Id)], "Restore"));

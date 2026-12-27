@@ -220,6 +220,100 @@ public class ReviewFixTests : IDisposable
         Assert.True(changed);
     }
 
+    // ---- Articles ----
+
+    [Fact]
+    public void Article_MovesFromDraftToPublishedAndBack_AndKeepsItsId()
+    {
+        var store = new LibraryStore(_root);
+        var articles = new ArticleStore(store);
+        var research = store.CreateProject("Research");
+        var notes = store.AddMarkdownItem(research.Id, "Notes", "Research about stars.", LibraryItemKind.Research);
+
+        LibraryItemRef draft = articles.SaveDraft("Stars", "# Stars\n\nFirst version.", [notes.Id]);
+        LibraryItem Item(LibraryItemRef r) => store.GetProject(r.ProjectId)!.Items.Single(i => i.Id == r.ItemId);
+        Assert.Equal("draft", Item(draft).ArticleLabel);
+        Assert.Equal([notes.Id], Item(draft).DerivedFromItemIds);
+
+        // The same article saved again stays one item.
+        Assert.Equal(draft, articles.SaveDraft("Stars", "# Stars\n\nSecond version.", existing: draft));
+
+        Assert.Throws<InvalidOperationException>(() => articles.MarkPublished(draft, "", "", DateTimeOffset.Now));
+        Assert.Throws<InvalidOperationException>(() => articles.MarkPublished(draft, "Site", "javascript:alert(1)", DateTimeOffset.Now));
+        LibraryItemRef published = articles.MarkPublished(draft, "", "juliuskeijzer.nl/stars", DateTimeOffset.Now);
+
+        Assert.Equal(draft.ItemId, published.ItemId);
+        Assert.Equal(ArticleStore.PublishedProjectName, store.GetProject(published.ProjectId)!.Name);
+        Assert.Empty(store.GetProject(draft.ProjectId)!.Items);
+        Assert.Equal("published · juliuskeijzer.nl", Item(published).ArticleLabel);
+        Assert.Equal("https://juliuskeijzer.nl/stars", Item(published).Publication!.Url);
+        Assert.Contains("Second version.", store.ReadItemMarkdown(published.ProjectId, published.ItemId));
+        Assert.Equal(["juliuskeijzer.nl"], articles.ListPlaces());
+
+        // A tab that still knows the old project saves to the right place.
+        Assert.Equal(published, LibraryItemSaver.Resolve(store, draft));
+        LibraryItemSaver.Save(store, draft, "# Stars\n\nCorrected.");
+        Assert.Contains("Corrected.", store.ReadItemMarkdown(published.ProjectId, published.ItemId));
+
+        LibraryItemRef back = articles.BackToDraft(published);
+        Assert.Equal(draft, back);
+        Assert.Null(Item(back).Publication);
+    }
+
+    [Fact]
+    public void MovedItem_KeepsImagesAndLinks()
+    {
+        var store = new LibraryStore(_root);
+        var one = store.CreateProject("One");
+        var two = store.CreateProject("Two");
+        var linking = store.CreateProject("Linking");
+        var item = store.AddMarkdownItem(one.Id, "Text", "Shared words.", LibraryItemKind.Note);
+        var link = store.AddMarkdownItem(linking.Id, "Text", "Shared words.", LibraryItemKind.Note);
+        string images = Path.Combine(store.GetProjectDirectory(one.Id), "files", item.Id + "_images");
+        Directory.CreateDirectory(images);
+        File.WriteAllText(Path.Combine(images, "a.png"), "x");
+
+        store.MoveItem(one.Id, item.Id, two.Id);
+
+        Assert.Equal("Shared words.", store.ReadItemMarkdown(two.Id, item.Id));
+        Assert.Equal("Shared words.", store.ReadItemMarkdown(linking.Id, link.Id));
+        Assert.True(File.Exists(Path.Combine(store.GetProjectDirectory(two.Id), "files", item.Id + "_images", "a.png")));
+        Assert.False(Directory.Exists(images));
+        Assert.Contains(GeometricMemoryStore.ForLibrary(store).Load().Nodes, n => n.ProjectId == two.Id && n.ItemId == item.Id);
+        Assert.DoesNotContain(GeometricMemoryStore.ForLibrary(store).Load().Nodes, n => n.ProjectId == one.Id);
+    }
+
+    [Fact]
+    public async Task ArticleFromSession_IsTheNewestFullVersion_WithoutTheChecker()
+    {
+        var answers = new Queue<string>(
+        [
+            "# Sterren\n\n" + new string('a', 300) + " https://invented.example/x",
+            "The checker says this.",
+            "# Sterren, beter\n\n" + new string('b', 300),
+            "Yes, that is right.",
+        ]);
+        var service = new BlogPostService(new AppSettings(), "Doc", "Text", factory: (_, _) => new ScriptedClient(answers));
+        Assert.Null(service.BuildArticleMarkdown());
+        await service.RunPrimaryDraftAsync();
+        await service.RunVerificationPassAsync();
+        Assert.DoesNotContain("invented.example", service.BuildArticleMarkdown());
+
+        await service.AskModelAsync(RedTeamSpeaker.ModelA, "Improve it");
+        await service.AskModelAsync(RedTeamSpeaker.ModelA, "Is it right?");
+        string article = service.BuildArticleMarkdown()!;
+        Assert.StartsWith("# Sterren, beter", article);
+        Assert.DoesNotContain("checker", article);
+        Assert.Equal("Sterren, beter", ArticleStore.TitleOf(article, "x"));
+    }
+
+    [Theory]
+    [InlineData("# A\n\n## Vragen aan Julius\n\n- Wat?", true)]
+    [InlineData("# A\n\n## Questions for Julius", true)]
+    [InlineData("# A\n\nIk heb vragen aan de sterren.", false)]
+    public void OpenQuestions_AreFoundBeforePublishing(string markdown, bool found) =>
+        Assert.Equal(found, ArticleStore.HasOpenQuestions(markdown));
+
     // ---- Privacy ----
 
     [Fact]
@@ -602,6 +696,17 @@ public class ReviewFixTests : IDisposable
             Prompts.Add(userPrompt);
             return Task.FromResult("answer");
         }
+
+        public Task TestConnectionAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+
+        public Task<IReadOnlyList<string>> ListModelsAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<string>>([]);
+    }
+
+    private sealed class ScriptedClient(Queue<string> answers) : IAiClient
+    {
+        public Task<string> CompleteAsync(string systemPrompt, string userPrompt, CancellationToken cancellationToken = default) =>
+            Task.FromResult(answers.Dequeue());
 
         public Task TestConnectionAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
 

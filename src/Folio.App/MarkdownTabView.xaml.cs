@@ -254,6 +254,15 @@ public partial class MarkdownTabView : UserControl
     /// <summary>The library item this tab was opened from. Save overwrites it instead of asking for a new file.</summary>
     public LibraryItemRef? LibraryTarget { get; set; }
 
+    /// <summary>This text is now stored as a library item, so the tab belongs to it and is clean.</summary>
+    public void BindLibraryItem(LibraryItemRef item, string title)
+    {
+        LibraryTarget = item;
+        DisplayNameOverride = title;
+        SetDirty(false);
+        RaiseTitleChanged();
+    }
+
     /// <summary>Where a recovered text came from, offered as the place to save it.</summary>
     public string? SuggestedSavePath { get; set; }
 

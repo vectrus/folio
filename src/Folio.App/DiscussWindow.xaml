@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Discuss document"
         Height="860"
-        Width="1100"
+        Width="1280"
         WindowStartupLocation="CenterOwner"
         MinHeight="560"
         MinWidth="760"
@@ -11,6 +11,7 @@
         ShowInTaskbar="False"
         PreviewKeyDown="Window_PreviewKeyDown"
         Closing="Window_Closing"
+        Activated="Window_Activated"
         SizeChanged="Window_SizeChanged">
     <Window.Resources>
         <ResourceDictionary>
@@ -36,6 +37,8 @@
                                Text="Opening this window starts nothing. Type a question, then ask Model A, Model B, Model C, or both." />
                 </StackPanel>
                 <StackPanel Grid.Column="2" Orientation="Horizontal">
+                    <Button x:Name="ArticleButton" Content="Write article…" Click="Article_Click" IsEnabled="False" Margin="0,0,8,0"
+                            ToolTip="Opens Blog post with this document and the discussion as input" />
                     <Button x:Name="NotesButton" Content="Open as notes tab" Click="Notes_Click" IsEnabled="False" Margin="0,0,8,0" />
                     <Button x:Name="SaveLibraryButton" Content="Save to library…" Click="SaveLibrary_Click" IsEnabled="False" Margin="0,0,8,0" />
                     <Button Content="Close" Click="Close_Click" Style="{StaticResource FolioQuietButton}" />
@@ -49,7 +52,7 @@
             <DockPanel DockPanel.Dock="Top" Margin="16,8,16,0">
                 <Button x:Name="ClearQuoteButton" DockPanel.Dock="Right" Content="Clear quote" Click="ClearQuote_Click" Margin="8,0,0,0" />
                 <Button x:Name="QuoteButton" DockPanel.Dock="Right" Content="Quote selection" Click="Quote_Click" Margin="8,0,0,0"
-                        ToolTip="Quote the selected text from the editor so the agent answers that part." />
+                        ToolTip="Quote the text you selected in the document here, or in the editor." />
                 <Button x:Name="ScienceCheckButton" DockPanel.Dock="Right" Content="Check science"
                         Click="ScienceCheck_Click" Margin="8,0,0,0"
                         ToolTip="Checks the quote, or the editor selection, on this computer. Nothing is sent." />
@@ -94,7 +97,9 @@
         <Grid>
             <Grid.ColumnDefinitions>
                 <ColumnDefinition x:Name="SetupColumn" Width="288" />
-                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" MinWidth="180" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="1.1*" MinWidth="220" />
             </Grid.ColumnDefinitions>
             <ScrollViewer x:Name="SetupPanel" Grid.Column="0" VerticalScrollBarVisibility="Auto" Padding="12,8">
                 <StackPanel>
@@ -104,10 +109,10 @@
                             <WrapPanel>
                                 <Button Content="Refresh" Click="Refresh_Click" Margin="0,0,8,8"
                                         ToolTip="Reload the current source so later answers see your edits." />
-                                <Button x:Name="LibraryItemButton" Content="Library item…" Click="LibraryItem_Click" Margin="0,0,8,8"
-                                        ToolTip="Discuss a document stored in a library project." />
+                                <Button x:Name="LibraryItemButton" Content="Choose document…" Click="LibraryItem_Click" Margin="0,0,8,8"
+                                        ToolTip="Discuss an open tab, a library item, or a file on disk." />
                                 <Button x:Name="OpenTabButton" Content="Open as tab" Click="OpenTab_Click"
-                                        ToolTip="Open the library item as an editable tab." />
+                                        ToolTip="Open this document as an editable tab." />
                             </WrapPanel>
                         </StackPanel>
                     </Expander>
@@ -140,10 +145,24 @@
                     </Expander>
                 </StackPanel>
             </ScrollViewer>
-            <Border Grid.Column="1" Margin="8" Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="8">
-                <ScrollViewer x:Name="TranscriptScroll" VerticalScrollBarVisibility="Auto" Padding="10">
-                    <StackPanel x:Name="TranscriptPanel" MaxWidth="860" HorizontalAlignment="Center" />
-                </ScrollViewer>
+            <Border Grid.Column="1" Margin="8,8,0,8" Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="8">
+                <DockPanel>
+                    <TextBlock x:Name="DocumentInfoText" DockPanel.Dock="Top" Margin="12,8" Style="{StaticResource FolioSecondaryText}" TextTrimming="CharacterEllipsis" />
+                    <TextBox x:Name="DocumentBox" IsReadOnly="True" IsReadOnlyCaretVisible="True" TextWrapping="Wrap" BorderThickness="0"
+                             Background="Transparent" Padding="12,0,12,12" VerticalScrollBarVisibility="Auto" IsInactiveSelectionHighlightEnabled="True"
+                             AutomationProperties.Name="Document under discussion" />
+                </DockPanel>
+            </Border>
+            <GridSplitter Grid.Column="2" Width="8" HorizontalAlignment="Stretch" Background="Transparent" />
+            <Border Grid.Column="3" Margin="0,8,8,8" Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="8">
+                <Grid>
+                    <TextBlock x:Name="EmptyTranscriptText" Style="{StaticResource FolioSecondaryText}" TextWrapping="Wrap" TextAlignment="Center"
+                               VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="320" Margin="16"
+                               Text="Type a question below. The answers appear here. To ask about one passage, select it in the document and choose Quote selection." />
+                    <ScrollViewer x:Name="TranscriptScroll" VerticalScrollBarVisibility="Auto" Padding="10">
+                        <StackPanel x:Name="TranscriptPanel" MaxWidth="860" HorizontalAlignment="Stretch" />
+                    </ScrollViewer>
+                </Grid>
             </Border>
         </Grid>
     </DockPanel>

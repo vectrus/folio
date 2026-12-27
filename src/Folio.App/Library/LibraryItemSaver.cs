@@ -15,6 +15,7 @@ public static class LibraryItemSaver
     public static string? FindOwnFile(LibraryStore store, LibraryItemRef target, out bool changedOutside)
     {
         changedOutside = false;
+        target = Resolve(store, target) ?? target;
         LibraryItem? item = Find(store, target);
         string? path = item?.SourceHint;
         if (path is null ||
@@ -32,11 +33,26 @@ public static class LibraryItemSaver
         return path;
     }
 
-    public static bool Exists(LibraryStore store, LibraryItemRef target) => Find(store, target) is not null;
+    public static bool Exists(LibraryStore store, LibraryItemRef target) => Resolve(store, target) is not null;
+
+    /// <summary>Where the item is now. It keeps its id when it moves to another project.</summary>
+    public static LibraryItemRef? Resolve(LibraryStore store, LibraryItemRef target)
+    {
+        if (Find(store, target) is not null)
+        {
+            return target;
+        }
+
+        return store.ListProjects()
+            .Where(p => p.Items.Any(i => !i.IsLink && string.Equals(i.Id, target.ItemId, StringComparison.OrdinalIgnoreCase)))
+            .Select(p => new LibraryItemRef(p.Id, target.ItemId))
+            .FirstOrDefault();
+    }
 
     /// <summary>Overwrites the item. The replaced text goes to the trash.</summary>
     public static void Save(LibraryStore store, LibraryItemRef target, string markdown, string? alsoToFile = null)
     {
+        target = Resolve(store, target) ?? target;
         LibraryItem item = Find(store, target)
             ?? throw new InvalidOperationException("This item is no longer in the library.");
         if (alsoToFile is not null)

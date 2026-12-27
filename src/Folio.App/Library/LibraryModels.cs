@@ -118,6 +118,19 @@ public sealed class LibraryItem
     /// <summary>When true, the item stays in its project but memory ignores it.</summary>
     public bool HiddenFromMemory { get; set; }
 
+    /// <summary>Where and when this article was published. Empty for drafts and other items.</summary>
+    public ArticlePublication? Publication { get; set; }
+
+    /// <summary>"draft" or the place of publication, for articles only.</summary>
+    [JsonIgnore]
+    public string ArticleLabel =>
+        Publication is not null ? "published · " + Publication.Place
+        : Kind == LibraryItemKind.Blog ? "draft"
+        : string.Empty;
+
+    [JsonIgnore]
+    public bool IsArticle => ArticleLabel.Length > 0;
+
     [JsonIgnore]
     public bool IsLink =>
         !string.IsNullOrWhiteSpace(LinkedProjectId) &&
@@ -153,6 +166,9 @@ public sealed class LibraryItem
         }
     }
 }
+
+/// <summary>Folio records a publication; it never posts an article itself.</summary>
+public sealed record ArticlePublication(string Place, string? Url, DateTimeOffset Date);
 
 public sealed class TrashRecord
 {

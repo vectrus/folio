@@ -51,6 +51,7 @@ public partial class BlogWindow : Window
         InitModelPairCombos();
         RefreshHeader();
         RefreshSourceUi();
+        RefreshBasedOn();
 
         var settings = AppSettings.Load();
         if (!settings.CanRedTeam())
@@ -68,6 +69,116 @@ public partial class BlogWindow : Window
 
         WebSearch_Changed(this, new RoutedEventArgs());
         RefreshPasteUi();
+    }
+
+    /// <summary>Tabs that are open in the main window, for the document list.</summary>
+    public Func<IReadOnlyList<DiscussTabSnapshot>>? OpenDocuments { get; init; }
+
+    /// <summary>Shows a saved article in a tab that saves back to it.</summary>
+    public Action<string, string, LibraryItemRef>? OpenLibraryItem { get; init; }
+
+    private LibraryItemRef? _documentItem;
+    private LibraryItemRef? _article;
+    private IReadOnlyList<string> _inputItemIds = [];
+
+    /// <summary>Fills the session from research, a discussion, or a library item. Starts nothing.</summary>
+    public void Prefill(ArticleInput input, LibraryItemRef? documentItem = null)
+    {
+        _documentTitle = string.IsNullOrWhiteSpace(input.Title) ? "Untitled" : input.Title;
+        _documentMarkdown = input.Markdown;
+        _documentItem = documentItem;
+        _inputItemIds = input.SourceItemIds;
+        foreach (SessionSource source in input.Sources)
+        {
+            _sources.TryAdd(source);
+        }
+
+        _sources.AddFurtherReading(input.Links);
+        SearchQueriesBox.Text = _documentTitle;
+        RefreshHeader();
+        RefreshSourceUi();
+        RefreshBasedOn();
+        if (StartButton.IsEnabled)
+        {
+            StatusText.Text = input.Sources.Count == 0
+                ? "The document is loaded. Say what the article is about, then press Start."
+                : $"The document and {input.Sources.Count} source(s) are loaded. Say what the article is about, then press Start.";
+        }
+    }
+
+    private void RefreshBasedOn()
+    {
+        bool empty = string.IsNullOrWhiteSpace(_documentMarkdown);
+        BasedOnText.Text = empty
+            ? "No document. The article starts from your brief and the sources on the left."
+            : $"{_documentTitle} · {_documentMarkdown.Length:N0} characters";
+        NoDocumentButton.Visibility = empty ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void ChooseDocuments_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy || _session is not null)
+        {
+            return;
+        }
+
+        var dialog = new DocumentPickDialog(
+            "What is the article based on?",
+            "Any research, discussion, note, or other document. The first one you choose becomes the main document; the others become sources.",
+            several: true,
+            OpenDocuments?.Invoke())
+        {
+            Owner = this,
+        };
+        if (dialog.ShowDialog() != true || dialog.Picked.Count == 0)
+        {
+            return;
+        }
+
+        PickedDocument main = dialog.Picked[0];
+        Prefill(
+            new ArticleInput(
+                main.Title,
+                main.Markdown,
+                dialog.Picked.Skip(1).Select(p => p.ToSource()).ToList(),
+                [],
+                dialog.Picked.Select(p => p.Library?.ItemId).OfType<string>().ToList()),
+            main.Library);
+    }
+
+    private void NoDocument_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_busy && _session is null)
+        {
+            Prefill(new ArticleInput("Untitled", string.Empty, [], [], []));
+        }
+    }
+
+    private void SaveArticle_Click(object sender, RoutedEventArgs e)
+    {
+        if (_session?.BuildArticleMarkdown() is not { } article)
+        {
+            StatusText.Text = "There is no draft to save yet.";
+            return;
+        }
+
+        try
+        {
+            string title = ArticleStore.TitleOf(article, _documentTitle);
+            var ids = _inputItemIds
+                .Concat(_sources.Sources.Select(s => s.LibraryItemId).OfType<string>())
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            _article = ArticleStore.FromSettings().SaveDraft(title, article, ids, _article);
+            OpenLibraryItem?.Invoke(article, title, _article);
+            StatusText.Text =
+                $"Saved \"{title}\" under Article drafts and opened it as a tab. When it is out, choose Library > Mark as published.";
+        }
+        catch (Exception ex)
+        {
+            CrashLog.Write("BlogWindow.SaveArticle", ex);
+            StatusText.Text = ex.Message;
+        }
     }
 
     private string SelectedLanguage =>
@@ -178,7 +289,7 @@ public partial class BlogWindow : Window
 
     private void ReadAloud_Click(object sender, RoutedEventArgs e)
     {
-        string? draft = _session?.Turns.LastOrDefault(t => t.Speaker == RedTeamSpeaker.ModelA)?.Text;
+        string? draft = _session?.BuildArticleMarkdown();
         if (string.IsNullOrWhiteSpace(draft))
         {
             StatusText.Text = "There is no draft to read yet.";
@@ -248,6 +359,7 @@ public partial class BlogWindow : Window
             _documentTitle = note.Title;
             _documentMarkdown = note.Body;
             RefreshHeader();
+            RefreshBasedOn();
         }
 
         ContextStatusText.Text = $"Using saved note \"{note.Title}\" as the article idea. Start still waits for you.";
@@ -360,6 +472,12 @@ public partial class BlogWindow : Window
     private void RefreshPasteUi()
     {
         bool showPaste = _session is null;
+        SavedNoteButton.Visibility = showPaste ? Visibility.Visible : Visibility.Collapsed;
+        foreach (Button after in new[] { SaveArticleButton, ReadAloudButton, NotesButton, SaveLibraryButton })
+        {
+            after.Visibility = showPaste ? Visibility.Collapsed : Visibility.Visible;
+        }
+
         BeforeDraftPanel.Visibility = showPaste ? Visibility.Visible : Visibility.Collapsed;
         PasteContextPanel.Visibility = Visibility.Visible;
         TranscriptHost.Visibility = showPaste ? Visibility.Collapsed : Visibility.Visible;
@@ -722,10 +840,11 @@ public partial class BlogWindow : Window
         {
             ConsumePasteContext();
             int sourceBudget = Math.Max(2_000, settings.ClampMaxInputCharacters() / 3);
+            string document = LocalOnlyText.ForPrompt(_documentItem, _documentMarkdown);
             var packed = await RoundContextBuilder.BuildAsync(
                 settings,
                 _documentTitle,
-                _documentMarkdown,
+                document,
                 _attachLibrary,
                 _attachProjectId,
                 _attachItemIds,
@@ -741,7 +860,7 @@ public partial class BlogWindow : Window
                     _documentTitle,
                     _documentMarkdown + "\n\n" + (BriefBox.Text ?? string.Empty)),
                 webSearchFallbackQuery: string.IsNullOrWhiteSpace(BriefBox.Text) ? _documentTitle : BriefBox.Text.Trim(),
-                packDocumentMarkdown: string.IsNullOrWhiteSpace(_documentMarkdown) ? (BriefBox.Text ?? "brief") : _documentMarkdown,
+                packDocumentMarkdown: string.IsNullOrWhiteSpace(_documentMarkdown) ? (BriefBox.Text ?? "brief") : document,
                 includeWebSearchWarnings: false,
                 onStatus: status => StatusText.Text = status,
                 sessionSourcesMarkdown: _sources.FormatSourcesMarkdown(sourceBudget),
@@ -756,7 +875,7 @@ public partial class BlogWindow : Window
             _session = new BlogPostService(
                 settings,
                 _documentTitle,
-                _documentMarkdown,
+                document,
                 brief,
                 ExamplesBox.Text,
                 VoiceBox.Text,
@@ -787,6 +906,7 @@ public partial class BlogWindow : Window
             AskBButton.IsEnabled = true;
             NotesButton.IsEnabled = _session.OpeningRoundComplete;
             ReadAloudButton.IsEnabled = NotesButton.IsEnabled;
+            SaveArticleButton.IsEnabled = NotesButton.IsEnabled;
             SaveLibraryButton.IsEnabled = _session.OpeningRoundComplete;
             StartButton.Content = "Restart blog draft";
         }
@@ -869,6 +989,7 @@ public partial class BlogWindow : Window
             StatusText.Text = "Ready for another question. The draft stays unpublished.";
             NotesButton.IsEnabled = true;
             ReadAloudButton.IsEnabled = NotesButton.IsEnabled;
+            SaveArticleButton.IsEnabled = NotesButton.IsEnabled;
             SaveLibraryButton.IsEnabled = true;
         }
         catch (OperationCanceledException)
@@ -915,6 +1036,7 @@ public partial class BlogWindow : Window
             _session.BuildNotesMarkdown(),
             LibraryItemKind.Blog,
             preferredProjectId: _attachProjectId,
+            derivedFromItemIds: _inputItemIds,
             createdBy: LibraryCreatedBy.Blog)
         {
             Owner = this,
@@ -1049,6 +1171,7 @@ public partial class BlogWindow : Window
         AskBButton.IsEnabled = !busy && _session is not null;
         NotesButton.IsEnabled = !busy && _session is not null && _session.OpeningRoundComplete;
         ReadAloudButton.IsEnabled = NotesButton.IsEnabled;
+        SaveArticleButton.IsEnabled = NotesButton.IsEnabled;
         SaveLibraryButton.IsEnabled = !busy && _session is not null && _session.OpeningRoundComplete;
         UserInput.IsEnabled = !busy && _session is not null;
         StopButton.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;

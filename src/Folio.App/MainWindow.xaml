@@ -75,6 +75,8 @@
                 <MenuItem Header="_Guidance, rules, and moral..." Click="GuidanceMenuItem_Click" />
                 <Separator />
                 <MenuItem Header="Add current tab to _project..." Click="AddToProjectMenuItem_Click" />
+                <MenuItem Header="Save current tab as article _draft" Click="ArticleDraftMenuItem_Click" />
+                <MenuItem Header="Mark current article as p_ublished..." Click="PublishMenuItem_Click" />
             </MenuItem>
             <MenuItem Header="_Tools">
                 <MenuItem Header="_Combine documents..." Click="CombineMenuItem_Click" />

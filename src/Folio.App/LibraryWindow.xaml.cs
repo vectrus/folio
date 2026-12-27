@@ -545,6 +545,97 @@ public partial class LibraryWindow : Window
         }
     }
 
+    /// <summary>Opens Blog post with this input.</summary>
+    public Action<ArticleInput, Window, LibraryItemRef?>? WriteArticle { get; init; }
+
+    private (LibraryProject Project, LibraryItem Item)? SelectedItem() =>
+        ProjectList.SelectedItem is LibraryProject project && ItemList.SelectedItem is LibraryItem item
+            ? (project, item)
+            : null;
+
+    private void WriteArticle_Click(object sender, RoutedEventArgs e)
+    {
+        if (SelectedItem() is not var (project, item) || WriteArticle is null)
+        {
+            return;
+        }
+
+        RunOnItem(() =>
+        {
+            string markdown = _store.ReadItemMarkdown(project.Id, item.Id);
+            WriteArticle(ArticleInput.FromDocument(item.Title, markdown, item.Id), this, new LibraryItemRef(project.Id, item.Id));
+            ReloadProjects(project.Id);
+        });
+    }
+
+    private void Publish_Click(object sender, RoutedEventArgs e)
+    {
+        if (SelectedItem() is not var (project, item))
+        {
+            return;
+        }
+
+        RunOnItem(() =>
+        {
+            var dialog = new PublishArticleDialog(
+                new ArticleStore(_store),
+                new LibraryItemRef(project.Id, item.Id),
+                item.Title,
+                _store.ReadItemMarkdown(project.Id, item.Id),
+                item.Publication)
+            {
+                Owner = this,
+            };
+            if (dialog.ShowDialog() == true)
+            {
+                ReloadProjects(dialog.Published!.ProjectId);
+            }
+        });
+    }
+
+    private void BackToDraft_Click(object sender, RoutedEventArgs e)
+    {
+        if (SelectedItem() is not var (project, item))
+        {
+            return;
+        }
+
+        if (item.Publication is null)
+        {
+            MessageBox.Show(this, "This item is not marked as published.", "Folio", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        RunOnItem(() => ReloadProjects(
+            new ArticleStore(_store).BackToDraft(new LibraryItemRef(project.Id, item.Id)).ProjectId));
+    }
+
+    private void OpenPublished_Click(object sender, RoutedEventArgs e)
+    {
+        if (SelectedItem() is not var (_, item))
+        {
+            return;
+        }
+
+        if (!ExternalLinks.TryOpen(item.Publication?.Url))
+        {
+            MessageBox.Show(this, "No web address is recorded for this item.", "Folio", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+    }
+
+    private void RunOnItem(Action action)
+    {
+        try
+        {
+            action();
+        }
+        catch (Exception ex)
+        {
+            CrashLog.Write("LibraryWindow", ex);
+            MessageBox.Show(this, ex.Message, "Folio", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
     private void ContinueResearch_Click(object sender, RoutedEventArgs e) =>
         StartSession("continue-research");
 
@@ -599,6 +690,7 @@ public partial class LibraryWindow : Window
                     notes => _openMarkdown(notes, $"{project.Name} research"))
                 {
                     Owner = this,
+                    WriteArticle = WriteArticle is null ? null : (input, owner) => WriteArticle(input, owner, null),
                 };
                 dialog.PrefillContinue(load);
                 dialog.ShowDialog();

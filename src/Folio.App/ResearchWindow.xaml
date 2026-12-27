@@ -36,6 +36,8 @@
                                Text="Guidance and geometric memory are on by default. Add files, URLs, pasted text, memory hits, or links so the agents can read them." />
                 </StackPanel>
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Content="Write article…" x:Name="ArticleButton" Click="Article_Click" IsEnabled="False" Margin="0,0,8,0"
+                            ToolTip="Opens Blog post with this document, the research, and its sources as input" />
                     <Button Content="Open as notes tab" x:Name="NotesButton" Click="Notes_Click" IsEnabled="False" Margin="0,0,8,0" />
                     <Button Content="Save to library…" x:Name="SaveLibraryButton" Click="SaveLibrary_Click" IsEnabled="False" Margin="0,0,8,0" />
                     <Button Content="Close" Click="Close_Click" Style="{StaticResource FolioQuietButton}" />

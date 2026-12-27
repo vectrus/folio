@@ -404,6 +404,7 @@ public partial class ResearchWindow : Window
             AskAButton.IsEnabled = true;
             AskBButton.IsEnabled = true;
             NotesButton.IsEnabled = true;
+            ArticleButton.IsEnabled = NotesButton.IsEnabled && WriteArticle is not null;
             SaveLibraryButton.IsEnabled = true;
             StartButton.Content = "Expand " + ResearchModeInfo.DisplayName(_mode).ToLowerInvariant() + " round";
             ContinueButton.IsEnabled = false;
@@ -1291,6 +1292,7 @@ public partial class ResearchWindow : Window
             AskAButton.IsEnabled = true;
             AskBButton.IsEnabled = true;
             NotesButton.IsEnabled = _session.OpeningRoundComplete;
+            ArticleButton.IsEnabled = NotesButton.IsEnabled && WriteArticle is not null;
             SaveLibraryButton.IsEnabled = _session.OpeningRoundComplete;
             StartButton.Content = "Restart " + ResearchModeInfo.DisplayName(_mode).ToLowerInvariant() + " round";
         }
@@ -1379,6 +1381,7 @@ public partial class ResearchWindow : Window
             StatusText.Text = "Ready for another question. Edit the results on the right, or add a selected passage to the chat.";
             RefreshResultPanes();
             NotesButton.IsEnabled = true;
+            ArticleButton.IsEnabled = NotesButton.IsEnabled && WriteArticle is not null;
             SaveLibraryButton.IsEnabled = true;
         }
         catch (OperationCanceledException)
@@ -1494,6 +1497,32 @@ public partial class ResearchWindow : Window
         _openNotesTab(_session.BuildNotesMarkdown());
         DialogResult = true;
         Close();
+    }
+
+    /// <summary>Opens Blog post with this input.</summary>
+    public Action<ArticleInput, Window>? WriteArticle { get; init; }
+
+    private void Article_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy || _session is null || WriteArticle is null)
+        {
+            return;
+        }
+
+        FlushResultEdits();
+        var notes = new SessionSource(
+            $"{ResearchModeInfo.DisplayName(_mode)}: {_documentTitle}",
+            SessionSourceKind.Text,
+            _session.BuildNotesMarkdown());
+        var ids = CombinedSourceIds().ToList();
+        if (_continueNotesItemId is not null)
+        {
+            ids.Add(_continueNotesItemId);
+        }
+
+        WriteArticle(
+            new ArticleInput(_documentTitle, _documentMarkdown, [notes, .. _sources.Sources], _sources.FurtherReading, ids),
+            this);
     }
 
     private void SaveLibrary_Click(object sender, RoutedEventArgs e)
@@ -1688,6 +1717,7 @@ public partial class ResearchWindow : Window
         AskAButton.IsEnabled = !busy && _session is not null;
         AskBButton.IsEnabled = !busy && _session is not null;
         NotesButton.IsEnabled = !busy && _session is not null && _session.OpeningRoundComplete;
+        ArticleButton.IsEnabled = NotesButton.IsEnabled && WriteArticle is not null;
         SaveLibraryButton.IsEnabled = !busy && _session is not null && _session.OpeningRoundComplete;
         UserInput.IsEnabled = !busy && _session is not null;
         StopButton.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;

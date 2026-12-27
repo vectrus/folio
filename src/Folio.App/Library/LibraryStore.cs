@@ -233,6 +233,101 @@ public sealed class LibraryStore
             .Select(p => p.Id)
             .ToList();
 
+    /// <summary>
+    /// Moves an item to another project and keeps its id, text, images, and links to it.
+    /// <paramref name="change"/> can adjust the item in the same save.
+    /// </summary>
+    public LibraryItem MoveItem(string projectId, string itemId, string targetProjectId, Action<LibraryItem>? change = null)
+    {
+        lock (_lock)
+        {
+            var source = GetProject(projectId) ?? throw new InvalidOperationException("Project not found.");
+            var item = source.Items.FirstOrDefault(i => string.Equals(i.Id, itemId, StringComparison.OrdinalIgnoreCase))
+                ?? throw new InvalidOperationException("Library item not found.");
+            if (item.IsLink)
+            {
+                return MoveItem(item.LinkedProjectId!, item.LinkedItemId!, targetProjectId, change);
+            }
+
+            change?.Invoke(item);
+            if (string.Equals(projectId, targetProjectId, StringComparison.OrdinalIgnoreCase))
+            {
+                source.UpdatedUtc = DateTimeOffset.UtcNow;
+                SaveProject(source);
+                SyncAgentManifest(source);
+                return item;
+            }
+
+            var target = GetProject(targetProjectId) ?? throw new InvalidOperationException("Project not found.");
+            string from = ItemFilePath(source.Id, item.Id);
+            string to = ItemFilePath(target.Id, item.Id);
+            string text = File.ReadAllText(from);
+            string fromImages = Path.Combine(Path.GetDirectoryName(from)!, item.Id + "_images");
+
+            // Copy first and delete last, so a failure halfway leaves two copies and never none.
+            AtomicFile.WriteAllText(to, text);
+            if (Directory.Exists(fromImages))
+            {
+                CopyDirectory(fromImages, Path.Combine(Path.GetDirectoryName(to)!, item.Id + "_images"));
+            }
+
+            target.Items.RemoveAll(i =>
+                i.IsLink && string.Equals(i.LinkedItemId, item.Id, StringComparison.OrdinalIgnoreCase));
+            target.Items.Add(item);
+            target.UpdatedUtc = DateTimeOffset.UtcNow;
+            SaveProject(target);
+
+            foreach (var project in LoadProjectsUnlocked().Where(p => p.Id != target.Id && p.Id != source.Id))
+            {
+                var links = project.Items.Where(i =>
+                    i.IsLink && string.Equals(i.LinkedItemId, item.Id, StringComparison.OrdinalIgnoreCase)).ToList();
+                if (links.Count == 0)
+                {
+                    continue;
+                }
+
+                links.ForEach(link => link.LinkedProjectId = target.Id);
+                SaveProject(project);
+                SyncAgentManifest(project);
+            }
+
+            source.Items.RemoveAll(i => string.Equals(i.Id, item.Id, StringComparison.OrdinalIgnoreCase));
+            source.FocusItemIds.RemoveAll(id => string.Equals(id, item.Id, StringComparison.OrdinalIgnoreCase));
+            source.UpdatedUtc = DateTimeOffset.UtcNow;
+            SaveProject(source);
+            File.Delete(from);
+            if (Directory.Exists(fromImages))
+            {
+                Directory.Delete(fromImages, recursive: true);
+            }
+
+            foreach (var project in new[] { source, target })
+            {
+                AppendProvenance(project, new ProvenanceEvent
+                {
+                    Utc = DateTimeOffset.UtcNow,
+                    Op = "move",
+                    ItemId = item.Id,
+                    Title = item.Title,
+                    Kind = item.Kind,
+                    Note = source.Name + " > " + target.Name,
+                });
+                SyncAgentManifest(project);
+            }
+
+            TrySyncMemory(() =>
+            {
+                var memory = GeometricMemoryStore.ForLibrary(this);
+                memory.RemoveItem(source.Id, item.Id);
+                if (!item.HiddenFromMemory)
+                {
+                    memory.IndexItem(target, item, text);
+                }
+            });
+            return item;
+        }
+    }
+
     public LibraryProject? GetProject(string projectId)
     {
         EnsureInitialized();
@@ -356,14 +451,15 @@ public sealed class LibraryStore
         string? createdBy = null,
         Folio.App.Ingest.ImportedAssets? assets = null,
         string? audience = null,
-        string? pairItemId = null)
+        string? pairItemId = null,
+        bool keepOwnCopy = false)
     {
         lock (_lock)
         {
         var project = GetProject(projectId) ?? throw new InvalidOperationException("Project not found.");
         string body = markdown ?? string.Empty;
         bool companion = !string.IsNullOrWhiteSpace(audience);
-        if (!companion)
+        if (!companion && !keepOwnCopy)
         {
             var existing = FindSameContent(body);
             if (existing is not null)

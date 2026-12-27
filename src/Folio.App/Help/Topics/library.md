@@ -9,7 +9,7 @@
 - The same text is stored once. A second project gets a link to it.
 - Delete moves an item or a whole project to the trash. It is gone only when you empty the trash under **Geometric memory → Trash…**.
 - When you import a newer version of the same file or page, the earlier text goes to the trash as well. The last five versions stay.
-- **Who may read this project** decides what other sessions see. Memory normally looks in every project. A private project is read only by sessions that attach it. With **Only models on this computer**, Folio also refuses to send its text to an online model. This does not cover a document that you open from the project in a tab.
+- **Who may read this project** decides what other sessions see. Memory normally looks in every project. A private project is read only by sessions that attach it. With **Only models on this computer**, Folio also refuses to send its text to an online model. Discuss and Blog post recognise such a document in a tab as well. The other sessions do not.
 
 The library is in `%AppData%\Folio\Library`. You can choose another folder in Settings, for example one that is backed up.
 

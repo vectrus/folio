@@ -247,9 +247,7 @@ internal static class PdfLayoutReader
             return string.Empty;
         }
 
-        double bodySize = all.GroupBy(l => Math.Round(l.Size * 2) / 2)
-            .OrderByDescending(g => g.Sum(l => l.Text.Length))
-            .First().Average(l => l.Size);
+        double bodySize = BodySize(all);
         double leading = TypicalLeading(pages, bodySize);
         List<List<PdfTextLine>> clean = RemoveRunningHeads(pages, bodySize, leading);
 
@@ -284,6 +282,19 @@ internal static class PdfLayoutReader
         public PdfTextLine First { get; } = first;
         public PdfTextLine Last { get; set; } = first;
         public int LineCount { get; set; } = 1;
+    }
+
+    /// <summary>
+    /// The size of the running text. Papers can hold more small print (references, tables) than running
+    /// text, so the largest size with a good share of the text counts. Headings never have that share.
+    /// </summary>
+    private static double BodySize(List<PdfTextLine> lines)
+    {
+        var sizes = lines.GroupBy(l => Math.Round(l.Size * 2) / 2)
+            .Select(g => (Size: g.Average(l => l.Size), Characters: g.Sum(l => l.Text.Length)))
+            .ToList();
+        int most = sizes.Max(s => s.Characters);
+        return sizes.Where(s => s.Characters >= 0.4 * most).Max(s => s.Size);
     }
 
     private static double TypicalLeading(IReadOnlyList<List<PdfTextLine>> pages, double bodySize)
@@ -486,7 +497,7 @@ internal static class PdfLayoutReader
             else if (open is { Kind: BlockKind.Paragraph or BlockKind.ListItem } &&
                      (previous is null
                          ? ContinuesAcrossBreak(open, line, left)
-                         : ContinuesParagraph(open, previous, line, leading, right, column.Count)))
+                         : ContinuesParagraph(open, previous, line, leading, RightEdge(column, line), column.Count)))
             {
                 Join(open, line, hyphenated);
             }
@@ -524,6 +535,14 @@ internal static class PdfLayoutReader
                (previous is null || previous.Y - line.Y > 1.2 * leading) &&
                next is not null && IsBodySize(next.Size, bodySize) && next.Size < line.Size - 0.3;
     }
+
+    /// <summary>
+    /// Where lines of this size and margin end. A title or centred line over the full page width says
+    /// nothing about the narrower text below it.
+    /// </summary>
+    private static double RightEdge(List<PdfTextLine> column, PdfTextLine line) =>
+        column.Where(l => IsBodySize(l.Size, line.Size) && Math.Abs(l.Left - line.Left) <= 2 * line.Size)
+            .Max(l => l.Right);
 
     private static bool ContinuesParagraph(
         Block open,

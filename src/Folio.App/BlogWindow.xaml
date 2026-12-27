@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Write blog post"
         Height="920"
-        Width="1060"
+        Width="1160"
         WindowStartupLocation="CenterOwner"
         MinHeight="640"
         MinWidth="840"
@@ -37,9 +37,11 @@
                 </StackPanel>
                 <StackPanel Grid.Column="2" Orientation="Horizontal">
                     <Button x:Name="SavedNoteButton" Content="Saved note…" Click="SavedNote_Click" Margin="0,0,8,0" />
+                    <Button x:Name="SaveArticleButton" Content="Save article draft" Click="SaveArticle_Click" IsEnabled="False" Margin="0,0,8,0"
+                            Style="{StaticResource FolioPrimaryButton}" ToolTip="Saves only the article to Article drafts and opens it as a tab" />
                     <Button x:Name="ReadAloudButton" Content="Read draft aloud…" Click="ReadAloud_Click" IsEnabled="False" Margin="0,0,8,0" />
                     <Button x:Name="NotesButton" Content="Open as notes tab" Click="Notes_Click" IsEnabled="False" Margin="0,0,8,0" />
-                    <Button x:Name="SaveLibraryButton" Content="Save to library…" Click="SaveLibrary_Click" IsEnabled="False" Margin="0,0,8,0" />
+                    <Button x:Name="SaveLibraryButton" Content="Save session…" Click="SaveLibrary_Click" IsEnabled="False" ToolTip="Saves the whole session, with the remarks of the checker" Margin="0,0,8,0" />
                     <Button Content="Close" Click="Close_Click" Style="{StaticResource FolioQuietButton}" />
                 </StackPanel>
             </Grid>
@@ -150,6 +152,13 @@
             <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto" Padding="16">
                 <StackPanel HorizontalAlignment="Stretch">
                     <StackPanel x:Name="BeforeDraftPanel" HorizontalAlignment="Stretch">
+                        <TextBlock Text="What is it based on?" Style="{StaticResource FolioHeading}" />
+                        <TextBlock x:Name="BasedOnText" Style="{StaticResource FolioSecondaryText}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                        <WrapPanel Margin="0,0,0,16">
+                            <Button x:Name="ChooseDocumentsButton" Content="Choose documents…" Click="ChooseDocuments_Click" Margin="0,0,8,0"
+                                    ToolTip="Research, discussions, notes, open tabs, or files. The first one is the main document; the others become sources." />
+                            <Button x:Name="NoDocumentButton" Content="Start without a document" Click="NoDocument_Click" Style="{StaticResource FolioQuietButton}" />
+                        </WrapPanel>
                         <TextBlock Text="What is it about?" Style="{StaticResource FolioHeading}" />
                         <TextBlock Text="Topic, reader, and what the piece should not claim" Style="{StaticResource FolioSecondaryText}" Margin="0,0,0,8" />
                         <TextBox x:Name="BriefBox" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="96" VerticalScrollBarVisibility="Auto" Margin="0,0,0,16" />

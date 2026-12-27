@@ -26,10 +26,18 @@ public partial class DiscussWindow : Window
     private IReadOnlyList<string> _attachItemIds = Array.Empty<string>();
     private FolioSkill? _skill;
     private DiscussLibraryPin? _libraryPin;
+    private PickedDocument? _filePin;
+    private LibraryItemRef? _savedNotes;
     private string? _pinnedTabKey;
     private string _documentTitle = "Untitled";
     private string _documentMarkdown = string.Empty;
     private string? _lastAgentReply;
+
+    /// <summary>Opens a library item in a tab that saves back to that item.</summary>
+    public Action<string, string, LibraryItemRef>? OpenLibraryItem { get; init; }
+
+    /// <summary>Opens Blog post with this input.</summary>
+    public Action<ArticleInput, Window, LibraryItemRef?>? WriteArticle { get; init; }
 
     public DiscussWindow(
         Func<DiscussHostState> getHostState,
@@ -77,19 +85,53 @@ public partial class DiscussWindow : Window
     public void PinLibraryItem(DiscussLibraryPin pin)
     {
         _libraryPin = pin ?? throw new ArgumentNullException(nameof(pin));
+        _filePin = null;
         _pinnedTabKey = null;
+        ShowPinnedDocument();
+        Activate();
+    }
+
+    private void PinFile(PickedDocument file)
+    {
+        _filePin = file;
+        _libraryPin = null;
+        _pinnedTabKey = null;
+        ShowPinnedDocument();
+    }
+
+    private void ShowPinnedDocument()
+    {
         ReloadSources(selectLibraryPin: true);
         ResolveCurrentDocument();
+        SearchQueriesBox.Text = _documentTitle;
         RefreshHeader();
         ResolveSkillPreview();
         OpenTabButton.IsEnabled = true;
-        StatusText.Text = $"Discussing library item \"{_documentTitle}\". Open as tab to edit it.";
-        Activate();
+        StatusText.Text = $"\"{_documentTitle}\" is loaded. Ask a question, or open it as a tab to edit it.";
+    }
+
+    /// <summary>Picks up edits and tab changes made while this window was in the background.</summary>
+    private void Window_Activated(object? sender, EventArgs e)
+    {
+        if (!_uiReady || _busy)
+        {
+            return;
+        }
+
+        string title = _documentTitle;
+        ResolveCurrentDocument();
+        if (title != _documentTitle)
+        {
+            SearchQueriesBox.Text = _documentTitle;
+            RefreshHeader();
+            ResolveSkillPreview();
+        }
     }
 
     public void FocusCurrentTab()
     {
         _libraryPin = null;
+        _filePin = null;
         _pinnedTabKey = null;
         ReloadSources(selectLibraryPin: false);
         ResolveCurrentDocument();
@@ -162,7 +204,12 @@ public partial class DiscussWindow : Window
                     ItemId: _libraryPin.ItemId));
             }
 
-            if (selectLibraryPin && _libraryPin is not null)
+            if (_filePin is not null)
+            {
+                SourceCombo.Items.Add(new SourceChoice($"File: {_filePin.Title}", SourceKind.File));
+            }
+
+            if (selectLibraryPin && (_libraryPin is not null || _filePin is not null))
             {
                 SourceCombo.SelectedIndex = SourceCombo.Items.Count - 1;
             }
@@ -209,12 +256,29 @@ public partial class DiscussWindow : Window
         RefreshHeader();
         ResolveSkillPreview();
         SearchQueriesBox.Text = _documentTitle;
-        OpenTabButton.IsEnabled = SourceCombo.SelectedItem is SourceChoice { Kind: SourceKind.LibraryItem };
+        OpenTabButton.IsEnabled = SourceCombo.SelectedItem is SourceChoice { Kind: SourceKind.LibraryItem or SourceKind.File };
     }
 
     private void Refresh_Click(object sender, RoutedEventArgs e)
     {
-        ReloadSources(selectLibraryPin: SourceCombo.SelectedItem is SourceChoice { Kind: SourceKind.LibraryItem });
+        if (_libraryPin is not null)
+        {
+            try
+            {
+                _libraryPin = _libraryPin with
+                {
+                    Markdown = LibraryStore.FromSettings().ReadItemMarkdown(_libraryPin.ProjectId, _libraryPin.ItemId),
+                };
+            }
+            catch (Exception ex)
+            {
+                CrashLog.Write("DiscussWindow.Refresh", ex);
+                StatusText.Text = "The library item could not be read again. The earlier text is still loaded. " + ex.Message;
+                return;
+            }
+        }
+
+        ReloadSources(selectLibraryPin: SourceCombo.SelectedItem is SourceChoice { Kind: SourceKind.LibraryItem or SourceKind.File });
         ResolveCurrentDocument();
         RefreshHeader();
         ResolveSkillPreview();
@@ -223,8 +287,31 @@ public partial class DiscussWindow : Window
 
     private void ResolveCurrentDocument()
     {
+        ReadCurrentDocument();
+        if (DocumentBox.Text != _documentMarkdown)
+        {
+            DocumentBox.Text = _documentMarkdown;
+            DocumentBox.ScrollToHome();
+        }
+
+        bool empty = string.IsNullOrWhiteSpace(_documentMarkdown);
+        DocumentInfoText.Text = empty
+            ? "No document. Open a tab with text, or use Choose document…"
+            : $"{_documentTitle}  ·  {_documentMarkdown.Length:N0} characters";
+        ArticleButton.IsEnabled = !_busy && !empty && WriteArticle is not null;
+    }
+
+    private void ReadCurrentDocument()
+    {
         DiscussHostState host = _getHostState();
         SourceChoice? choice = SourceCombo.SelectedItem as SourceChoice;
+
+        if (choice?.Kind == SourceKind.File && _filePin is not null)
+        {
+            _documentTitle = _filePin.Title;
+            _documentMarkdown = _filePin.Markdown;
+            return;
+        }
 
         if (choice?.Kind == SourceKind.LibraryItem && _libraryPin is not null)
         {
@@ -256,8 +343,26 @@ public partial class DiscussWindow : Window
         _documentMarkdown = string.Empty;
     }
 
+    /// <summary>The library item under discussion, also when it is open as a tab.</summary>
+    private LibraryItemRef? CurrentLibraryItem()
+    {
+        SourceChoice? choice = SourceCombo.SelectedItem as SourceChoice;
+        return choice?.Kind switch
+        {
+            SourceKind.File => null,
+            SourceKind.LibraryItem when _libraryPin is not null => new LibraryItemRef(_libraryPin.ProjectId, _libraryPin.ItemId),
+            SourceKind.OpenTab => _getHostState().OpenTabs.FirstOrDefault(t => t.Key == choice.TabKey)?.Library,
+            _ => _getHostState().CurrentTab?.Library,
+        };
+    }
+
     private string CurrentSelection()
     {
+        if (!string.IsNullOrWhiteSpace(DocumentBox.SelectedText))
+        {
+            return DocumentBox.SelectedText;
+        }
+
         DiscussHostState host = _getHostState();
         SourceChoice? choice = SourceCombo.SelectedItem as SourceChoice;
         if (choice?.Kind == SourceKind.OpenTab && !string.IsNullOrWhiteSpace(choice.TabKey))
@@ -336,32 +441,61 @@ public partial class DiscussWindow : Window
             return;
         }
 
-        var dialog = new DiscussLibraryPickDialog { Owner = this };
-        if (dialog.ShowDialog() != true ||
-            string.IsNullOrWhiteSpace(dialog.SelectedProjectId) ||
-            string.IsNullOrWhiteSpace(dialog.SelectedItemId) ||
-            dialog.SelectedMarkdown is null)
+        var dialog = new DocumentPickDialog(
+            "What do you want to discuss?",
+            "Choose an open tab, a library item, or a file on disk.",
+            several: false,
+            _getHostState().OpenTabs)
+        {
+            Owner = this,
+        };
+        if (dialog.ShowDialog() != true || dialog.Picked.Count == 0)
         {
             return;
         }
 
-        PinLibraryItem(new DiscussLibraryPin(
-            dialog.SelectedProjectId!,
-            dialog.SelectedItemId!,
-            dialog.SelectedTitle ?? "Library item",
-            dialog.SelectedMarkdown));
+        PickedDocument picked = dialog.Picked[0];
+        if (picked.TabKey is not null)
+        {
+            // An open tab stays live: later answers see the edits made there.
+            _libraryPin = null;
+            _filePin = null;
+            _pinnedTabKey = picked.TabKey;
+            ReloadSources(selectLibraryPin: false);
+            ResolveCurrentDocument();
+            SearchQueriesBox.Text = _documentTitle;
+            RefreshHeader();
+            ResolveSkillPreview();
+            OpenTabButton.IsEnabled = false;
+            StatusText.Text = $"\"{_documentTitle}\" is loaded. Later answers follow your edits in that tab.";
+        }
+        else if (picked.Library is { } item)
+        {
+            PinLibraryItem(new DiscussLibraryPin(item.ProjectId, item.ItemId, picked.Title, picked.Markdown));
+        }
+        else
+        {
+            PinFile(picked);
+        }
     }
 
     private void OpenTab_Click(object sender, RoutedEventArgs e)
     {
-        if (_libraryPin is null)
+        if (_libraryPin is { } pin && OpenLibraryItem is not null)
+        {
+            OpenLibraryItem(pin.Markdown, pin.Title, new LibraryItemRef(pin.ProjectId, pin.ItemId));
+        }
+        else if (_libraryPin is not null || _filePin is not null)
+        {
+            _openMarkdownTab(_documentMarkdown, _documentTitle);
+        }
+        else
         {
             return;
         }
 
-        _openMarkdownTab(_libraryPin.Markdown, _libraryPin.Title);
         FocusCurrentTab();
-        StatusText.Text = "Library item opened as a tab. You can edit it while this discussion stays open.";
+        StatusText.Text = "Opened as a tab. This discussion follows your edits there.";
     }
 
     private void Assist_Changed(object sender, RoutedEventArgs e)
@@ -487,7 +621,7 @@ public partial class DiscussWindow : Window
         string selected = CurrentSelection().Trim();
         if (string.IsNullOrWhiteSpace(selected))
         {
-            StatusText.Text = "Select a passage in the editor first, then Quote selection.";
+            StatusText.Text = "Select a passage in the document first, then Quote selection.";
             return;
         }
 
@@ -547,6 +681,7 @@ public partial class DiscussWindow : Window
     private void AppendTurn(RedTeamTurn turn)
     {
         KeepForRecovery();
+        EmptyTranscriptText.Visibility = Visibility.Collapsed;
         var block = new Border
         {
             Margin = new Thickness(0, 0, 0, 12),
@@ -641,6 +776,7 @@ public partial class DiscussWindow : Window
             return;
         }
 
+        string document = LocalOnlyText.ForPrompt(CurrentLibraryItem(), _documentMarkdown);
         _busy = true;
         SetBusyUi(true);
         _cts = new CancellationTokenSource();
@@ -650,7 +786,7 @@ public partial class DiscussWindow : Window
             var packed = await RoundContextBuilder.BuildAsync(
                 settings,
                 _documentTitle,
-                _documentMarkdown,
+                document,
                 _attachLibrary,
                 _attachProjectId,
                 _attachItemIds,
@@ -666,7 +802,7 @@ public partial class DiscussWindow : Window
             _session ??= new DiscussService(
                 settings,
                 _documentTitle,
-                _documentMarkdown,
+                document,
                 QuoteBox.Text,
                 packed.LibraryMarkdown,
                 packed.WebSearchMarkdown,
@@ -674,7 +810,7 @@ public partial class DiscussWindow : Window
                 packed.GuidanceMarkdown,
                 _skill);
 
-            _session.UpdateDocument(_documentTitle, _documentMarkdown, QuoteBox.Text);
+            _session.UpdateDocument(_documentTitle, document, QuoteBox.Text);
             _session.UpdateAssistContext(
                 packed.LibraryMarkdown,
                 packed.WebSearchMarkdown,
@@ -756,6 +892,22 @@ public partial class DiscussWindow : Window
         _openNotesTab(_session.BuildNotesMarkdown());
     }
 
+    private void Article_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy || WriteArticle is null)
+        {
+            return;
+        }
+
+        ResolveCurrentDocument();
+        LibraryItemRef? item = CurrentLibraryItem();
+        var ids = new[] { item?.ItemId, _savedNotes?.ItemId }.OfType<string>().ToList();
+        SessionSource[] sources = _session is { Turns.Count: > 0 }
+            ? [new SessionSource($"Discussion: {_documentTitle}", SessionSourceKind.Text, _session.BuildNotesMarkdown())]
+            : [];
+        WriteArticle(new ArticleInput(_documentTitle, _documentMarkdown, sources, [], ids), this, item);
+    }
+
     private void SaveLibrary_Click(object sender, RoutedEventArgs e)
     {
         if (_session is null || _session.Turns.Count == 0)
@@ -764,12 +916,30 @@ public partial class DiscussWindow : Window
             return;
         }
 
+        LibraryItemRef? document = CurrentLibraryItem();
+        if (_savedNotes is { } saved && LibraryItemSaver.Resolve(LibraryStore.FromSettings(), saved) is { } known)
+        {
+            // The same discussion went on. One item per discussion, not one per click.
+            try
+            {
+                LibraryItemSaver.Save(LibraryStore.FromSettings(), known, _session.BuildNotesMarkdown());
+                StatusText.Text = "The saved discussion is up to date.";
+            }
+            catch (Exception ex)
+            {
+                CrashLog.Write("DiscussWindow.SaveLibrary", ex);
+                StatusText.Text = ex.Message;
+            }
+
+            return;
+        }
+
         var dialog = new SaveToLibraryDialog(
             $"Discussion: {_documentTitle}",
             _session.BuildNotesMarkdown(),
             LibraryItemKind.Discuss,
-            preferredProjectId: _libraryPin?.ProjectId ?? _attachProjectId,
-            derivedFromItemIds: _libraryPin is null ? null : new[] { _libraryPin.ItemId },
+            preferredProjectId: document?.ProjectId ?? _attachProjectId,
+            derivedFromItemIds: document is null ? null : new[] { document.ItemId },
             createdBy: LibraryCreatedBy.Discuss)
         {
             Owner = this,
@@ -778,6 +948,9 @@ public partial class DiscussWindow : Window
         if (dialog.ShowDialog() == true)
         {
             StatusText.Text = $"Saved to library project \"{dialog.SavedProjectName}\".";
+            _savedNotes = dialog.SavedItem is null || dialog.SavedProjectId is null
+                ? null
+                : new LibraryItemRef(dialog.SavedProjectId, dialog.SavedItem.Id);
         }
     }
 
@@ -881,7 +1054,8 @@ public partial class DiscussWindow : Window
     {
         LibraryButton.IsEnabled = !busy;
         LibraryItemButton.IsEnabled = !busy;
-        OpenTabButton.IsEnabled = !busy && SourceCombo.SelectedItem is SourceChoice { Kind: SourceKind.LibraryItem };
+        OpenTabButton.IsEnabled = !busy && SourceCombo.SelectedItem is SourceChoice { Kind: SourceKind.LibraryItem or SourceKind.File };
+        ArticleButton.IsEnabled = !busy && WriteArticle is not null && !string.IsNullOrWhiteSpace(_documentMarkdown);
         SkillButton.IsEnabled = !busy;
         GuidanceCheck.IsEnabled = !busy;
         MemoryCheck.IsEnabled = !busy;
@@ -920,6 +1094,7 @@ public partial class DiscussWindow : Window
         CurrentTab,
         OpenTab,
         LibraryItem,
+        File,
     }
 
     private sealed record SourceChoice(
