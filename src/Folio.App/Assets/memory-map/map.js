@@ -447,12 +447,26 @@ function layoutKey(nodes) {
   return (nodes || []).map((node) => `${node.id}:${Number(node.x).toFixed(3)},${Number(node.y).toFixed(3)},${Number(node.z).toFixed(3)}`).join("|");
 }
 
+function updateHighlightChip() {
+  const button = document.getElementById("clearHighlight");
+  if (!button) return;
+  const nodes = state.graph.nodes || [];
+  const highlights = state.graph.highlightIds || [];
+  if (highlights.length > 0 && highlights.length < nodes.length) {
+    button.hidden = false;
+    button.textContent = "Showing " + highlights.length + " of " + nodes.length;
+  } else {
+    button.hidden = true;
+  }
+}
+
 function setGraph(graph) {
   state.graph = graph || state.graph;
   const key = layoutKey(state.graph.nodes);
   const shouldFit = key !== fittedLayout;
   fittedLayout = key;
   rebuild();
+  updateHighlightChip();
   if (shouldFit) fitView();
 }
 
@@ -473,10 +487,12 @@ function setColor(mode) {
 
 window.folioMemoryMap = {
   setGraph,
+  setColor,
   resetView() { fitView(); },
 };
 
 document.getElementById("resetView").onclick = () => window.folioMemoryMap.resetView();
+document.getElementById("clearHighlight").onclick = () => post({ type: "clearHighlight" });
 document.getElementById("toggleDim").onclick = () => setMode(true);
 document.getElementById("mode2d").onclick = () => setMode(false);
 document.getElementById("colorModeProject").onclick = () => setColor("project");

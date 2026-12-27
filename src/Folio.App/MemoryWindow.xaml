@@ -1,59 +1,72 @@
 <Window x:Class="Folio.App.MemoryWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Geometric memory"
-        Height="760"
-        Width="1180"
+        xmlns:local="clr-namespace:Folio.App"
+        Title="Memory"
+        Height="800"
+        Width="1280"
         WindowStartupLocation="CenterOwner"
         MinHeight="520"
         MinWidth="860"
-        ShowInTaskbar="False">
-    <DockPanel Margin="12">
-        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
-            <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,6">
-                <Button Content="Rebuild" MinWidth="96" Height="32" Margin="0,0,8,0" Click="Rebuild_Click"
-                        ToolTip="Re-index every library project into the common memory." />
-                <Button Content="Open item" MinWidth="96" Height="32" Margin="0,0,8,0" Click="OpenItem_Click" />
-                <Button Content="Search…" MinWidth="96" Height="32" Margin="0,0,8,0" Click="Search_Click"
-                        ToolTip="Search memory and add notes, books, or links." />
-                <Button Content="Add note…" MinWidth="96" Height="32" Margin="0,0,8,0" Click="AddNote_Click" />
-                <Button Content="Add file…" MinWidth="96" Height="32" Margin="0,0,8,0" Click="AddFile_Click"
-                        ToolTip="Store a book or document in memory." />
-                <Button Content="Add URL…" MinWidth="96" Height="32" Margin="0,0,8,0" Click="AddUrl_Click"
-                        ToolTip="Store a web page or YouTube transcript in memory." />
-                <Button Content="Hide from memory" MinWidth="130" Height="32" Margin="0,0,8,0" Click="Hide_Click"
-                        ToolTip="Keep the library item, but leave it out of memory, research, and the map." />
-                <Button Content="Show hidden" MinWidth="110" Height="32" Margin="0,0,8,0" Click="ShowHidden_Click" />
-                <Button Content="Delete from library…" MinWidth="150" Height="32" Margin="0,0,8,0" Click="Delete_Click" />
-                <Button Content="Trash…" MinWidth="80" Height="32" Margin="0,0,8,0" Click="Trash_Click" />
-                <Button Content="Analyze memory…" MinWidth="130" Height="32" Margin="0,0,8,0" Click="Analyze_Click"
-                        ToolTip="Read clusters, bridges, orphans, near-duplicates, and gaps. Nothing is hidden or deleted unless you choose it." />
-            </WrapPanel>
-            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
-                <Button DockPanel.Dock="Right" Content="Search" Width="80" Height="28" Margin="8,0,0,0" Click="Filter_Click" />
-                <TextBox x:Name="SearchBox" Height="28" VerticalContentAlignment="Center"
-                         ToolTip="Filter memory by title or topic." />
+        Background="#F3F4F6"
+        ShowInTaskbar="False"
+        PreviewKeyDown="Window_PreviewKeyDown"
+        SizeChanged="Window_SizeChanged">
+    <DockPanel>
+        <Border DockPanel.Dock="Top" Background="#FFFFFF" BorderBrush="#E3E5E8" BorderThickness="0,0,0,1" Padding="12,8">
+            <DockPanel>
+                <Button x:Name="ListToggleButton" Content="List" Click="ListToggle_Click" DockPanel.Dock="Left" Margin="0,0,8,0"
+                        ToolTip="Show or hide the item list." />
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                    <Button x:Name="AddMenuButton" Content="Add" Click="AddMenu_Click" Margin="0,0,8,0">
+                        <Button.ContextMenu>
+                            <ContextMenu>
+                                <MenuItem Header="Add note…" Click="AddNote_Click" />
+                                <MenuItem Header="Add file…" Click="AddFile_Click" />
+                                <MenuItem Header="Add URL…" Click="AddUrl_Click" />
+                            </ContextMenu>
+                        </Button.ContextMenu>
+                    </Button>
+                    <Button Content="Analyze memory…" Click="Analyze_Click" Margin="0,0,8,0"
+                            ToolTip="Read clusters, bridges, orphans, near-duplicates, and gaps. Nothing is hidden or deleted unless you choose it." />
+                    <Button x:Name="MoreMenuButton" Content="More" Click="MoreMenu_Click" Margin="0,0,8,0">
+                        <Button.ContextMenu>
+                            <ContextMenu>
+                                <MenuItem Header="Search in a separate window…" Click="Search_Click" />
+                                <MenuItem Header="Rebuild" Click="Rebuild_Click" />
+                                <MenuItem Header="Show hidden" Click="ShowHidden_Click" />
+                                <Separator />
+                                <MenuItem Header="Trash…" Click="Trash_Click" />
+                            </ContextMenu>
+                        </Button.ContextMenu>
+                    </Button>
+                    <Button Content="Close" Click="Close_Click" />
+                </StackPanel>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="Memory" FontSize="16" FontWeight="SemiBold" Foreground="#1A2332" VerticalAlignment="Center" Margin="0,0,12,0" />
+                    <DockPanel Grid.Column="1">
+                        <Button Content="Search" Click="Filter_Click" DockPanel.Dock="Right" Margin="8,0,0,0" />
+                        <TextBox x:Name="SearchBox" ToolTip="Filter memory by title or topic. Enter searches; Esc shows everything again."
+                                 KeyDown="SearchBox_KeyDown" VerticalAlignment="Center" />
+                    </DockPanel>
+                </Grid>
             </DockPanel>
-            <TextBlock x:Name="StatusText" Foreground="#666" TextWrapping="Wrap" Margin="0,0,0,4" />
-        </DockPanel>
+        </Border>
 
-        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
-            <Button Content="Close" Width="100" Height="30" IsCancel="True" Click="Close_Click" />
-        </StackPanel>
+        <TextBlock x:Name="StatusText" DockPanel.Dock="Bottom" Margin="12,6" TextWrapping="Wrap" Foreground="#5C6675" />
 
         <Grid>
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="280" />
-                <ColumnDefinition Width="10" />
+                <ColumnDefinition x:Name="ListColumn" Width="248" />
                 <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="10" />
-                <ColumnDefinition Width="280" />
+                <ColumnDefinition x:Name="RightColumn" Width="0" />
             </Grid.ColumnDefinitions>
 
-            <DockPanel Grid.Column="0">
-                <TextBlock DockPanel.Dock="Top" Text="Memory nodes" FontWeight="SemiBold" Margin="0,0,0,6" />
-                <TextBlock DockPanel.Dock="Top" Foreground="#666" FontSize="11" Margin="0,0,0,6" TextWrapping="Wrap"
-                           Text="Each library item is a point in term-space. Nearby points share concepts across projects." />
+            <DockPanel x:Name="ListPanel" Grid.Column="0" Margin="8">
                 <ListBox x:Name="NodeList" DisplayMemberPath="DisplayLabel"
                          SelectionMode="Extended"
                          SelectionChanged="NodeList_SelectionChanged"
@@ -63,29 +76,62 @@
                         <ContextMenu>
                             <MenuItem Header="Open" Click="OpenItem_Click" />
                             <MenuItem Header="Hide from memory" Click="Hide_Click" />
-                            <MenuItem Header="Delete from library…" Click="Delete_Click" />
+                            <Separator />
+                            <MenuItem Header="Delete from library…" Click="Delete_Click" Foreground="#9B1C1C" />
                         </ContextMenu>
                     </ListBox.ContextMenu>
                 </ListBox>
             </DockPanel>
 
-            <DockPanel Grid.Column="2">
-                <TextBlock DockPanel.Dock="Top" Text="Map" FontWeight="SemiBold" Margin="0,0,0,6" />
-                <TextBlock x:Name="MapFallbackReason" DockPanel.Dock="Top" Foreground="#666" TextWrapping="Wrap"
-                           Margin="0,0,0,6" Visibility="Collapsed" />
-                <Border BorderBrush="#DDD" BorderThickness="1" Background="#FAFAFA">
-                    <Grid>
-                        <Canvas x:Name="MapCanvas" ClipToBounds="True" SizeChanged="MapCanvas_SizeChanged" />
-                        <Grid x:Name="MapHost" />
-                    </Grid>
-                </Border>
+            <DockPanel Grid.Column="1" Margin="0,8,8,8">
+                <Button x:Name="ClearHighlightButton" Click="ClearHighlight_Click"
+                        HorizontalAlignment="Left" Margin="0,0,0,6" Visibility="Collapsed" />
+                <TextBlock x:Name="MapFallbackReason" TextWrapping="Wrap" Margin="0,0,0,6" Visibility="Collapsed" />
+                <Grid>
+                    <Border x:Name="MapSurface" BorderBrush="#E3E5E8" BorderThickness="1" Background="#FFFFFF" CornerRadius="8">
+                        <Grid>
+                            <Canvas x:Name="MapCanvas" ClipToBounds="True" SizeChanged="MapCanvas_SizeChanged" />
+                            <Grid x:Name="MapHost" />
+                        </Grid>
+                    </Border>
+                    <Border x:Name="EmptyMemoryPanel" Background="#FFFFFF" BorderBrush="#E3E5E8" BorderThickness="1" CornerRadius="8"
+                            Visibility="Collapsed" Padding="24">
+                        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="420">
+                            <TextBlock Text="No memories yet" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,8" />
+                            <TextBlock Text="Add a note, a file, or a link. Research and Blog can use these items." TextWrapping="Wrap" Foreground="#5C6675" Margin="0,0,0,16" />
+                            <Button Content="Add note…" Click="AddNote_Click" Margin="0,0,0,8" Background="#0F766E" Foreground="White" />
+                            <Button Content="Add file…" Click="AddFile_Click" Margin="0,0,0,8" />
+                            <Button Content="Add URL…" Click="AddUrl_Click" />
+                        </StackPanel>
+                    </Border>
+                </Grid>
             </DockPanel>
 
-            <DockPanel Grid.Column="4">
-                <TextBlock DockPanel.Dock="Top" Text="Neighbors" FontWeight="SemiBold" Margin="0,0,0,6" />
-                <TextBox x:Name="DetailBox" IsReadOnly="True" TextWrapping="Wrap"
-                         VerticalScrollBarVisibility="Auto" AcceptsReturn="True" />
+            <DockPanel x:Name="DetailPanel" Grid.Column="2" Margin="0,8,8,8" Visibility="Collapsed">
+                <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+                    <Button Content="Open item" Click="OpenItem_Click" Margin="0,0,0,8" Background="#0F766E" Foreground="White" />
+                    <Button Content="Hide from memory" Click="Hide_Click" Margin="0,0,0,8" />
+                    <Button x:Name="DetailMoreButton" Content="More" Click="DetailMore_Click">
+                        <Button.ContextMenu>
+                            <ContextMenu>
+                                <Separator />
+                                <MenuItem Header="Delete from library…" Click="Delete_Click" Foreground="#9B1C1C" />
+                            </ContextMenu>
+                        </Button.ContextMenu>
+                    </Button>
+                </StackPanel>
+                <DockPanel>
+                    <TextBox x:Name="DetailBox" DockPanel.Dock="Top" IsReadOnly="True" TextWrapping="Wrap"
+                             VerticalScrollBarVisibility="Auto" AcceptsReturn="True" BorderThickness="0" Background="Transparent"
+                             MinHeight="120" />
+                    <TextBlock Text="Closest items" DockPanel.Dock="Top" FontWeight="SemiBold" Margin="0,8,0,4" />
+                    <TextBlock Text="Closeness means shared words, not proof." DockPanel.Dock="Top" Foreground="#5C6675" Margin="0,0,0,4" />
+                    <ListBox x:Name="ClosestList" MouseDoubleClick="ClosestList_MouseDoubleClick"
+                             SelectionChanged="ClosestList_SelectionChanged" />
+                </DockPanel>
             </DockPanel>
+
+            <local:MemoryAnalyzePanel x:Name="AnalyzeHost" Grid.Column="2" Margin="0,8,8,8" Visibility="Collapsed" />
         </Grid>
     </DockPanel>
 </Window>

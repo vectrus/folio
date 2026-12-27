@@ -100,10 +100,10 @@ public class GeometricMemoryG7Tests
     {
         string xaml = File.ReadAllText(FindAppFile("MemoryWindow.xaml"));
         Assert.Contains("Analyze memory…", xaml, StringComparison.Ordinal);
-        string analyze = File.ReadAllText(FindAppFile("MemoryAnalyzeWindow.xaml"));
+        string analyze = File.ReadAllText(FindAppFile("MemoryAnalyzePanel.xaml"));
         Assert.Contains("Discuss this theme", analyze, StringComparison.Ordinal);
         Assert.Contains("Add to session", analyze, StringComparison.Ordinal);
-        Assert.Contains("Hide selected duplicate", analyze, StringComparison.Ordinal);
+        Assert.Contains("Hide this one", analyze, StringComparison.Ordinal);
     }
 
     private static void WithPlanted(Action<LibraryStore, GeometricMemoryStore> action)

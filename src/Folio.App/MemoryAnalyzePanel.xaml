@@ -1,0 +1,34 @@
+<UserControl x:Class="Folio.App.MemoryAnalyzePanel"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Background="#FFFFFF">
+    <DockPanel Margin="12">
+        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+            <Button Content="Close analysis" Click="Close_Click" DockPanel.Dock="Right" />
+            <TextBlock Text="What your memory contains" FontSize="16" FontWeight="SemiBold" />
+        </DockPanel>
+        <TextBlock x:Name="MethodText" DockPanel.Dock="Top" TextWrapping="Wrap" Foreground="#5C6675" Margin="0,0,0,8" />
+        <ProgressBar x:Name="AnalyzeProgress" DockPanel.Dock="Top" Height="4" IsIndeterminate="True" Visibility="Collapsed" Margin="0,0,0,8" />
+        <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+            <WrapPanel Margin="0,0,0,8">
+                <Button Content="Discuss this theme" Click="Discuss_Click" Margin="0,0,8,8"
+                        ToolTip="Open Discuss with the selected items. The model waits for Start." />
+                <Button x:Name="AddToSessionButton" Content="Add to session" Click="AddToSession_Click" Margin="0,0,8,8" />
+                <Button Content="Hide this one" x:Name="HideThisOneA" Click="HideThisOneA_Click" Margin="0,0,8,8"
+                        ToolTip="Hide the first item of a near-duplicate pair. The library item stays." />
+                <Button Content="Hide this one" x:Name="HideThisOneB" Click="HideThisOneB_Click" Margin="0,0,8,8"
+                        ToolTip="Hide the second item of a near-duplicate pair. The library item stays." />
+                <Button Content="Hide selected duplicate…" Click="Hide_Click" Margin="0,0,8,8" Visibility="Collapsed"
+                        ToolTip="Hide one near-duplicate from memory. The library item stays." />
+            </WrapPanel>
+            <WrapPanel>
+                <Button Content="Export report…" Click="Export_Click" Margin="0,0,8,0" />
+                <Button Content="Save to library" Click="SaveLibrary_Click" Margin="0,0,8,0"
+                        ToolTip="Save the report and hide it from memory so later queries do not cite it." />
+                <Button x:Name="ShowAllBridgesButton" Content="Show all" Click="ShowAllBridges_Click" Visibility="Collapsed" />
+            </WrapPanel>
+        </StackPanel>
+        <TextBlock x:Name="StatusText" DockPanel.Dock="Bottom" TextWrapping="Wrap" Foreground="#5C6675" Margin="0,8,0,0" />
+        <ListBox x:Name="LineList" SelectionChanged="LineList_SelectionChanged" />
+    </DockPanel>
+</UserControl>

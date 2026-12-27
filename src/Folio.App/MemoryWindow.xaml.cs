@@ -6,6 +6,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using Folio.App.Library;
+using Folio.App.Theme;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.Wpf;
 
@@ -24,6 +25,9 @@ public partial class MemoryWindow : Window
     private bool _useFallbackMap;
     private IReadOnlyCollection<string> _highlightIds = Array.Empty<string>();
     private string? _selectedEdgeKey;
+    private bool _listHiddenByUser;
+    private bool _analysisOpen;
+    private bool _closestSync;
     internal double LastMeasuredFps { get; private set; }
 
     public MemoryWindow(
@@ -32,12 +36,24 @@ public partial class MemoryWindow : Window
         Action<IReadOnlyList<SessionSource>>? addToSession = null)
     {
         InitializeComponent();
+        if (Application.Current is not null)
+        {
+            FolioTheme.Apply(this);
+        }
         _openMarkdown = openMarkdown ?? throw new ArgumentNullException(nameof(openMarkdown));
         _store = store ?? LibraryStore.FromSettings();
         _memory = GeometricMemoryStore.ForLibrary(_store);
         _addToSession = addToSession;
+        AnalyzeHost.Attach(_store, _memory, SelectNodes, _openMarkdown, _addToSession, this);
+        AnalyzeHost.CloseRequested += (_, _) => CloseAnalysis_Click(this, new RoutedEventArgs());
+        AnalyzeHost.LibraryChanged += async (_, _) => await ReloadAsync(rebuildIfStale: true);
         Loaded += async (_, _) =>
         {
+            if (ActualWidth < 1100)
+            {
+                HideList();
+            }
+
             await InitializeMapAsync();
             await ReloadAsync(rebuildIfStale: true);
         };
@@ -70,13 +86,16 @@ public partial class MemoryWindow : Window
             string warning = string.IsNullOrWhiteSpace(_index.LoadWarning)
                 ? string.Empty
                 : " " + _index.LoadWarning;
+            int projects = _index.Nodes.Select(n => n.ProjectId).Distinct(StringComparer.OrdinalIgnoreCase).Count();
             StatusText.Text =
-                $"{_index.NodeCount} node(s) in {_memory.MemoryDirectory}. " +
-                "Search memory, or add notes, books, and links. Research and Blog can use these items." +
+                $"{_index.NodeCount} item(s) in {projects} project(s). " +
+                "Research and Blog can use these items. Closeness means shared words, not proof." +
                 skipped + warning;
+            StatusText.ToolTip = _memory.MemoryDirectory;
             DrawMap();
             PushMapGraph();
             ShowDetails(NodeList.SelectedItem as GeometricMemoryNode);
+            UpdateChrome();
         }
         catch (Exception ex)
         {
@@ -132,7 +151,7 @@ public partial class MemoryWindow : Window
             {
                 Width = isSelected ? 12 : 8,
                 Height = isSelected ? 12 : 8,
-                Fill = BrushForProject(node.ProjectId),
+                Fill = BrushForProject(_analysisOpen ? (node.ClusterId ?? node.ProjectId) : node.ProjectId),
                 Stroke = isSelected ? Brushes.Black : Brushes.White,
                 StrokeThickness = isSelected ? 1.5 : 0.8,
                 ToolTip = $"{node.Title} · {node.ProjectName}",
@@ -269,6 +288,12 @@ public partial class MemoryWindow : Window
             return;
         }
 
+        if (string.Equals(message.Type, "clearHighlight", StringComparison.OrdinalIgnoreCase))
+        {
+            ClearHighlight_Click(this, new RoutedEventArgs());
+            return;
+        }
+
         if (string.Equals(message.Type, "selectNode", StringComparison.OrdinalIgnoreCase) &&
             !string.IsNullOrWhiteSpace(message.NodeId))
         {
@@ -310,9 +335,14 @@ public partial class MemoryWindow : Window
                 var from = _index.Nodes.FirstOrDefault(n => string.Equals(n.Id, edge.FromId, StringComparison.OrdinalIgnoreCase));
                 var to = _index.Nodes.FirstOrDefault(n => string.Equals(n.Id, edge.ToId, StringComparison.OrdinalIgnoreCase));
                 DetailBox.Text =
-                    $"{edge.Kind}  {edge.Score:0.000}\n" +
-                    $"{from?.Title} — {to?.Title}\n" +
-                    (edge.SharedTerms.Count == 0 ? "No shared terms." : "Shared terms: " + string.Join(", ", edge.SharedTerms));
+                    $"{from?.Title} and {to?.Title}\n" +
+                    $"{edge.Kind} · strength {edge.Score:0.000}\n" +
+                    (edge.SharedTerms.Count == 0
+                        ? "Closeness means shared words, not proof."
+                        : "Shared words: " + string.Join(", ", edge.SharedTerms) +
+                          ". Closeness means shared words, not proof.");
+                ClosestList.ItemsSource = null;
+                ShowRightPanel(true);
             }
 
             PushMapGraph();
@@ -387,46 +417,92 @@ public partial class MemoryWindow : Window
 
     private void ShowDetails(GeometricMemoryNode? node)
     {
+        var selected = NodeList.SelectedItems.OfType<GeometricMemoryNode>().ToList();
+        if (selected.Count > 1)
+        {
+            DetailBox.Text = $"{selected.Count} items selected.\nHide from memory keeps every library item.\nDelete asks first.";
+            ClosestList.ItemsSource = selected.Select(n => n.DisplayLabel).ToList();
+            ShowRightPanel(true);
+            return;
+        }
+
         if (node is null)
         {
             DetailBox.Text = _index.NodeCount == 0
-                ? "No memories yet. Add items to library projects and they will appear here."
-                : "Select a node to see neighbors and concepts.";
+                ? "No memories yet. Add a note, a file, or a link."
+                : "Select an item to see its closest items and concepts.";
+            ClosestList.ItemsSource = null;
+            ShowRightPanel(false);
             return;
         }
 
         var byId = _index.Nodes.ToDictionary(n => n.Id, StringComparer.OrdinalIgnoreCase);
         var lines = new List<string>
         {
-            $"{node.Title} ({node.Kind})",
-            $"Project: {node.ProjectName}",
-            $"Id: {node.Id}",
-            string.IsNullOrWhiteSpace(node.ClusterLabel) ? string.Empty : $"Cluster: {node.ClusterLabel}",
+            $"{node.Kind} · {node.ProjectName}",
+            node.Title,
+            string.IsNullOrWhiteSpace(node.Blurb) ? string.Empty : node.Blurb,
             $"Concepts: {(node.Concepts.Count == 0 ? "(none)" : string.Join(", ", node.Concepts))}",
-            string.IsNullOrWhiteSpace(node.Blurb) ? string.Empty : $"Blurb: {node.Blurb}",
-            string.Empty,
-            "Nearest neighbors:",
         };
+        DetailBox.Text = string.Join(Environment.NewLine, lines.Where(l => !string.IsNullOrWhiteSpace(l)));
 
-        if (node.Neighbors.Count == 0)
+        var closest = new List<ClosestChoice>();
+        foreach (var neighbor in node.Neighbors)
         {
-            lines.Add("(none yet)");
-        }
-        else
-        {
-            foreach (var neighbor in node.Neighbors)
+            if (!byId.TryGetValue(neighbor.NodeId, out var other))
             {
-                if (!byId.TryGetValue(neighbor.NodeId, out var other))
-                {
-                    continue;
-                }
-
-                lines.Add(
-                    $"- {neighbor.Similarity:0.000}  {other.Title} · {other.ProjectName} ({other.Kind})");
+                continue;
             }
+
+            var edge = FindEdge(node.Id, other.Id);
+            string shared = edge is { SharedTerms.Count: > 0 }
+                ? "shared words: " + string.Join(", ", edge.SharedTerms)
+                : "strength " + neighbor.Similarity.ToString("0.000");
+            closest.Add(new ClosestChoice(other, $"{other.Title} · {shared}"));
         }
 
-        DetailBox.Text = string.Join(Environment.NewLine, lines.Where(l => l is not null));
+        _closestSync = true;
+        ClosestList.ItemsSource = closest;
+        ClosestList.SelectedItem = null;
+        _closestSync = false;
+        ShowRightPanel(true);
+    }
+
+    private GeometricMemoryEdge? FindEdge(string fromId, string toId) =>
+        _index.Edges.FirstOrDefault(edge =>
+            (string.Equals(edge.FromId, fromId, StringComparison.OrdinalIgnoreCase) &&
+             string.Equals(edge.ToId, toId, StringComparison.OrdinalIgnoreCase)) ||
+            (string.Equals(edge.FromId, toId, StringComparison.OrdinalIgnoreCase) &&
+             string.Equals(edge.ToId, fromId, StringComparison.OrdinalIgnoreCase)));
+
+    private void ShowRightPanel(bool show)
+    {
+        if (_analysisOpen)
+        {
+            return;
+        }
+
+        DetailPanel.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        RightColumn.Width = show ? new GridLength(312) : new GridLength(0);
+    }
+
+    private void ClosestList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_closestSync || ClosestList.SelectedItem is not ClosestChoice choice)
+        {
+            return;
+        }
+
+        SelectNodeFromMap(choice.Node.Id);
+    }
+
+    private void ClosestList_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (ClosestList.SelectedItem is ClosestChoice choice)
+        {
+            SelectNodeFromMap(choice.Node.Id);
+            OpenSelectedItem();
+        }
     }
 
     private async void Filter_Click(object sender, RoutedEventArgs e) => await ApplySearchFilterAsync();
@@ -510,6 +586,7 @@ public partial class MemoryWindow : Window
             ApplyNodeList(result.Hits.Select(h => h.Node));
             _highlightIds = result.Hits.Select(h => h.Node.Id).ToList();
             PushMapGraph();
+            UpdateChrome();
             StatusText.Text = result.Hits.Count == 0
                 ? "No memory hits. Add a note, book, or URL, then search again."
                 : $"{result.Hits.Count} hit(s) for \"{query}\".";
@@ -689,6 +766,11 @@ public partial class MemoryWindow : Window
             Hide_Click(sender, e);
             e.Handled = true;
         }
+        else if (e.Key == Key.Enter)
+        {
+            OpenSelectedItem();
+            e.Handled = true;
+        }
     }
 
     private void OpenItem_Click(object sender, RoutedEventArgs e) => OpenSelectedItem();
@@ -711,19 +793,160 @@ public partial class MemoryWindow : Window
         }
     }
 
-    private void Analyze_Click(object sender, RoutedEventArgs e)
+    private async void Analyze_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new MemoryAnalyzeWindow(
-            _store,
-            _memory,
-            SelectNodes,
-            _openMarkdown,
-            _addToSession)
+        _analysisOpen = true;
+        AnalyzeHost.Visibility = Visibility.Visible;
+        DetailPanel.Visibility = Visibility.Collapsed;
+        HideList();
+        RightColumn.Width = new GridLength(428);
+        ApplyMapColor("cluster");
+        await AnalyzeHost.ReloadAsync();
+        if (!IsLoaded)
         {
-            Owner = this,
-        };
-        dialog.ShowDialog();
-        _ = ReloadAsync(rebuildIfStale: true);
+            return;
+        }
+    }
+
+    private void CloseAnalysis_Click(object sender, RoutedEventArgs e)
+    {
+        _analysisOpen = false;
+        AnalyzeHost.Visibility = Visibility.Collapsed;
+        if (!_listHiddenByUser && ActualWidth >= 1100)
+        {
+            ShowList();
+        }
+
+        _highlightIds = Array.Empty<string>();
+        ApplyMapColor("project");
+        ShowDetails(NodeList.SelectedItem as GeometricMemoryNode);
+        PushMapGraph();
+        UpdateChrome();
+    }
+
+    private void ClearHighlight_Click(object sender, RoutedEventArgs e)
+    {
+        _highlightIds = Array.Empty<string>();
+        SearchBox.Text = string.Empty;
+        ApplyNodeList(_index.Nodes);
+        ClearHighlightButton.Visibility = Visibility.Collapsed;
+        PushMapGraph();
+        DrawMap();
+        UpdateChrome();
+    }
+
+    private void ListToggle_Click(object sender, RoutedEventArgs e)
+    {
+        if (ListPanel.Visibility == Visibility.Visible)
+        {
+            _listHiddenByUser = true;
+            HideList();
+        }
+        else
+        {
+            _listHiddenByUser = false;
+            ShowList();
+        }
+    }
+
+    private void HideList()
+    {
+        ListPanel.Visibility = Visibility.Collapsed;
+        ListColumn.Width = new GridLength(0);
+    }
+
+    private void ShowList()
+    {
+        ListPanel.Visibility = Visibility.Visible;
+        ListColumn.Width = new GridLength(248);
+    }
+
+    private void UpdateChrome()
+    {
+        bool empty = _index.NodeCount == 0;
+        EmptyMemoryPanel.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
+        MapSurface.Visibility = empty ? Visibility.Collapsed : Visibility.Visible;
+
+        int shown = _highlightIds.Count == 0 ? _index.NodeCount : _highlightIds.Count;
+        bool filtered = _highlightIds.Count > 0 && _highlightIds.Count < _index.NodeCount;
+        ClearHighlightButton.Content = $"Showing {shown} of {_index.NodeCount}";
+        ClearHighlightButton.Visibility = filtered && (_useFallbackMap || !_mapReady)
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+    }
+
+    private void ApplyMapColor(string mode)
+    {
+        if (_mapView?.CoreWebView2 is null || !_mapReady)
+        {
+            return;
+        }
+
+        string script = "window.folioMemoryMap && window.folioMemoryMap.setColor && window.folioMemoryMap.setColor('" +
+                        (mode == "cluster" ? "cluster" : "project") + "');";
+        _ = _mapView.CoreWebView2.ExecuteScriptAsync(script);
+    }
+
+    private void AddMenu_Click(object sender, RoutedEventArgs e)
+    {
+        if (AddMenuButton.ContextMenu is { } menu)
+        {
+            menu.PlacementTarget = AddMenuButton;
+            menu.IsOpen = true;
+        }
+    }
+
+    private void MoreMenu_Click(object sender, RoutedEventArgs e)
+    {
+        if (MoreMenuButton.ContextMenu is { } menu)
+        {
+            menu.PlacementTarget = MoreMenuButton;
+            menu.IsOpen = true;
+        }
+    }
+
+    private void DetailMore_Click(object sender, RoutedEventArgs e)
+    {
+        if (DetailMoreButton.ContextMenu is { } menu)
+        {
+            menu.PlacementTarget = DetailMoreButton;
+            menu.IsOpen = true;
+        }
+    }
+
+    private async void SearchBox_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter)
+        {
+            await ApplySearchFilterAsync();
+        }
+        else if (e.Key == Key.Escape)
+        {
+            ClearHighlight_Click(sender, e);
+        }
+    }
+
+    private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape)
+        {
+            if (_analysisOpen)
+            {
+                CloseAnalysis_Click(sender, e);
+                e.Handled = true;
+                return;
+            }
+
+            Close();
+        }
+    }
+
+    private void Window_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (e.NewSize.Width < 1100 && !_analysisOpen && !_listHiddenByUser)
+        {
+            HideList();
+        }
     }
 
     internal void SelectNodes(IReadOnlyList<string> nodeIds)
@@ -750,9 +973,42 @@ public partial class MemoryWindow : Window
         DrawMap();
         PushMapGraph();
         ShowDetails(NodeList.SelectedItem as GeometricMemoryNode);
+        UpdateChrome();
     }
 
     private void Close_Click(object sender, RoutedEventArgs e) => Close();
+
+    internal bool AnalysisOpenForTests => _analysisOpen;
+    internal bool AddToSessionVisibleForTests => AnalyzeHost.AddToSessionVisible;
+    internal MemoryAnalyzePanel AnalyzePanelForTests => AnalyzeHost;
+    internal FrameworkElement MapSurfaceForTests => MapSurface;
+    internal ColumnDefinition RightColumnForTests => RightColumn;
+    internal ColumnDefinition ListColumnForTests => ListColumn;
+
+    internal int NodeCountForTests => _index.NodeCount;
+
+    internal double MapCoverageForTests()
+    {
+        UpdateLayout();
+        double window = Math.Max(1, ActualWidth * ActualHeight);
+        double map = MapSurface.Visibility == Visibility.Visible
+            ? MapSurface.ActualWidth * MapSurface.ActualHeight
+            : EmptyMemoryPanel.ActualWidth * EmptyMemoryPanel.ActualHeight;
+        return map / window;
+    }
+
+    private sealed class ClosestChoice
+    {
+        public ClosestChoice(GeometricMemoryNode node, string label)
+        {
+            Node = node;
+            Label = label;
+        }
+
+        public GeometricMemoryNode Node { get; }
+        public string Label { get; }
+        public override string ToString() => Label;
+    }
 
     private static Brush BrushForProject(string projectId)
     {
