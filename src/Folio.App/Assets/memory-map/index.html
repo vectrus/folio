@@ -10,27 +10,32 @@
 </head>
 <body>
   <div id="toolbar">
-    <button type="button" id="resetView">Reset view</button>
-    <button type="button" id="toggleDim">2D / 3D</button>
-    <label>Colour
-      <select id="colorMode">
-        <option value="project">Project</option>
-        <option value="cluster">Cluster</option>
-      </select>
-    </label>
-    <label>Strength
-      <input id="strength" type="range" min="0" max="100" value="8" />
-    </label>
-    <label><input id="edgeSimilar" type="checkbox" checked /> Similar</label>
-    <label><input id="edgeDerived" type="checkbox" checked /> Derived</label>
-    <label><input id="edgeLinked" type="checkbox" checked /> Linked</label>
+    <div class="left">
+      <button type="button" id="toggleDim">3D</button>
+      <button type="button" id="mode2d">2D</button>
+      <button type="button" id="colorModeProject">Project</button>
+      <button type="button" id="colorMode">Theme</button>
+    </div>
+    <div class="right">
+      <button type="button" id="linesMenu">Lines</button>
+      <div id="linesPanel" hidden>
+        <label>Strength
+          <input id="strength" type="range" min="0" max="100" value="8" />
+        </label>
+        <label><input id="edgeSimilar" type="checkbox" checked /> Similar</label>
+        <label><input id="edgeDerived" type="checkbox" checked /> Derived</label>
+        <label><input id="edgeLinked" type="checkbox" checked /> Linked</label>
+      </div>
+      <button type="button" id="resetView">Fit</button>
+    </div>
   </div>
   <canvas id="map"></canvas>
+  <div id="labels"></div>
   <div id="hud">
     <div id="hover"></div>
     <div id="legend">Loading map…</div>
     <div id="edgeInfo"></div>
-    <div id="fps"></div>
+    <div id="fps" hidden></div>
   </div>
   <div id="menu" hidden>
     <button type="button" data-action="openNode">Open</button>
