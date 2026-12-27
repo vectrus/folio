@@ -132,7 +132,7 @@ dotnet publish src/Folio.App/Folio.App.csproj -c Release -r win-x64 --self-conta
 ISCC installer/Folio.iss
 ```
 
-The setup file is written to `dist/Folio-Setup-1.3.1.exe`.
+The setup file is written to `dist/Folio-Setup-1.4.0.exe`.
 
 </details>
 
